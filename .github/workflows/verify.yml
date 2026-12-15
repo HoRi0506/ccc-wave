@@ -1,5 +1,8 @@
 name: Verify CCC Wave on Apple Silicon
 on:
+  push:
+    branches: [dev]
+    paths: [Formula/ccc-wave.rb, .github/workflows/verify.yml]
   workflow_dispatch:
 permissions:
   contents: read
@@ -14,11 +17,16 @@ jobs:
           set -eu
           test "$(uname -m)" = arm64
           brew tap HoRi0506/ccc-wave https://github.com/HoRi0506/ccc-wave.git
-          brew install --formula HoRi0506/ccc-wave/ccc-wave
+          export HOMEBREW_NO_AUTO_UPDATE=1
+          git -C "$(brew --repo hori0506/ccc-wave)" checkout --detach "$GITHUB_SHA"
+          brew install --formula --force-bottle HoRi0506/ccc-wave/ccc-wave
+          grep -Eq '"poured_from_bottle": *true' "$(brew --prefix ccc-wave)/INSTALL_RECEIPT.json"
           brew test HoRi0506/ccc-wave/ccc-wave
           test_home="$(mktemp -d)"
           export HOME="$(cd "$test_home" && pwd -P)"
           ccc-wave setup
           test -e "$HOME/.agents/skills/ccc/SKILL.md"
+          ccc-wave setup --logging on
+          ccc-wave logs | grep 'Diagnostics: on'
           ccc-wave uninstall
           test ! -e "$HOME/.agents/skills/ccc/SKILL.md"

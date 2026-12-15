@@ -7,6 +7,11 @@ class CccWave < Formula
   version "0.0.1"
   license "MIT"
 
+  bottle do
+    root_url "https://github.com/HoRi0506/ccc-wave/releases/download/wave-cli-0.0.1"
+    sha256 cellar: :any_skip_relocation, arm64_sequoia: "19eb0f843b8e9de29d5aa66babc12c51ae4789c13c7267978c23b11985d27b98"
+  end
+
   depends_on "rust" => :build
   depends_on arch: :arm64
   depends_on macos: :ventura
