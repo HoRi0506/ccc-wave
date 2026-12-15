@@ -1,7 +1,7 @@
 """Read-only proposals and evidence collection. No execution of model outputs."""
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
-from plan import digest, prepare, save, load, require
+from plan import digest, encode, prepare, save, load, require
 from research import merge
 from peers import Peers, images
 
@@ -10,9 +10,9 @@ QUESTION = """Answer the exact question from supplied excerpts only. Return
 "url":"copy","published":null,"checked":"YYYY-MM-DD","locator":"copy","conditions":{}}],
 "limitations":["any gaps"]}. Copy url, published, checked and locator verbatim from one source per claim.
 Use common keys for identical metrics. Benchmark numbers require all six conditions as strings:
-dataset,metric,input,hardware,precision,batch. Omit unsupported claims. Never invent evidence."""
+dataset,metric,input,hardware,precision,batch. Mark important claims critical:true and ambiguous ones uncertain:true. Omit unsupported claims. Never invent evidence."""
 PROPOSE = """Return {"files":{"relative path":"entire updated UTF-8 content"}}.
-Exactly the supplied files. Keep interfaces stable. Include tests when requested within scope."""
+Only changed files, at least one. Omit unchanged files or return them verbatim. Keep interfaces stable. Include tests when requested within scope."""
 
 
 def brief(plan, roles, head):
@@ -71,10 +71,13 @@ def collect(peers, plan, roles, originals):
             sources = {p:originals[p] for p in task['files']}
             reply = peers.call('work', lane, role, PROPOSE, dict(task=task,sources=sources))
             require(set(reply) == {'files'} and isinstance(reply['files'], dict)
-                    and reply['files'].keys() == sources.keys(), 'file scope')
-            for key, value in reply['files'].items():
+                    and reply['files'].keys() <= sources.keys(), 'file scope')
+            changed = {k:v for k,v in reply['files'].items() if v != sources[k]}
+            require(changed, 'no change')
+            for value in changed.values():
                 require(isinstance(value, str) and value.strip() and chr(0) not in value
-                        and len(value.encode()) <= 131072 and value != sources[key], 'bad candidate')
+                        and len(value.encode()) <= 81920, 'invalid file or over 80 KiB; narrow the change')
+            reply = dict(files=changed)
         peers.event('work', 'verified', lane, role)
         if not research:
             peers.approve('review', dict(task=task,originals=sources,candidate=reply), lane, reviewer)
@@ -83,11 +86,19 @@ def collect(peers, plan, roles, originals):
     results = [None]*len(roles)
     with ThreadPoolExecutor(max_workers=len(roles)) as pool:
         futures = {pool.submit(worker, i+1, task):i for i, task in enumerate(plan['tasks'])}
-        for completed in as_completed(futures):
-            results[futures[completed]] = completed.result()
+        try:
+            for completed in as_completed(futures):
+                results[futures[completed]] = completed.result()
+        except BaseException:
+            peers.cancel.set()
+            for pending in futures:
+                pending.cancel()
+            raise
     if research:
         return research_review(peers, plan, roles, results)
-    return dict(state='reviewed_candidates', files={k:v for r in results for k,v in r['files'].items()})
+    files = {k:v for r in results for k,v in r['files'].items()}
+    require(len(encode(files)) <= 160000, 'combined candidates too large; split tasks into smaller plans')
+    return dict(state='reviewed_candidates', files=files)
 
 
 def bound(folder, head):
@@ -108,6 +119,7 @@ def go(folder, head):
         result = collect(peers, plan, roles, originals)
         bound(folder, head)
         require(not (folder/'STOP').exists(), 'stopped')
+        require(len(encode(result)) <= 524288, 'result too large; reduce claims or split tasks')
         save(folder/'result.json', result)
         peers.event('result', 'running')
         return dict(state=result['state'], path=str(folder/'result.json'),

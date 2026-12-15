@@ -17,7 +17,7 @@ const HELP: &str = "ccc-wave — Codex CLI Captain for Apple Silicon
   status                        Check current project configuration
   uninstall                     Remove owned skills and runtime, keeping data
   csetup | cready | crdy | cgo | ccc  Pass arguments to the local skill runtime
-wave                          Explore languages, research and test proposals Do not share the dashboard URL.";
+  wave                          Explore languages, research and test proposals Do not share the dashboard URL.";
 
 fn home() -> io::Result<PathBuf> {
     let path = std::env::var_os("HOME")

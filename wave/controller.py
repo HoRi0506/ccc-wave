@@ -55,6 +55,9 @@ def main(args):
         connect_viewer()
         print(json.dumps(dispatch(args), ensure_ascii=False))
         return 0
+    except FileExistsError:
+        print(json.dumps(dict(state='anchor', reason='stage already reserved; inspect existing run')))
+        return 1
     except Exception as exc:
         reason = str(exc)[:140] if type(exc).__name__ in ('EvidenceError','ValueError') else type(exc).__name__
         print(json.dumps(dict(state='anchor', reason=reason)))

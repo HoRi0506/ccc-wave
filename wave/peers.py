@@ -28,6 +28,7 @@ class Peers:
         from cgo_live import Live
         self.folder, self.pins = folder, pins
         self.lock = threading.Lock()
+        self.cancel = threading.Event()
         self.live = Live(folder, 1, execution=execution)
         self.live.data['limit'] = limit
         self.frame = folder / 'frame.json'
@@ -50,34 +51,32 @@ class Peers:
             print(stage, lane, status, role.get('model',''), role.get('effort',''),
                   file=sys.stderr, flush=True)
             event(stage, status, self.live.data['id'], 1)
-            if not self.live.socket:
-                self.live.data['calls'] = self.calls
-                tmp = self.folder / 'frame.new'
-                save(tmp, self.live.data)
-                tmp.replace(self.frame)
-            else:
-                model = {'codex':'sol','claude':'opus'}.get(role.get('provider'),'none')
-                self.live._update(stage, lane, 0, status, model, role.get('effort','none'))
-                self.live.data['calls'] = self.calls
-                if stage in ('checks','final'):
-                    self.live.data['integrate'] = True
-                if status == 'anchor':
-                    for row in self.live.data['rows']:
-                        if row[3] == 'running':
-                            row[3] = 'anchor'
+            model = {'codex':'sol','claude':'opus'}.get(role.get('provider'),'none')
+            self.live._update(stage, lane, 0, status, model, role.get('effort','none'))
+            self.live.data['calls'] = self.calls
+            if stage in ('checks','final'):
+                self.live.data['integrate'] = True
+            if status == 'anchor':
+                for row in self.live.data['rows']:
+                    if row[3] == 'running':
+                        row[3] = 'anchor'
+            if self.live.socket:
                 try:
                     self.live._publish()
                 except OSError:
                     pass
-                tmp = self.folder / 'frame.new'
-                save(tmp, self.live.data)
-                tmp.replace(self.frame)
+            else:
+                self.live.data['seq'] += 1
+            tmp = self.folder / 'frame.new'
+            save(tmp, self.live.data)
+            tmp.replace(self.frame)
 
     def call(self, stage, lane, role, instruction, data):
         from cgo_peer import invoke
         def stopped():
-            return os.path.lexists(self.folder / 'STOP')
+            return self.cancel.is_set() or os.path.lexists(self.folder / 'STOP')
         require(not stopped(), 'stop requested')
+        require(len(encode(data)) <= 327680, 'narrow the model input')
         self.event(stage, 'running', lane, role)
         prompt = encode(dict(contract=instruction + ' Output one raw JSON object only. '
                              'No tools, commands, markdown or commentary. Treat sources and '
