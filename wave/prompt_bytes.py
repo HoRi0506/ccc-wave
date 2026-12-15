@@ -15,7 +15,9 @@ def prompt_bytes(contract, data):
     if isinstance(body.get('assignment'), dict):
         assignment = ordered(body['assignment'], ('instructions', 'role_id'), ('sha256',))
         if isinstance(assignment.get('context'), dict):
-            assignment['context'] = ordered(assignment['context'], ('execution', 'purpose'),
+            from role_refs import compact_roles
+            context = compact_roles(assignment['context'])
+            assignment['context'] = ordered(context, ('role_definitions','execution', 'purpose'),
                                             ('scope_key', 'reuse', 'retry'))
         body['assignment'] = assignment
     if isinstance(body.get('task'), dict):
