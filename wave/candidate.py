@@ -36,6 +36,11 @@ def bad_format(reply):
 def propose(peers, lane, roles, task, sources, instruction, repair):
     worker, reviewer = roles
     packet = dict(task=task,sources=sources)
+    import bench
+    if 'tests' in task:
+        choice = peers.call('explore',lane,worker,bench.READ,bench.catalog(task))
+        packet = bench.packet(task,sources,choice)
+        instruction += bench.EDIT
     for turn in range(2):
         raw = peers.call('work',lane,worker,instruction,packet)
         if bad_format(raw) and repair and not turn:
@@ -48,9 +53,18 @@ def propose(peers, lane, roles, task, sources, instruction, repair):
         reply = validate(raw,sources)
         if 'previous' in packet:
             require(reply != packet['previous'],'unchanged correction')
+        report = None
+        if 'tests' in task:
+            report = bench.check(peers,lane,turn,packet,raw,sources)
+            if report['outcome'] != 'passed':
+                peers.event('work','failed',lane,worker)
+                require(not turn and repair, 'worker tests failed')
+                peers.next_turn(lane)
+                packet.update(previous=reply,test_report=report)
+                continue
         peers.event('work','verified',lane,worker)
         try:
-            peers.approve('review',dict(task=task,originals=sources,candidate=reply),
+            peers.approve('review',bench.review(task,sources,reply,report),
                           lane,reviewer)
             return reply
         except RevisionRequired as exc:

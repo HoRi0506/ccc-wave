@@ -50,6 +50,12 @@ def prepare(plan):
     mode = plan['mode']
     research = mode == 'research'
     fields = set(plan)
+    bench_mode = 'workbench' in fields
+    if bench_mode:
+        require(mode=='code' and plan['workbench'] is True and plan.get('repair') is True,
+                'workbench requires repairable code')
+        fields.remove('workbench')
+        from bench import names
     if mode=='code' and 'repair' in fields:
         require(type(plan['repair']) is bool,'repair flag')
         fields.remove('repair')
@@ -75,13 +81,15 @@ def prepare(plan):
     roles, originals, owners = [], {}, set()
     for task in plan['tasks']:
         require(set(task) == ({'question','provider'} if research else
-                              {'question','provider','files'}), 'task fields')
+                              {'question','provider','files'} | ({'tests'} if bench_mode else set())), 'task fields')
         text(task['question'])
         provider = task['provider']
         roles.append([selection(provider), selection('codex' if provider == 'claude' else 'claude', True)])
         if not research:
             require(isinstance(task['files'], list) and 1 <= len(task['files']) <= 8, 'files')
-            for name in task['files']:
+            for name in (names(task) if bench_mode else task['files']):
+                if bench_mode:
+                    require(name.lower() not in {p.lower() for p in originals}, 'module overlap')
                 body = source(root, name)
                 inode = (root / name).stat().st_ino
                 require(inode not in owners, 'overlapping writes')

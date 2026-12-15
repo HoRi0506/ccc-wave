@@ -1,4 +1,4 @@
-"""Read-only proposals and evidence collection. No execution of model outputs."""
+"""Read-only proposals and evidence collection. Optional isolated Python workbench."""
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from plan import digest, encode, prepare, save, load, require
@@ -20,7 +20,7 @@ Only changed files, at least one. Omit unchanged files or return them verbatim. 
 
 
 def budget(plan, roles):
-    return 2 + len(roles)*(5 if plan.get('repair') else 3)
+    return 2 + len(roles)*(6 if plan.get('workbench') else 5 if plan.get('repair') else 3)
 
 
 def brief(plan, roles, head):
@@ -30,9 +30,12 @@ def brief(plan, roles, head):
                     'Main compares claims against excerpts, flags conflicts and limitations. '
                     'Light skips peer verification, selective rechecks uncertain or disputed claims, '
                     'full reviews all claims per lane immediately. Main checks cross-lane conflicts after merge.' if plan['mode']=='research'
-                    else 'Each task has [worker, reviewer]. Review the candidate before any test. '
+                    else ('Worker chooses declared reads. Host tests only declared flat Python modules in '
+                          'a sandbox before peer review. One correction shared by tests and review. '
+                          'Merged isolated retest and opposite final review. No apply.' if plan.get('workbench')
+                          else 'Each task has [worker, reviewer]. Review the candidate before any test. '
                     'If repair=true, each rejected code lane may receive one correction and re-review. '
-                    'Trusted integration uses a copy and a second opposite-provider review. No apply.'))
+                    'Trusted integration uses a copy and a second opposite-provider review. No apply.')))
 
 
 def ready(plan, folder, *, revised=False):
@@ -88,7 +91,7 @@ def collect(peers, plan, roles, originals):
                 require(any(all(claim[k] == s[k] for k in ('url','locator','checked','published'))
                             for s in plan['sources']), 'unknown citation')
         else:
-            sources = {p:originals[p] for p in task['files']}
+            sources = {p:originals[p] for p in task['files']+task.get('tests',[])}
             return propose(peers,lane,roles[lane-1],task,sources,PROPOSE,plan.get('repair',False))
         peers.event('work', 'verified', lane, role)
         if plan['level']=='full':
@@ -188,7 +191,11 @@ def integrate(folder, head, result_hash):
     try:
         peers.verify(snap, originals, result, True)
         peers.event('checks','running')
-        report = checks.run(plan['root'], list(originals), result['files'])
+        if plan.get('workbench'):
+            import bench, bench_tests
+            report = bench_tests.integrate(plan,originals,result['files'],lambda: bench.stopped(peers))
+        else:
+            report = checks.run(plan['root'], list(originals), result['files'])
         save(folder/'checks.json', report)
         require(report['state'] == 'verified', 'checks incomplete, inspect checks.json')
         peers.event('checks','verified')
