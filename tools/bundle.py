@@ -30,6 +30,8 @@ def contents():
         items = {f.name: (archive.extractfile(f).read(), f.mode) for f in archive if f.isfile()}
     for path in (ROOT/'wave').glob('*.py'):
         items['payload/scripts/wave/'+path.name] = path.read_bytes(), 0o600
+    for path in (ROOT/'wave/roles').glob('*.md'):
+        items['payload/scripts/wave/roles/'+path.name] = path.read_bytes(), 0o600
     items[SKILLS+'ccc/portable.md'] = (ROOT/'wave/portable.md').read_bytes(), 0o600
     for name in ('ccc','csetup','cready','crdy','cgo'):
         key = SKILLS+name+'/SKILL.md'

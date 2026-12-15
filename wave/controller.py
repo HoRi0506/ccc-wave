@@ -62,7 +62,7 @@ def dispatch(args):
 def main(args):
     os.umask(0o077)
     if not args or args[0] in ('--help','help'):
-        print('wave scan ROOT | query ROOT FILE OP LINE COLUMN | checks ROOT FILE... | '
+        print('wave roles [ID] | assign PLAN | check-assign PLAN TABLE SHA | scan ROOT | query ROOT FILE OP LINE COLUMN | checks ROOT FILE... | '
               'merge LEVEL JSON... | ready/run PLAN NEW_RUN | go RUN HEAD | '
               'sync RUN | recover RUN | replan-ready/replan PLAN PREVIOUS_RUN | '
               'test-trusted RUN HEAD RESULT_HASH | finish RUN HEAD RESULT_HASH clear/anchor')
@@ -73,6 +73,10 @@ def main(args):
         return subprocess.call([sys.executable,'-EsB',str(script),
                                *(args[1:] if args[0]=='checks' else args)])
     try:
+        if args[0] in ('roles','assign','check-assign'):
+            from assignment import command
+            print(json.dumps(command(args),ensure_ascii=False))
+            return 0
         from ccc_preview import connect_viewer
         connect_viewer()
         print(json.dumps(dispatch(args), ensure_ascii=False))
