@@ -39,15 +39,9 @@ def _verified_review(row):
     return row[0] == "review" and row[3] == "verified"
 
 
-def _clean_approval(lane_rows):
-    if len(lane_rows) != 2:
-        return False
-    work, review = lane_rows
-    return (
-        work[0] == "work" and work[2] == 0 and work[3] == "verified"
-        and review[0] == "review" and review[2] == 0
-        and review[3] == "verified"
-    )
+def _approved_attempt(lane_rows):
+    from approved_attempt import approved_turn
+    return approved_turn([[r[0],r[2],r[3]] for r in lane_rows])
 
 
 def _denied(lane_rows):
@@ -89,7 +83,7 @@ def select_lane(rows, groups):
         return None
     lane = approved[0]
     other = LANES[1] if lane == LANES[0] else LANES[0]
-    if not _clean_approval(by_lane[lane]):
+    if _approved_attempt(by_lane[lane]) is None:
         return None
     if not _denied(by_lane[other]):
         return None

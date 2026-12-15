@@ -67,10 +67,10 @@ class RejectionTests(unittest.TestCase):
     def test_none_approved(self):
         self.assertIsNone(select_lane(denied(1) + denied(2), PAR))
 
-    def test_repair_exclusion(self):
+    def test_repaired_and_reapproved(self):
         rows = denied(1) + [row("work", 1, 1, "verified"),
                             row("review", 1, 1, "verified")] + denied(2)
-        self.assertIsNone(select_lane(rows, PAR))
+        self.assertEqual(select_lane(rows, PAR),1)
 
     def test_denied_lane_later_verified(self):
         rows = approved(1) + denied(2) + [row("review", 2, 1, "verified")]

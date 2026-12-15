@@ -19,6 +19,7 @@ def check(folder, snap, originals, result, calls, preflight=False, *, only=None)
     full = dict(tasks=plan['tasks'], originals=originals, files=result['files'], checks='passed')
     seen = set()
     used = set()
+    evidence = []
     last = {}
     ordinals = set()
     accepted = {}
@@ -56,6 +57,8 @@ def check(folder, snap, originals, result, calls, preflight=False, *, only=None)
                 'execution mismatch')
         seen.add(session)
         used.add(path)
+        if only is not None:
+            evidence.append(item)
         return item['reply']
 
     for stage in ('odyssey','confirm'):
@@ -119,8 +122,14 @@ def check(folder, snap, originals, result, calls, preflight=False, *, only=None)
         if plan.get('workbench') or 'assignment' in snap:
             require(matches_attempts(rows,lane,observed), 'attempt history mismatch')
         if only is not None:
-            require(preflight and turn==0 and not reuse,'unsupported prior attempt')
-            return candidate
+            from approved_attempt import approved_turn
+            steps = [[stage,n,status] for stage,n,*_,status in observed]
+            require(preflight and not reuse and approved_turn(steps)==turn,
+                    'unsupported prior attempt')
+            require(all(path in used for stage in ('work','review')
+                        for path in folder.glob(f'{stage}-{lane}*.json')),
+                    'unexpected prior receipt')
+            return candidate, evidence, turn
         if preflight:
             continue
         require(receipt('final',lane,0,reviewer,full)==PASS,'missing final')

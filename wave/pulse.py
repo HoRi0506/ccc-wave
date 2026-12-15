@@ -24,7 +24,7 @@ def supported(endpoint):
             if reply.status != 200 or reply.getheader('X-CCC-Pulse') != '1':
                 return False
             if reply.getheader('X-CCC-Flow') == '1':
-                return 3
+                return 4 if reply.getheader('X-CCC-Reuse')=='1' else 3
             return 2 if reply.getheader('X-CCC-Targets') == '1' else 1
     except (OSError, HTTPException):
         return False
@@ -38,9 +38,11 @@ def wire(live):
     from cgo_live import MAX_BYTES
     pulse = live.data.get('pulse')
     level = getattr(live,'supports_pulse',0)
-    if pulse and level != 3:
-        omit = {'precedence','interruption'}
-        if level != 2:
+    if pulse and level != 4:
+        omit = {'reuse'}
+        if level != 3:
+            omit.update(('precedence','interruption'))
+        if level not in (2,3):
             omit.add('targets')
         live.data['pulse'] = {k:v for k,v in pulse.items() if k not in omit}
     if pulse and (not getattr(live,'supports_pulse',False) or len(live._encode())+3 > MAX_BYTES):

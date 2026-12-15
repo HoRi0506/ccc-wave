@@ -46,15 +46,20 @@ def exercise(home,binary):
         reply = dict(verdict='pass',findings=[])
         if stage=='work' and lane==2:
             reply = dict(files=correct)
+            if repaired and not retry and calls.count(('work',2))==1:
+                reply = {} if case=='format' else dict(files={'answer.py':'answer = 41\n'})
+        if stage=='review' and lane==2 and packet['candidate']['files']!=correct:
+            reply = dict(verdict='revise',findings=['expected 42'])
         if stage=='work' and lane==1:
             if not retry:
                 passed.wait()
                 raise ValueError('fixture failure')
-            if case=='serial':
+            if case=='serial' or repaired:
                 assert packet['task']['reviewed_inputs']['logic']['files']==correct
             reply = dict(files={'test_answer.py':tests})
         if retry and lane==0 and case!='changed':
-            assert packet['assignment']['context']['reuse']['lane']==2
+            prior = packet['assignment']['context']['reuse']
+            assert prior['lane']==2 and prior.get('repaired',False)==repaired
         return uuid4().hex,reply
 
     def ready(folder,action):
@@ -65,10 +70,11 @@ def exercise(home,binary):
 
     with patch.object(flow,'images',return_value=[]),patch.object(cgo_peer,'invoke',invoke),patch.object(
             peers.Peers,'event',notify):
-        for case in ('parallel','serial','changed','tamper','late'):
+        for case in ('parallel','serial','changed','tamper','late','repair','format','alter','extra'):
+            repaired = case in ('repair','format','alter','extra')
             retry = False
             passed.clear()
-            tasks[0]['depends_on'] = ['logic'] if case=='serial' else []
+            tasks[0]['depends_on'] = ['logic'] if case=='serial' or repaired else []
             tasks[1]['question']='define answer'
             folder = home/case
             head = ready(folder,'ready-assigned')['head']
@@ -82,16 +88,25 @@ def exercise(home,binary):
             retry = True
             if case=='changed':
                 tasks[1]['question']='replace function'
-            if case=='serial':
+            if case=='serial' or repaired:
                 tasks[0]['question']='test answer equals 42'
+            if case=='extra':
+                (folder/'review-2-unknown.json').write_text('{}')
+                try:
+                    ready(folder,'replan-ready-assigned')
+                except ValueError:
+                    continue
+                raise AssertionError('unexpected extra prior receipt')
             approval = ready(folder,'replan-ready-assigned')
             assert approval.get('reused_lane')==(None if case=='changed' else 2)
             current = Path(approval['run'])
             head = approval['head']
-            if case in ('tamper','late'):
+            code = load(current/'frame.json')['pulse'].get('reuse')
+            assert code==(None if case=='changed' else 4 if repaired else 2)
+            if case in ('tamper','late','alter'):
                 if case=='late':
                     result = flow.go(current,head)
-                path = folder/'review-2.json'
+                path = folder/('review-2-repair.json' if case=='alter' else 'review-2.json')
                 path.write_text(json.dumps(dict(load(path),request='0'*64)))
                 try:
                     if case=='late':

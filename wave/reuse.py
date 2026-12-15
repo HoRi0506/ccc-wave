@@ -39,11 +39,11 @@ def inspect(folder, old, frame, new):
     head = digest(old)
     require(load(folder/'reserved.json')==head,'previous reservation mismatch')
     _, originals = bound(folder,head)
-    candidate = check(folder,old,originals,dict(files={}),frame['calls'],True,only=lane)
-    paths = ['odyssey-0','confirm-0',f'work-{lane}',f'review-{lane}']
-    receipts = [load(folder/(name+'.json')) for name in paths]
+    candidate,receipts,turn = check(folder,old,originals,dict(files={}),frame['calls'],True,only=lane)
     binding = dict(lane=lane,revision=frame['revision'],candidate=digest(candidate),
                    evidence=digest([head,frame,receipts]))
+    if turn:
+        binding['repaired'] = True
     return binding,candidate
 
 
