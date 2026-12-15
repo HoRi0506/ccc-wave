@@ -204,7 +204,9 @@ def run(root, files, overrides=None):
     checks = []
     try:
         files = list(files)
+        import session_scope as scope
         source = Path(root).resolve(strict=True)
+        scope.allowed(source,scope.active())
         with tempfile.TemporaryDirectory(prefix="ccc-check-") as work:
             dest = Path(work).resolve() / "project"
             groups = stage(source, dest, files)

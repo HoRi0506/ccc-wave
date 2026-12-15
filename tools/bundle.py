@@ -12,7 +12,7 @@ ARCHIVE = ROOT / 'runtime.tar.gz'
 SKILLS = 'payload/.agents/skills/'
 GUIDE = '$HOME/Library/Application Support/CCC/wave/current/.agents/skills/ccc/portable.md'
 ROUTE = f"""
-## 0.0.5 우선 분기
+## 0.0.6-dev 우선 분기
 조사·비교·분석, Rust 전용 통합 조건 밖의 개발, Python, C, C++, Java, JS/TS, Go, 혼합 프로젝트와 LSP 탐색은 아래 파일을 먼저 읽고 해당 스킬의 wave 절차만 수행한다.
 `{GUIDE}`
 조사에는 프로젝트 초기화가 필요 없다. 새 경로의 계획, 실행 및 설정에는 아래의 Rust 전용 절차를 적용하지 않는다. 같은 요청을 중복 실행하지 않는다. 단일 무의존 Rust 라이브러리 변경은 아래 절차를 유지한다.
@@ -36,14 +36,20 @@ def contents():
         meta, body = items[key][0].decode().split('\n---\n',1)
         if name == 'ccc':
             meta = '---\nname: ccc\ndescription: CCC Wave. Explicit research, comparison or multi-language development with Codex and Claude.'
-        body = body.replace('## 0.0.5-dev 우선 분기', '## 0.0.5 우선 분기')
-        if '## 0.0.5 우선 분기' not in body:
+        body = body.replace('## 0.0.5 우선 분기', '## 0.0.6-dev 우선 분기')
+        if '## 0.0.6-dev 우선 분기' not in body:
             body = ROUTE+body
+        marker = '## 0.0.6-dev 우선 분기'
+        start = body.index(marker)+len(marker)
+        if body[start:].startswith('\n## 세션별 하위 폴더'):
+            end = body.index('\n조사·비교·분석,',start)
+            body = body[:start]+body[end:]
+        body = body[:start]+'\n'+(ROOT/'wave/scope.md').read_text().rstrip()+body[start:]
         items[key] = (meta+'\n---\n'+body).encode(), 0o600
     key = SKILLS+'csetup/SKILL.md'
     data = items[key][0].decode()
     header, body = data.split('\n---\n',1)
-    body = body[body.index('## 0.0.5 우선 분기'):]
+    body = body[body.index('## 0.0.6-dev 우선 분기'):]
     data = header+'\n---\n'+(ROOT/'wave/setup.md').read_text()+'\n'+body
     items[key] = data.encode(), 0o600
     key = SKILLS+'ccc/agents/openai.yaml'
@@ -55,17 +61,26 @@ def contents():
     if HOOK not in script:
         assert script.count(where) == 1
         script = script.replace(where, where+HOOK)
-    if 'import tool_setup' not in script:
-        hook = '''    if arguments == ['csetup']:
+    start = script.index(where)+len(where)
+    end = script.index(HOOK, start)
+    script = script[:start]+'''    sys.path.insert(0, str(Path(__file__).resolve().parent / 'wave'))
+    import session_scope
+    if os.environ.get('CODEX_THREAD_ID'):
+        os.environ['CCC_SESSION_ID'] = os.environ['CODEX_THREAD_ID']
+    if arguments == ['csetup']:
         arguments += ['tools', os.getcwd()]
-    if arguments[:1] == ['csetup'] and arguments[1:2] in (['tools'],['install-tools'],['verify-tools']):
-        sys.path.insert(0, str(Path(__file__).resolve().parent / 'wave'))
+    tools = ('tools', 'install-tools', 'verify-tools', 'select', 'scope', 'clear-scope')
+    if len(arguments)>1 and arguments[0]=='csetup' and arguments[1] in tools:
         import tool_setup
         return tool_setup.main(arguments[1:])
-'''
-        script = script.replace(where, where+hook)
+    try:
+        session_scope.guard_legacy(arguments)
+    except (ValueError, OSError) as exc:
+        print('anchor: check csetup scope before using legacy commands', file=sys.stderr)
+        return 2
+''' + script[end:]
     items[key] = script.encode(), 0o600
-    items['manage.py'] = items['manage.py'][0].replace(b'ccc-wave 0.0.5-dev',b'ccc-wave 0.0.5'), 0o600
+    items['manage.py'] = items['manage.py'][0].replace(b'ccc-wave 0.0.5',b'ccc-wave 0.0.6-dev'), 0o600
     items['manage.py'] = items['manage.py'][0].replace(
         b'open a Rust project and invoke $csetup.', b'use $ccc for research or $csetup in a project.'), 0o600
     dashboard = os.environ.get('CCC_DASHBOARD_ARTIFACT')

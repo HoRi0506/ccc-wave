@@ -172,6 +172,13 @@ def main():
         root = Path(args.root).resolve(strict=True)
         if not root.is_dir() or root == root.parent or root == Path.home():
             raise ValueError("expected a project directory")
+        import session_scope as scope
+        record = scope.active()
+        if record and args.action == "scan" and str(root)==record["workspace"]:
+            data = {name:scan(root/name) for name in record["folders"]}
+            print(json.dumps(data,ensure_ascii=False))
+            return 0
+        scope.allowed(root,record)
         data = scan(root) if args.action == "scan" else query(
             root, args.file, args.operation, args.line, args.column)
         print(json.dumps(data, ensure_ascii=False))

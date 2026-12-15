@@ -21,6 +21,8 @@ def dispatch(args):
         folder = Path(tail[1])
         private(folder.parent)
         if plan.get('mode') == 'code':
+            from session_scope import binding
+            binding(plan,folder)
             require(not folder.is_relative_to(Path(plan['root']).resolve()), 'run outside project')
         folder.mkdir(mode=0o700)
         approval = flow.ready(plan, folder)

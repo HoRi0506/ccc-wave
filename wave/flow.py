@@ -4,6 +4,8 @@ from pathlib import Path
 from plan import digest, encode, prepare, save, load, require
 from research import merge
 from peers import Peers, images
+from session_scope import binding
+from public_labels import for_plan
 
 QUESTION = """Answer the exact question from supplied excerpts only. Return
 {"question":"copy the question exactly","claims":[{"key":"entity.metric","value":"string",
@@ -27,9 +29,12 @@ def brief(plan, roles, head):
 
 
 def ready(plan, folder):
+    labels = for_plan(plan)
+    plan = {k:v for k,v in plan.items() if k != "titles"}
+    scope = binding(plan, folder)
     roles, originals = prepare(plan)
     pins = images()
-    snapshot = dict(plan=plan, roles=roles, originals=digest(originals), images=pins)
+    snapshot = dict(titles=labels, scope=scope, plan=plan, roles=roles, originals=digest(originals), images=pins)
     head = digest(snapshot)
     save(folder/'plan.json', snapshot)
     peers = Peers(folder, pins, 2 + len(roles)*3)
@@ -104,6 +109,7 @@ def collect(peers, plan, roles, originals):
 def bound(folder, head):
     snap = load(folder/'plan.json')
     require(digest(snap) == head == load(folder/'approved.json'), 'head mismatch')
+    require(snap.get('scope') == binding(snap['plan'],folder), 'session or selection changed; replan')
     roles, originals = prepare(snap['plan'])
     require(digest(originals) == snap['originals'] and roles == snap['roles'], 'source or role drift')
     return snap, originals
@@ -116,6 +122,7 @@ def go(folder, head):
     plan, roles = snap['plan'], snap['roles']
     try:
         peers.approve('confirm', brief(plan, roles, head))
+        bound(folder, head)
         result = collect(peers, plan, roles, originals)
         bound(folder, head)
         require(not (folder/'STOP').exists(), 'stopped')
