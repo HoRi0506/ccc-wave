@@ -87,7 +87,7 @@ def research_review(peers, plan, roles, raw):
     return dict(state='evidence_collected', report=report)
 
 
-def collect(peers, plan, roles, originals):
+def collect(peers, plan, roles, originals, record=None):
     research = plan['mode'] == 'research'
 
     def worker(lane, task):
@@ -109,17 +109,8 @@ def collect(peers, plan, roles, originals):
             peers.approve('review',payload,lane,reviewer)
         return reply
 
-    results = [None]*len(roles)
-    with ThreadPoolExecutor(max_workers=len(roles)) as pool:
-        futures = {pool.submit(worker, i+1, task):i for i, task in enumerate(plan['tasks'])}
-        try:
-            for completed in as_completed(futures):
-                results[futures[completed]] = completed.result()
-        except BaseException:
-            peers.cancel.set()
-            for pending in futures:
-                pending.cancel()
-            raise
+    from dependencies import dispatch
+    results = dispatch(peers, plan['tasks'], worker, record)
     if research:
         return research_review(peers, plan, roles, results)
     files = {k:v for r in results for k,v in r['files'].items()}
@@ -149,7 +140,7 @@ def go(folder, head):
     try:
         peers.approve('confirm', brief(plan, roles, head))
         bound(folder, head)
-        result = collect(peers, plan, roles, originals)
+        result = collect(peers, plan, roles, originals, snap.get('assignment'))
         bound(folder, head)
         require(not (folder/'STOP').exists(), 'stopped')
         require(len(encode(result)) <= 524288, 'result too large; reduce claims or split tasks')

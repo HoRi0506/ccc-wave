@@ -9,7 +9,8 @@ def resolve(source, supplied, expected):
     require(expected==draft['sha256'] and encode(supplied)==encode(draft),
             'assignment changed, prepare again')
     table = draft['table']
-    require(len(table['groups'])==1, 'dependent tasks need separate execution plans')
+    if len(table['groups']) > 1:
+        require(not plan.get('workbench'), 'dependent workbench not supported')
     return dict(source=source,draft=draft),plan,roles,originals
 
 
@@ -38,6 +39,12 @@ def packet(record, stage, lane, role, data):
         context = {k:table[k] for k in ('nodes','planner','odyssey','groups','policy','max_calls')}
         context['purpose'] = ('Review proposed assignments before authorization. Worker eligibility '
                               'is declared only. No runtime substitution. The host validates receipts.')
+    if len(table['groups']) > 1:
+        context['execution'] = ('Process groups in order. After peer approval only, provide the '
+            'changed files as read-only task.reviewed_inputs to the dependent worker and reviewer. '
+            'Predecessor approval is review only. Stop on failure. The host selects fixed checks '
+            'from the project and runs them on a merged copy for ALL lanes before final review. '
+            'The tests array lists workbench fixtures only, never commands. Selection is 1-based.')
     require(all(agent[key]==role[key] for key in ('provider','model','effort')),
             'assigned profile mismatch')
     return dict(data,assignment=dict(sha256=draft['sha256'],context=context,

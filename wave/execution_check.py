@@ -1,4 +1,5 @@
 """Check code-lane receipts against the bound plan, including any correction."""
+from dependencies import schedule, with_inputs
 from candidate import can_correct, validate, bad_format
 from lane_audit import audit, matches_attempts
 from plan import digest, load, require, selection
@@ -20,6 +21,11 @@ def check(folder, snap, originals, result, calls, preflight=False):
     used = set()
     last = {}
     ordinals = set()
+    accepted = {}
+    passed_at = 0
+    record = snap.get('assignment')
+    groups = schedule(record, len(snap['roles']))
+    require(len(groups)==1 or snap.get('execution_order'), 'missing dependency order')
 
     def receipt(stage, lane, turn, role, packet):
         suffix = '-repair' if turn else ''
@@ -33,6 +39,8 @@ def check(folder, snap, originals, result, calls, preflight=False):
             order = item['ordinal']
             require(type(order) is int and 1 <= order <= calls and order not in ordinals
                     and order > last.get(lane,2 if lane else 0), 'invalid order')
+            if stage=='work' and len(groups)>1 and lane in groups[1]:
+                require(order > passed_at, 'work before predecessor review')
             if lane == 0:
                 require(order==(1 if stage=='odyssey' else 2),'approval order')
             if stage=='final':
@@ -56,8 +64,9 @@ def check(folder, snap, originals, result, calls, preflight=False):
         rows = load(folder/'frame.json')['rows']
         require(all(type(row[1]) is int and 1 <= row[1] <= len(snap['roles'])
                     for row in rows if row[0] in ('work','review')), 'invalid attempt lane')
-    for lane,(worker,reviewer) in enumerate(snap['roles'],1):
-        task = plan['tasks'][lane-1]
+    for lane in (i for group in groups for i in group):
+        worker,reviewer = snap['roles'][lane-1]
+        task = with_inputs(record, lane, plan['tasks'][lane-1], accepted)
         sources = {p:originals[p] for p in task['files']+task.get('tests',[])+task.get('context',[])}
         packet = dict(task=task,sources=sources)
         if plan.get('workbench'):
@@ -85,6 +94,8 @@ def check(folder, snap, originals, result, calls, preflight=False):
             review = receipt('review',lane,turn,reviewer,
                              bench.review(task,sources,candidate,report))
             if review==PASS:
+                accepted[lane] = candidate
+                passed_at = last.get(lane,0)
                 merged.update(candidate['files'])
                 observed.append(('review',turn,*profile(reviewer),'verified'))
                 break
