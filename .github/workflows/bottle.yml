@@ -22,8 +22,8 @@ jobs:
           git -C "$(brew --repo hori0506/ccc-wave)" checkout --detach "$GITHUB_SHA"
           brew install --formula --build-bottle HoRi0506/ccc-wave/ccc-wave
           brew test HoRi0506/ccc-wave/ccc-wave
-          brew bottle --no-rebuild --json --root-url https://github.com/HoRi0506/ccc-wave/releases/download/wave-cli-0.0.1 HoRi0506/ccc-wave/ccc-wave
-      - uses: actions/upload-artifact@v4
+          brew bottle --no-rebuild --json --root-url https://github.com/HoRi0506/ccc-wave/releases/download/wave-cli-0.0.2 HoRi0506/ccc-wave/ccc-wave
+      - uses: actions/upload-artifact@v6
         with:
           name: apple-silicon-bottle
           path: |
