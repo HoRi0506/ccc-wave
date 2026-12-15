@@ -1,14 +1,20 @@
+<p align="center">
+  <img src="docs/assets/ccc-banner.png" alt="CCC" width="560">
+</p>
+
+<h1 align="center">CCC</h1>
+
+<p align="center"><strong>Codex와 Claude의 병렬 작업과 교차 검수</strong></p>
+
+<p align="center">
+  <img src="docs/assets/badges/codex.svg" alt="OpenAI Codex">
+  <img src="docs/assets/badges/claude.svg" alt="Anthropic Claude Code"><br>
+  <a href="https://github.com/HoRi0506/ccc-wave/releases"><img src="docs/assets/badges/release.svg" alt="GitHub releases"></a>
+  <a href="LICENSE"><img src="docs/assets/badges/license.svg" alt="MIT license"></a>
+  <a href="README.ko.md"><img src="docs/assets/badges/docs.svg" alt="Guide"></a>
+</p>
+
 <div align="center">
-
-![CCC](docs/assets/ccc-banner.png)
-
-# CCC
-
-**Codex에서 한 번 요청하면, Codex와 Claude가 작업을 나누고 서로의 변경안을 검수합니다.**
-
-![OpenAI Codex](https://img.shields.io/badge/OpenAI-Codex-48d8be?style=flat-square&labelColor=101820)
-![Anthropic Claude Code](https://img.shields.io/badge/Anthropic-Claude_Code-ed997a?style=flat-square&labelColor=101820)
-[![MIT License](https://img.shields.io/badge/license-MIT-9db9ff?style=flat-square&labelColor=101820)](LICENSE)
 
 **한국어** · [English](README.en.md) · [日本語](README.ja.md)
 
@@ -43,5 +49,3 @@ Codex 앱이나 CLI를 다시 열고 신뢰하는 프로젝트의 대화창에�
 $csetup
 $ccc 빈 장바구니에서도 결제 버튼이 활성화되는 문제의 수정안을 만들고 검수해 줘.
 ```
-
-[사용 가이드](README.ko.md) · [Releases](https://github.com/HoRi0506/ccc-wave/releases) · [License](LICENSE)

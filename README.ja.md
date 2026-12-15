@@ -1,14 +1,20 @@
+<p align="center">
+  <img src="docs/assets/ccc-banner.png" alt="CCC" width="560">
+</p>
+
+<h1 align="center">CCC</h1>
+
+<p align="center"><strong>Codex と Claude の並行作業と相互レビュー</strong></p>
+
+<p align="center">
+  <img src="docs/assets/badges/codex.svg" alt="OpenAI Codex">
+  <img src="docs/assets/badges/claude.svg" alt="Anthropic Claude Code"><br>
+  <a href="https://github.com/HoRi0506/ccc-wave/releases"><img src="docs/assets/badges/release.svg" alt="GitHub releases"></a>
+  <a href="LICENSE"><img src="docs/assets/badges/license.svg" alt="MIT license"></a>
+  <a href="docs/guide.ja.md"><img src="docs/assets/badges/docs.svg" alt="Guide"></a>
+</p>
+
 <div align="center">
-
-![CCC](docs/assets/ccc-banner.png)
-
-# CCC
-
-**Codex に一度依頼すると、Codex と Claude が作業を分担し、互いの変更案をレビューします。**
-
-![OpenAI Codex](https://img.shields.io/badge/OpenAI-Codex-48d8be?style=flat-square&labelColor=101820)
-![Anthropic Claude Code](https://img.shields.io/badge/Anthropic-Claude_Code-ed997a?style=flat-square&labelColor=101820)
-[![MIT License](https://img.shields.io/badge/license-MIT-9db9ff?style=flat-square&labelColor=101820)](LICENSE)
 
 [한국어](README.md) · [English](README.en.md) · **日本語**
 
@@ -43,5 +49,3 @@ Codex アプリまたは CLI を再起動し、信頼できるプロジェクト
 $csetup
 $ccc カートが空でも決済ボタンが有効になる問題の修正案を作って、レビューして。
 ```
-
-[使い方](docs/guide.ja.md) · [Releases](https://github.com/HoRi0506/ccc-wave/releases) · [License](LICENSE)

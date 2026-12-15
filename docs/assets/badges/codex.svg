@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="103" height="20" viewBox="0 0 103 20" role="img" aria-label="OpenAI Codex">
+  <rect width="56" height="20" fill="#30363d"/>
+  <rect x="56" width="47" height="20" fill="#53dbbe"/>
+  <g font-family="Verdana,Arial,sans-serif" font-size="11" text-anchor="middle">
+    <text x="28.0" y="14" fill="#fff">OpenAI</text>
+    <text x="79.5" y="14" fill="#101820">Codex</text>
+  </g>
+</svg>
