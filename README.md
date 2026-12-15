@@ -4,13 +4,13 @@
 
 **Plan in Codex. Delegate to Codex and Claude. Review each change across providers.**
 
-[한국어](README.ko.md) · [0.0.3 preview](https://github.com/HoRi0506/ccc-wave/releases/tag/wave-cli-0.0.3) · [Install](#install-or-update-the-preview) · [License](LICENSE)
+[한국어](README.ko.md) · [0.0.4 preview](https://github.com/HoRi0506/ccc-wave/releases/tag/wave-cli-0.0.4) · [Install](#install-or-update-the-preview) · [License](LICENSE)
 
 CCC Wave coordinates scoped code changes and evidence-based research from a Codex conversation. Follow the work in a local dashboard and inspect the reviewed proposal before applying it.
 
 ```mermaid
 flowchart LR
-  P[Codex plan] --> O{Claude Odyssey}
+  M[Main Orchestrator · GPT] --> P[Codex plan] --> O{Claude Odyssey}
   O -->|Revise| P
   O -->|Accepted| A[Codex worker]
   O -->|Accepted| B[Claude worker]
@@ -34,6 +34,12 @@ Restart Codex and select **CCC Wave**. The installer leaves older launchers in p
 Run `~/.local/ccc-wave/bin/ccc-wave doctor` to check the installed copy. To use the short command, add `export PATH="$HOME/.local/ccc-wave/bin:$PATH"` to your shell profile once. The script leaves your profile unchanged.
 
 If system Python fails, check System Settings → General → Software Update for developer tools. Rust integration checks require Cargo and Clippy. Start in a disposable copy of a small project.
+
+## Project tools
+
+In a trusted project, ask `$csetup Check the required tools and ask before installing anything.` Review the commands and destinations, then choose a subset or skip. Chat confirmation is required by the skill. The plan digest checks the selection and commands for changes. npm and Python packages use private tool folders. Shared tools can pull additional dependencies. Missing package managers may require manual setup. This does not install all project dependencies.
+
+Run `ccc-wave csetup` for a read-only inventory and `ccc-wave csetup verify-tools "$PWD"` to check development tools and language server symbol responses on temporary examples. Live Flow shows the GPT conversation above the plan without adding a progress step. Existing viewers pick up the new layout on their next server start.
 
 ## Language and research preview
 

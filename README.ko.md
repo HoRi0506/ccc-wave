@@ -1,8 +1,8 @@
 ![Codex CLI Captain](docs/assets/ccc-banner.png)
 
-# CCC Wave · 0.0.3 미리보기
+# CCC Wave · 0.0.4 미리보기
 
-[English](README.md) · [릴리스](https://github.com/HoRi0506/ccc-wave/releases/tag/wave-cli-0.0.3)
+[English](README.md) · [릴리스](https://github.com/HoRi0506/ccc-wave/releases/tag/wave-cli-0.0.4)
 
 Codex가 작업을 나누고 Claude가 계획을 검토합니다. 각 작업이 끝나면 다른 플랫폼의 검수자가 결과를 확인합니다. 통합 검사 후 Codex가 결과를 정리합니다.
 
@@ -24,7 +24,15 @@ Codex 앱 또는 CLI를 완전히 다시 열고 **CCC Wave**를 선택하세요.
 
 시스템 Python이 실행되지 않으면 시스템 설정 → 일반 → 소프트웨어 업데이트에서 개발 도구를 확인하세요. Rust 프로젝트 통합 검사에는 Cargo와 Clippy가 필요합니다.
 
-## 0.0.3에서 할 수 있는 일
+## 프로젝트 도구 점검
+
+Codex에서 신뢰하는 프로젝트를 열고 `$csetup 이 프로젝트에 필요한 개발 도구를 확인하고, 설치 전에 물어봐 줘.`라고 요청하세요. 언어와 빌드 파일로 후보를 찾습니다. 명령과 설치 위치를 확인하고 필요한 항목만 선택하거나 모두 건너뛸 수 있습니다. 예를 들어 Python에서 Pyright만 선택하면 pytest와 Ruff는 설치하지 않습니다.
+
+셸에서 `ccc-wave csetup`은 현재 폴더를 점검만 합니다. `ccc-wave csetup verify-tools "$PWD"`는 임시 예제에서 LSP 심볼 응답과 개발 도구 실행을 확인합니다. 설치 동의는 대화에서 받고, 계획 해시는 선택과 명령이 그대로인지 확인합니다. npm 도구와 Python 도구는 사용자 전용 폴더를 사용합니다. 공유 도구는 의존성도 설치할 수 있으며 설치 관리자가 없으면 수동 설정을 안내합니다. 프로젝트의 라이브러리 전체를 설치하지 않습니다.
+
+새로 시작한 Live Flow의 최상단에는 GPT 대화와 현재 단계가 표시됩니다. 이 블록은 진행률에서 제외합니다. 이미 실행 중인 상황판에는 다음 서버 시작 때 적용됩니다.
+
+## 0.0.4에서 할 수 있는 일
 
 ```text
 $csetup 현재 프로젝트의 언어와 사용 가능한 언어 서버를 확인해줘.
