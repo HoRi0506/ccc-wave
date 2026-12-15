@@ -4,7 +4,7 @@
 
 **Plan in Codex. Delegate to Codex and Claude. Review each change across providers.**
 
-[한국어](README.ko.md) · [0.0.2 preview](https://github.com/HoRi0506/ccc-wave/releases/tag/wave-cli-0.0.2) · [Homebrew](#homebrew) · [License](LICENSE)
+[한국어](README.ko.md) · [0.0.2 preview](https://github.com/HoRi0506/ccc-wave/releases/tag/wave-cli-0.0.2) · [Cargo](#cargo-install-and-update) · [License](LICENSE)
 
 CCC Wave coordinates small Rust changes from a Codex conversation. Follow the work in a local dashboard and inspect the reviewed proposal before applying it.
 
