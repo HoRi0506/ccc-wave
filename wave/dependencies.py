@@ -1,6 +1,6 @@
 """Dispatch ready lanes only. A predecessor completes after its passing review."""
-from concurrent.futures import ThreadPoolExecutor, as_completed
-from handoff import stages
+from ready_queue import run_ready
+from handoff import stages, predecessors
 from plan import digest, require
 
 
@@ -27,25 +27,16 @@ def with_inputs(record, lane, task, accepted):
 
 
 def dispatch(peers, tasks, worker, record):
-    groups = schedule(record, len(tasks))
+    schedule(record, len(tasks))  # Enforce the live assignment limit and graph contract.
+    deps = (predecessors(record['draft']['table']['nodes']) if record else
+            {i: () for i in range(1, len(tasks)+1)})
     accepted = dict(peers.carried) if record and 'carry' in record else {}
     for lane in accepted:
         for stage, role in zip(('work','review'),peers.planned[lane-1]):
             peers.event(stage,'verified',lane,role)
-    with ThreadPoolExecutor(max_workers=max(map(len, groups))) as pool:
-        for group in groups:
-            futures = {}
-            try:
-                for lane in group:
-                    if lane in accepted:
-                        continue
-                    task = with_inputs(record, lane, tasks[lane-1], accepted)
-                    futures[pool.submit(worker, lane, task)] = lane
-                for future in as_completed(futures):
-                    accepted[futures[future]] = future.result()
-            except BaseException:
-                peers.cancel.set()
-                for future in futures:
-                    future.cancel()
-                raise
-    return [accepted[i] for i in range(1, len(tasks)+1)]
+
+    def execute(lane, inputs):
+        task = with_inputs(record, lane, tasks[lane-1], inputs)
+        return worker(lane, task)
+
+    return run_ready(deps, accepted, execute, peers.cancel)

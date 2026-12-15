@@ -78,3 +78,10 @@ def stages(table, count):
     _validate_groups(table["groups"], levels)
     lane = {node_id: index + 1 for index, node_id in enumerate(ids)}
     return [[lane[node_id] for node_id in level] for level in levels]
+
+
+def predecessors(nodes):
+    """Convert already validated task IDs to direct, 1-based lane dependencies."""
+    numbers = {node['id']: i for i, node in enumerate(nodes, 1)}
+    return {i: tuple(numbers[key] for key in node.get('depends_on', []))
+            for i, node in enumerate(nodes, 1)}

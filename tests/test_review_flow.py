@@ -39,7 +39,7 @@ class Reviews(unittest.TestCase):
             if lane==1:
                 reviewed.set()
             simultaneous.wait(timeout=4)
-        result = flow.collect(Mock(call=answer,approve=verify),plan,roles,originals)
+        result = flow.collect(Mock(call=answer,approve=verify,cancel=threading.Event()),plan,roles,originals)
         self.assertEqual(calls,{1:'1',2:'2'})
         self.assertTrue(result['report']['conflicts'])
 
@@ -109,7 +109,7 @@ class Reviews(unittest.TestCase):
         self.assertEqual(flow.budget(plan,roles),7)
         for repair,reject_again in [(False,False),(True,False),(True,True)]:
             plan['repair']=repair
-            peers = Mock()
+            peers = Mock(cancel=threading.Event())
             peers.call.side_effect=[{'files':{'x.py':s}} for s in ['bad','good']]
             reject=RevisionRequired(['check'])
             peers.approve.side_effect=[reject,reject if reject_again else None]
