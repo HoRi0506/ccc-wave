@@ -11,10 +11,10 @@ install_wave() {
     umask 077
     original_path=$PATH
     export PATH=/usr/bin:/bin:/usr/sbin:/sbin
-    version=0.0.2
-    sha=8a9a78f79548689b57d19cb4af293ec2c0a0b4e3bf8e9851874422403353bee6
+    version=0.0.3
+    sha=da80b9a3c3271e0430b49e5b3bcaf64e96341d63e0e68c31cebc098a53af688c
     base=https://github.com/HoRi0506/ccc-wave/releases/download/wave-cli-$version
-    file=ccc-wave-$version.arm64_sequoia.bottle.tar.gz
+    file=ccc-wave-$version-macos-arm64.tar.gz
 
     [ "$(uname -s)" = Darwin ] && [ "$(uname -m)" = arm64 ] ||
         fail 'Run in a native Apple Silicon terminal.'

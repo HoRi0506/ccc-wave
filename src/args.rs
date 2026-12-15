@@ -37,7 +37,7 @@ pub fn parse(args: &[String]) -> Result<Action, &'static str> {
             String::from("csetup"),
             String::from("check"),
         ])),
-        ("ccc" | "csetup" | "cready" | "crdy" | "cgo" | "finish-main", _) => {
+        ("ccc" | "csetup" | "cready" | "crdy" | "cgo" | "wave" | "finish-main", _) => {
             Ok(Action::Run(args.to_vec()))
         }
         _ => Err("invalid arguments"),
@@ -100,7 +100,15 @@ mod tests {
 
     #[test]
     fn forwards_every_child_argument_without_normalizing() {
-        for command in ["ccc", "csetup", "cready", "crdy", "cgo", "finish-main"] {
+        for command in [
+            "ccc",
+            "csetup",
+            "cready",
+            "crdy",
+            "cgo",
+            "wave",
+            "finish-main",
+        ] {
             let bare = strings(&[command]);
             assert_eq!(parse(&bare), Ok(Action::Run(bare.clone())));
             let args = strings(&[

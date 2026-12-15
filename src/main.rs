@@ -17,7 +17,7 @@ const HELP: &str = "ccc-wave — Codex CLI Captain for Apple Silicon
   status                        Check current project configuration
   uninstall                     Remove owned skills and runtime, keeping data
   csetup | cready | crdy | cgo | ccc  Pass arguments to the local skill runtime
-Use $csetup in a Rust project, then $ccc in Codex. Do not share the dashboard URL.";
+  wave                          Explore languages, research and test proposals Do not share the dashboard URL.";
 
 fn home() -> io::Result<PathBuf> {
     let path = std::env::var_os("HOME")
@@ -47,7 +47,7 @@ fn run(cmd: Action) -> io::Result<bool> {
         return Ok(doctor::check(&root));
     }
     if !cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-        return Err(io::Error::other("0.0.2 requires an Apple Silicon Mac"));
+        return Err(io::Error::other("0.0.3 requires an Apple Silicon Mac"));
     }
     match cmd {
         Action::Setup(args) => runtime::install(&args),

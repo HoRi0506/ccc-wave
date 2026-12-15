@@ -1,0 +1,73 @@
+"""Refresh the portable skill overlay without rebuilding the sealed Rust preview."""
+import gzip
+import hashlib
+import io
+import json
+from pathlib import Path
+import tarfile
+
+ROOT = Path(__file__).resolve().parents[1]
+ARCHIVE = ROOT / 'runtime.tar.gz'
+SKILLS = 'payload/.agents/skills/'
+GUIDE = '$HOME/Library/Application Support/CCC/wave/current/.agents/skills/ccc/portable.md'
+ROUTE = f"""
+## 0.0.3 우선 분기
+조사·비교·분석, Rust 전용 통합 조건 밖의 개발, Python, C, C++, Java, JS/TS, Go, 혼합 프로젝트와 LSP 탐색은 아래 파일을 먼저 읽고 해당 스킬의 wave 절차만 수행한다.
+`{GUIDE}`
+조사에는 프로젝트 초기화가 필요 없다. 새 경로의 계획, 실행 및 설정에는 아래의 Rust 전용 절차를 적용하지 않는다. 같은 요청을 중복 실행하지 않는다. 단일 무의존 Rust 라이브러리 변경은 아래 절차를 유지한다.
+
+"""
+HOOK = """    if arguments[:1] == ['wave']:
+        sys.path.insert(0, str(Path(__file__).resolve().parent / 'wave'))
+        import controller
+        return controller.main(arguments[1:])
+"""
+
+
+def contents():
+    with tarfile.open(ARCHIVE) as archive:
+        items = {f.name: (archive.extractfile(f).read(), f.mode) for f in archive if f.isfile()}
+    for path in (ROOT/'wave').glob('*.py'):
+        items['payload/scripts/wave/'+path.name] = path.read_bytes(), 0o600
+    items[SKILLS+'ccc/portable.md'] = (ROOT/'wave/portable.md').read_bytes(), 0o600
+    for name in ('ccc','csetup','cready','crdy','cgo'):
+        key = SKILLS+name+'/SKILL.md'
+        meta, body = items[key][0].decode().split('\n---\n',1)
+        if name == 'ccc':
+            meta = '---\nname: ccc\ndescription: CCC Wave. Explicit research, comparison or multi-language development with Codex and Claude.'
+        if '## 0.0.3 우선 분기' not in body:
+            body = ROUTE+body
+        items[key] = (meta+'\n---\n'+body).encode(), 0o600
+    key = SKILLS+'ccc/agents/openai.yaml'
+    items[key] = items[key][0].replace(b'Plan, cross-review and execute a Rust task',
+                                     b'Research and review multilingual code'), 0o600
+    key = 'payload/scripts/ccc_preview.py'
+    script = items[key][0].decode()
+    where = '    arguments = sys.argv[1:]\n'
+    if HOOK not in script:
+        assert script.count(where) == 1
+        script = script.replace(where, where+HOOK)
+    items[key] = script.encode(), 0o600
+    items['manage.py'] = items['manage.py'][0].replace(b'ccc-wave 0.0.2',b'ccc-wave 0.0.3'), 0o600
+    items['manage.py'] = items['manage.py'][0].replace(
+        b'open a Rust project and invoke $csetup.', b'use $ccc for research or $csetup in a project.'), 0o600
+    manifest = {k[8:]: hashlib.sha256(b).hexdigest()
+                for k,(b,_) in items.items() if k.startswith('payload/')}
+    items['manifest.json'] = json.dumps(manifest, sort_keys=True).encode(), 0o600
+    return items
+
+
+def build():
+    items = contents()
+    out = io.BytesIO()
+    with tarfile.open(fileobj=out, mode='w') as archive:
+        for key,(raw,mode) in sorted(items.items()):
+            info = tarfile.TarInfo(key)
+            info.mode, info.size = mode, len(raw)
+            archive.addfile(info, io.BytesIO(raw))
+    with ARCHIVE.open('wb') as dest, gzip.GzipFile(filename='', fileobj=dest, mode='wb', mtime=0) as gz:
+        gz.write(out.getvalue())
+
+
+if __name__ == '__main__':
+    build()

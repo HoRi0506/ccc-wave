@@ -1,0 +1,64 @@
+"""Portable CCC commands, available from the installed skill helper and CLI."""
+import os
+import sys
+import json
+from pathlib import Path
+import subprocess
+from plan import load, require
+
+
+def private(folder):
+    require(folder.is_absolute() and folder == folder.resolve() and folder.is_dir()
+            and folder.stat().st_uid == os.getuid() and folder.stat().st_mode & 0o077 == 0,
+            'use a private absolute run directory')
+
+
+def dispatch(args):
+    import flow
+    action, *tail = args
+    if action in ('ready','run') and len(tail) == 2:
+        plan = load(Path(tail[0]))
+        folder = Path(tail[1])
+        private(folder.parent)
+        if plan.get('mode') == 'code':
+            require(not folder.is_relative_to(Path(plan['root']).resolve()), 'run outside project')
+        folder.mkdir(mode=0o700)
+        approval = flow.ready(plan, folder)
+        if action == 'ready':
+            return approval
+        return dict(flow.go(folder, approval['head']), head=approval['head'])
+    folder = Path(tail[0])
+    private(folder)
+    if action == 'go' and len(tail) == 2:
+        return flow.go(folder, tail[1])
+    if action == 'test-trusted' and len(tail) == 3:
+        return flow.integrate(folder, *tail[1:])
+    if action == 'finish' and len(tail) == 4:
+        return flow.finish(folder, *tail[1:])
+    raise ValueError('invalid arguments')
+
+
+def main(args):
+    os.umask(0o077)
+    if not args or args[0] in ('--help','help'):
+        print('wave scan ROOT | query ROOT FILE OP LINE COLUMN | checks ROOT FILE... | '
+              'merge LEVEL JSON... | ready/run PLAN NEW_RUN | go RUN HEAD | '
+              'test-trusted RUN HEAD RESULT_HASH | finish RUN HEAD RESULT_HASH verified/anchor')
+        return 0
+    direct = {'scan':'language','query':'language','checks':'checks','merge':'research'}
+    if args[0] in direct:
+        script = Path(__file__).with_name(direct[args[0]]+'.py')
+        return subprocess.call([sys.executable,'-EsB',str(script),
+                               *(args[1:] if args[0]=='checks' else args)])
+    try:
+        from ccc_preview import connect_viewer
+        connect_viewer()
+        print(json.dumps(dispatch(args), ensure_ascii=False))
+        return 0
+    except FileExistsError:
+        print(json.dumps(dict(state='anchor', reason='stage already reserved; inspect existing run')))
+        return 1
+    except Exception as exc:
+        reason = str(exc)[:140] if type(exc).__name__ in ('EvidenceError','ValueError') else type(exc).__name__
+        print(json.dumps(dict(state='anchor', reason=reason)))
+        return 1
