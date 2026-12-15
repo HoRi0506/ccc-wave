@@ -4,7 +4,7 @@
 
 **Plan in Codex. Delegate to Codex and Claude. Review each change across providers.**
 
-[한국어](README.ko.md) · [0.0.4 preview](https://github.com/HoRi0506/ccc-wave/releases/tag/wave-cli-0.0.4) · [Install](#install-or-update-the-preview) · [License](LICENSE)
+[한국어](README.ko.md) · [0.0.5 preview](https://github.com/HoRi0506/ccc-wave/releases/tag/wave-cli-0.0.5) · [Install](#install-or-update-the-preview) · [License](LICENSE)
 
 CCC Wave coordinates scoped code changes and evidence-based research from a Codex conversation. Follow the work in a local dashboard and inspect the reviewed proposal before applying it.
 
@@ -39,7 +39,7 @@ If system Python fails, check System Settings → General → Software Update fo
 
 In a trusted project, ask `$csetup Check the required tools and ask before installing anything.` Review the commands and destinations, then choose a subset or skip. Chat confirmation is required by the skill. The plan digest checks the selection and commands for changes. npm and Python packages use private tool folders. Shared tools can pull additional dependencies. Missing package managers may require manual setup. This does not install all project dependencies.
 
-Run `ccc-wave csetup` for a read-only inventory and `ccc-wave csetup verify-tools "$PWD"` to check development tools and language server symbol responses on temporary examples. Live Flow shows the GPT conversation above the plan without adding a progress step. Existing viewers pick up the new layout on their next server start.
+Run `ccc-wave csetup` for a read-only inventory and `ccc-wave csetup verify-tools "$PWD"` to check development tools and language server symbol responses on temporary examples. Live Flow groups requests under the orchestrator and follows active work. Codex is teal, Claude coral, the orchestrator blue and local checks silver. Existing viewers pick up the new layout on their next server start.
 
 ## Language and research preview
 
@@ -79,7 +79,7 @@ $ccc Propose a boundary test, cross-review it and leave the original files uncha
 | `$cgo` | Execute the accepted plan |
 | `$ccc` | Coordinate planning and execution together |
 
-Run `ccc-wave dashboard` for the private local viewer link. Keep its key private. Use `ccc-wave status` in the project to check settings.
+Run `ccc-wave dashboard` for the private local viewer link. Keep its key private. Opening the viewer checks CLI subscription tiers and masked account names. Anyone with the link can reveal the names for 15 seconds. Labels are cached in memory for up to five minutes and excluded from task history. Use `ccc-wave status` in the project to check settings.
 
 ## Data and removal
 
