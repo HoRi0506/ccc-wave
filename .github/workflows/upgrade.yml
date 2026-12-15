@@ -1,0 +1,40 @@
+name: Test Homebrew upgrade
+on:
+  push:
+    branches: [dev]
+    paths: [Formula/ccc-wave.rb, .github/workflows/upgrade.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  upgrade:
+    runs-on: macos-15
+    steps:
+      - name: Upgrade a local bottle through the tap
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_ANALYTICS: "1"
+        run: |
+          set -eu
+          test_home="$(mktemp -d)"
+          test_home="$(cd "$test_home" && pwd -P)"
+          file=ccc-wave-0.0.1.arm64_sequoia.bottle.tar.gz
+          curl -fLsS "https://github.com/HoRi0506/ccc-wave/releases/download/wave-cli-0.0.1/$file" -o "$file"
+          echo "19eb0f843b8e9de29d5aa66babc12c51ae4789c13c7267978c23b11985d27b98  $file" | shasum -a 256 -c -
+          brew install "./$file"
+          HOME="$test_home" ccc-wave setup --logging on
+          test -L "$test_home/.agents/skills/ccc-b-prepare"
+          brew tap HoRi0506/ccc-wave https://github.com/HoRi0506/ccc-wave.git
+          git -C "$(brew --repo hori0506/ccc-wave)" checkout --detach "$GITHUB_SHA"
+          if brew help trust >/dev/null 2>&1; then
+            brew trust --formula hori0506/ccc-wave/ccc-wave
+          fi
+          test "$(ccc-wave --version)" = "ccc-wave 0.0.1"
+          brew upgrade ccc-wave
+          grep -Eq '"poured_from_bottle": *true' "$(brew --prefix ccc-wave)/INSTALL_RECEIPT.json"
+          brew test hori0506/ccc-wave/ccc-wave
+          export HOME="$test_home"
+          ccc-wave setup
+          test ! -L "$HOME/.agents/skills/ccc-b-prepare"
+          grep 'CCC Wave' "$HOME/.agents/skills/ccc/agents/openai.yaml"
+          ccc-wave logs | grep 'Diagnostics: on'
