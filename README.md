@@ -4,7 +4,7 @@
 
 **Plan in Codex. Delegate to Codex and Claude. Review each change across providers.**
 
-[한국어](README.ko.md) · [0.0.1 preview](https://github.com/HoRi0506/ccc-wave/releases/tag/wave-cli-0.0.1) · [Homebrew](#homebrew) · [License](LICENSE)
+[한국어](README.ko.md) · [0.0.2 preview](https://github.com/HoRi0506/ccc-wave/releases/tag/wave-cli-0.0.2) · [Homebrew](#homebrew) · [License](LICENSE)
 
 CCC Wave coordinates small Rust changes from a Codex conversation. Follow the work in a local dashboard and inspect the reviewed proposal before applying it.
 
@@ -23,30 +23,44 @@ flowchart LR
 
 ## Install on Apple Silicon
 
-Use macOS 13 or later, current Command Line Tools with /usr/bin/python3 (3.9+), and Rust 1.90+ with Cargo and Clippy. This preview supports small, dependency-free Rust libraries with a lockfile. Start in a disposable checkout.
-
-```sh
-cargo install --git https://github.com/HoRi0506/ccc-wave --tag wave-cli-0.0.1 --locked ccc-wave
-ccc-wave setup
-ccc-wave doctor
-```
-
 ### Homebrew
 
-Use this repository directly with an up-to-date toolchain. Choose either Cargo or Homebrew. The command is `ccc-wave`. The crate `ccc` belongs to another project.
+Apple Silicon Macs on macOS 15+ use a prebuilt package. Register the tap once.
 
 ```sh
 brew tap HoRi0506/ccc-wave https://github.com/HoRi0506/ccc-wave.git
 brew install --formula HoRi0506/ccc-wave/ccc-wave
 ccc-wave setup
+```
+
+### Updates
+
+Finish active jobs first. Your settings and logging preference carry over.
+
+```sh
+brew upgrade ccc-wave
+ccc-wave setup
+```
+
+Restart Codex and select **CCC Wave**. If you installed a standalone bottle without the tap, run the tap command above once. If a release is missing, run `brew update` and retry. Check with `ccc-wave --version` and `ccc-wave doctor`.
+
+Homebrew selects the version published in the tap. Discovery accepts multiple Codex and Claude versions. Doctor alone cannot guarantee feature compatibility. Refresh the plan if a provider executable changes during a run.
+
+### Cargo source install
+
+For a source build use macOS 13 or later, current Command Line Tools with /usr/bin/python3 (3.9+), and Rust 1.90+ with Cargo and Clippy. This preview supports small, dependency-free Rust libraries with a lockfile. Start in a disposable checkout.
+
+```sh
+cargo install --git https://github.com/HoRi0506/ccc-wave --tag wave-cli-0.0.2 --locked ccc-wave
+ccc-wave setup
 ccc-wave doctor
 ```
 
-If you installed from the old tap, finish active work, run `brew uninstall --formula HoRi0506/tap/ccc-wave` and then `brew untap HoRi0506/tap` before following the steps above. Keep the managed runtime and project settings during migration. To update later, run `brew update`, `brew upgrade HoRi0506/ccc-wave/ccc-wave` and `ccc-wave setup`.
-
 ### Provider setup
 
-Sign in to both CLIs separately. Put `~/.local/bin` first on PATH. The adapters expect `codex` and `claude` there, resolving to official installations under `~/.codex/packages/standalone/releases` and `~/.local/share/claude/versions`. Doctor checks paths. Account access to GPT-6.1 Sol and Claude Opus 5.5 is required for live execution.
+Sign in to both providers. Doctor checks CLI versions and installation types. Live model access requires separate verification. Supported layouts include standalone, Apple Silicon Homebrew and standard global Codex npm installs. Optional CCC_CODEX_BIN and CCC_CLAUDE_BIN overrides must be absolute supported paths. Otherwise the resolver checks PATH before known installation directories. Unsupported wrappers are rejected.
+
+After every upgrade run `ccc-wave setup`, restart Codex and choose **CCC Wave**. Only the previously managed internal helper link is removed. Unrelated skills are preserved. Live execution requires GPT-6.1 Sol and Claude Opus 5.5.
 
 ## Try one request
 

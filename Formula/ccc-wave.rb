@@ -2,10 +2,15 @@ class CccWave < Formula
   desc "Coordinate Rust changes across Codex and Claude"
   homepage "https://github.com/HoRi0506/ccc-wave"
   url "https://github.com/HoRi0506/ccc-wave.git",
-      tag:      "wave-cli-0.0.1",
-      revision: "cf8a32e8c12f3a75096c037c3dc0884bf8490e42"
-  version "0.0.1"
+      tag:      "wave-cli-0.0.2",
+      revision: "bf84ef938f8f3d47e95a5bbd32e374cdae33c64f"
+  version "0.0.2"
   license "MIT"
+
+  bottle do
+    root_url "https://github.com/HoRi0506/ccc-wave/releases/download/wave-cli-0.0.2"
+    sha256 cellar: :any_skip_relocation, arm64_sequoia: "8a9a78f79548689b57d19cb4af293ec2c0a0b4e3bf8e9851874422403353bee6"
+  end
 
   depends_on "rust" => :build
   depends_on arch: :arm64
@@ -24,6 +29,6 @@ class CccWave < Formula
   end
 
   test do
-    assert_equal "ccc-wave 0.0.1", shell_output("#{bin}/ccc-wave --version").strip
+    assert_equal "ccc-wave 0.0.2", shell_output("#{bin}/ccc-wave --version").strip
   end
 end
