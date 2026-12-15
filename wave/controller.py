@@ -80,7 +80,7 @@ def main(args):
     if not args or args[0] in ('--help','help'):
         print('wave preview-graph JSON | policy | ready-assigned/run-assigned PLAN TABLE SHA RUN | roles [ID] | assign PLAN | check-assign PLAN TABLE SHA | scan ROOT | query ROOT FILE OP LINE COLUMN | checks ROOT FILE... | '
               'merge LEVEL JSON... | ready/run PLAN NEW_RUN | go RUN HEAD | '
-              'archive-preview RUN DAYS | archive-copy RUN DAYS SNAPSHOT NEW_FILE | archive-restore FILE SHA256 NEW_DIR | '
+              'archive-list RUN... | archive-preview RUN DAYS | archive-copy RUN DAYS SNAPSHOT NEW_FILE | archive-restore FILE SHA256 NEW_DIR | '
               'status RUN | await-change RUN SEQ | sync RUN | await-children RUN | recover RUN | replan-ready/replan PLAN PREVIOUS_RUN | '
               'test-trusted RUN HEAD RESULT_HASH | finish RUN HEAD RESULT_HASH clear/anchor')
         return 0

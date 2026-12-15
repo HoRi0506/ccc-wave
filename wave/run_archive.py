@@ -83,6 +83,9 @@ def restore(source, expected, target):
 
 def command(args):
     action, *tail = args
+    if action == 'archive-list':
+        from storage_preview import batch
+        return batch(tail)
     if action == 'archive-preview' and len(tail) == 2:
         return preview(Path(tail[0]), int(tail[1]))
     if action == 'archive-copy' and len(tail) == 4:

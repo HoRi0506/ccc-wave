@@ -99,6 +99,9 @@ def contents(dashboard=None):
     import session_scope
     if os.environ.get('CODEX_THREAD_ID'):
         os.environ['CCC_SESSION_ID'] = os.environ['CODEX_THREAD_ID']
+    if arguments[:2] == ['csetup', 'storage']:
+        import storage_settings
+        return storage_settings.main(arguments[2:])
     if arguments in (['cclose'], ['csetup', 'sessions']):
         import session_control
         return session_control.main(existing_viewer(resume=True), arguments == ['cclose'])
