@@ -119,16 +119,26 @@ def exercise(home,binary):
                 assert 'provider still running' in str(exc)
             else:
                 raise AssertionError('duplicate dispatch permitted')
-        if hasattr(select,'kqueue'):
-            q = select.kqueue()
-            q.control([select.kevent(provider,filter=select.KQ_FILTER_PROC,
-                        flags=select.KQ_EV_ADD,fflags=select.KQ_NOTE_EXIT)],0,0)
+        import controller,exit_notice
+        # Let the real provider exit only when its observer has registered.
+        real_queue = select.kqueue
+        class ReleaseOnWait:
+            def __init__(self):
+                self.queue = real_queue()
+            def close(self):
+                self.queue.close()
+            def control(self,changes,count):
+                nonlocal release
+                if changes is None and release is not None:
+                    os.close(release)
+                    release = None
+                return self.queue.control(changes,count)
+        with patch.object(exit_notice.select,'kqueue',ReleaseOnWait):
+            held = controller.dispatch(['await-children',str(folder)])
+        assert release is None
     finally:
-        os.close(release)
-    if hasattr(select,'kqueue'):
-        q.control(None,1,None)
-        q.close()
-    held = recover(folder)
+        if release is not None:
+            os.close(release)
     assert not held['children_remaining']
     assert load(folder/'frame.json')['pulse']['interruption']==1
     assert held==recover(folder) and held['reason']=='runner_exit' and not held['resumed']

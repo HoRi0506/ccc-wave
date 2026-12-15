@@ -72,6 +72,8 @@ def ready(plan, folder, *, revised=False, assignment=None):
     approval = dict(state='ready', head=head, roles=roles)
     if revised:
         approval['run'] = str(folder)
+    if snapshot.get('assignment',{}).get('carry'):
+        approval['reused_lane'] = snapshot['assignment']['carry']['lane']
     return approval
 
 
@@ -131,6 +133,8 @@ def bound(folder, head):
     else:
         roles, originals = prepare(snap['plan'])
     require(digest(originals) == snap['originals'] and roles == snap['roles'], 'source or role drift')
+    from reuse import carried
+    carried(folder,snap)
     return snap, originals
 
 
@@ -143,6 +147,8 @@ def go(folder, head):
         try:
             peers.approve('confirm', brief(plan, roles, head))
             bound(folder, head)
+            from reuse import carried
+            peers.carried = carried(folder,snap)
             result = collect(peers, plan, roles, originals, snap.get('assignment'))
             bound(folder, head)
             require(not (folder/'STOP').exists(), 'stopped')
@@ -150,7 +156,8 @@ def go(folder, head):
             save(folder/'result.json', result)
             peers.event('result', 'running')
             return dict(state=result['state'], path=str(folder/'result.json'),
-                        result_hash=digest(result), calls=peers.calls)
+                        result_hash=digest(result), calls=peers.calls,
+                        **({'reused_lane':next(iter(peers.carried))} if peers.carried else {}))
         except BaseException:
             peers.event('result','anchor')
             raise

@@ -50,12 +50,25 @@ def group_exists(group):
 
 
 def outstanding(folder):
-    if remaining(folder):
-        return True
+    return bool(remaining(folder)) or any(group_exists(pid) for pid in groups(folder))
+
+
+def groups(folder):
     for path in folder.glob('.provider-*.json'):
         group = load(path)['group']
         require(type(group) is int and group>1 and path.name==f'.provider-{group}.json',
                 'invalid provider group')
-        if group_exists(group):
-            return True
-    return False
+        yield group
+
+
+def await_children(folder):
+    """Wait for recorded leaders after recovery, without granting replay authority."""
+    from recovery import recover
+    from exit_notice import wait_exit
+    held = recover(folder)
+    if not held.get('children_remaining'):
+        return held
+    leaders = [pid for pid in groups(folder) if group_exists(pid)]
+    wait_exit(leaders,lambda: outstanding(folder))
+    # Descendants may still hold a lease after their process group leader exits.
+    return recover(folder)

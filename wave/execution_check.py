@@ -12,7 +12,7 @@ def profile(role):
     return (role['provider'],role['model'],role['effort'])
 
 
-def check(folder, snap, originals, result, calls, preflight=False):
+def check(folder, snap, originals, result, calls, preflight=False, *, only=None):
     import bench, bench_tests
     from flow import brief
     plan = snap['plan']
@@ -25,6 +25,8 @@ def check(folder, snap, originals, result, calls, preflight=False):
     passed_at = 0
     record = snap.get('assignment')
     groups = schedule(record, len(snap['roles']))
+    from reuse import carried
+    reuse = carried(folder,snap)
     require(len(groups)==1 or snap.get('execution_order'), 'missing dependency order')
 
     def receipt(stage, lane, turn, role, packet):
@@ -65,7 +67,18 @@ def check(folder, snap, originals, result, calls, preflight=False):
         require(all(type(row[1]) is int and 1 <= row[1] <= len(snap['roles'])
                     for row in rows if row[0] in ('work','review')), 'invalid attempt lane')
     for lane in (i for group in groups for i in group):
+        if only is not None and lane!=only:
+            continue
         worker,reviewer = snap['roles'][lane-1]
+        if lane in reuse:
+            accepted[lane] = reuse[lane]
+            merged.update(reuse[lane]['files'])
+            observed = [('work',0,*profile(worker),'verified'),
+                        ('review',0,*profile(reviewer),'verified')]
+            require(matches_attempts(rows,lane,observed),'reuse display mismatch')
+            if not preflight:
+                require(receipt('final',lane,0,reviewer,full)==PASS,'missing fresh final')
+            continue
         task = with_inputs(record, lane, plan['tasks'][lane-1], accepted)
         sources = {p:originals[p] for p in task['files']+task.get('tests',[])+task.get('context',[])}
         packet = dict(task=task,sources=sources)
@@ -105,6 +118,9 @@ def check(folder, snap, originals, result, calls, preflight=False):
         require(review==PASS, 'no passing review')
         if plan.get('workbench') or 'assignment' in snap:
             require(matches_attempts(rows,lane,observed), 'attempt history mismatch')
+        if only is not None:
+            require(preflight and turn==0 and not reuse,'unsupported prior attempt')
+            return candidate
         if preflight:
             continue
         require(receipt('final',lane,0,reviewer,full)==PASS,'missing final')

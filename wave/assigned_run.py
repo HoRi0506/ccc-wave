@@ -39,6 +39,10 @@ def packet(record, stage, lane, role, data):
         context = {k:table[k] for k in ('nodes','planner','odyssey','groups','policy','max_calls')}
         context['purpose'] = ('Review proposed assignments before authorization. Worker eligibility '
                               'is declared only. No runtime substitution. The host validates receipts.')
+    if not lane and 'carry' in record:
+        context['reuse'] = record['carry']
+        context['retry'] = ('Reuse the prior peer-approved candidate for that 1-based lane only. '
+                            'Run the other lane, merged tests and fresh final reviews for both.')
     if len(table['groups']) > 1:
         context['execution'] = ('Process groups in order. After peer approval only, provide the '
             'changed files as read-only task.reviewed_inputs to the dependent worker and reviewer. '

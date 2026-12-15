@@ -28,12 +28,17 @@ def with_inputs(record, lane, task, accepted):
 
 def dispatch(peers, tasks, worker, record):
     groups = schedule(record, len(tasks))
-    accepted = {}
+    accepted = dict(peers.carried) if record and 'carry' in record else {}
+    for lane in accepted:
+        for stage, role in zip(('work','review'),peers.planned[lane-1]):
+            peers.event(stage,'verified',lane,role)
     with ThreadPoolExecutor(max_workers=max(map(len, groups))) as pool:
         for group in groups:
             futures = {}
             try:
                 for lane in group:
+                    if lane in accepted:
+                        continue
                     task = with_inputs(record, lane, tasks[lane-1], accepted)
                     futures[pool.submit(worker, lane, task)] = lane
                 for future in as_completed(futures):

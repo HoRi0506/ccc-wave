@@ -78,6 +78,10 @@ def _reserve(folder, snapshot):
     require('assignment' not in previous or 'assignment' in snapshot,
             'replan with an assignment table')
     require(eligible(previous, snapshot, frame), 'session, project, mode or request changed')
+    from reuse import inspect
+    reuse = inspect(folder,previous,frame,snapshot)
+    if reuse:
+        snapshot['assignment']['carry'] = reuse[0]
     snapshot.update(revision=frame['revision'] + 1, previous_head=digest(previous))
     target.mkdir(mode=0o700)
     return target

@@ -54,6 +54,11 @@ class Peers:
         from pulse import initialize
         initialize(self.live, prior, snapshot['plan'])
         if self.assignment:
+            if 'carry' in self.assignment and self.live.socket and 'titles' in self.live.data:
+                slot = self.assignment['carry']['lane']+1
+                titles = list(self.live.data['titles'])
+                titles[slot] = ('검수 재사용 '+titles[slot])[:24].strip()
+                self.live.data['titles'] = titles
             from lane_order import order_code
             table = self.assignment['draft']['table']
             order = order_code(table['nodes'],table['groups'])
