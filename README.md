@@ -1,116 +1,76 @@
+<div align="center">
+
 ![Codex CLI Captain](docs/assets/ccc-banner.png)
 
 # CCC Wave
 
-**Plan in Codex. Delegate to Codex and Claude. Review each change across providers.**
+**Codex에서 한 번 요청하면, Codex와 Claude가 작업을 나누고 서로의 변경안을 검수합니다.**
 
-[한국어](README.ko.md) · [0.0.9 preview](https://github.com/HoRi0506/ccc-wave/releases/tag/wave-cli-0.0.9) · [Install](#install-or-update-the-preview) · [License](LICENSE)
+[![Preview 0.0.9](https://img.shields.io/badge/preview-0.0.9-e5bf84?style=flat-square&labelColor=101820)](https://github.com/HoRi0506/ccc-wave/releases/tag/wave-cli-0.0.9)
+![macOS 15+ Apple Silicon](https://img.shields.io/badge/macOS_15%2B-Apple_Silicon-48d8be?style=flat-square&labelColor=101820)
+[![MIT License](https://img.shields.io/badge/license-MIT-9db9ff?style=flat-square&labelColor=101820)](LICENSE)
 
-CCC Wave coordinates scoped code changes and evidence-based research from a Codex conversation. Follow the work in a local dashboard and inspect the reviewed proposal before applying it.
+**한국어** · [English](README.en.md) · [日本語](README.ja.md)
 
-```mermaid
-flowchart LR
-  M[Main Orchestrator · GPT] --> P[Codex plan] --> O{Claude Odyssey}
-  O -->|Revise| P
-  O -->|Accepted| A[Codex worker]
-  O -->|Accepted| B[Claude worker]
-  A --> C[Claude review]
-  B --> D[Codex review]
-  C --> I[Integration checks]
-  D --> I
-  I --> R[Codex summary]
-```
+</div>
 
-## What’s new in 0.0.9
+CCC Wave는 Codex 앱과 CLI에서 쓰는 작업 조율 도구입니다. 대화 중인 Codex가 계획을 세우고 Claude가 검토합니다. 독립적인 작업은 병렬로 진행하고, 한쪽이 끝나는 대로 다른 플랫폼의 에이전트가 검수를 시작합니다. **Live Flow**에서 누가 무엇을 하고 있는지 실시간으로 확인할 수 있습니다.
 
-- Select a block to see its assigned model, reviewer, elapsed time and correction history. **Plan target** describes planned scope. Only common names are shown. Other file names are summarized by language and count.
-- **Plan check** compares assignments, call order and review records for code tasks. **Clear** means the orchestrator finished its review. Check separately whether changes were applied to the original files.
-- **Cache hit** divides cached input by total input for delegated calls. It excludes the main conversation. Missing counters display **N/A**.
-- If the dashboard misses completion, use `$csetup` in the same conversation. CCC reconciles stored receipts without calling a model again. Disconnecting another conversation with `$cclose` keeps current work running.
+> [!WARNING]
+> **Codex와 Claude 양쪽의 구독 및 모델 이용 권한이 필요합니다.** Codex CLI와 Claude Code에 각각 로그인하세요. 이 버전은 GPT-6.1 Sol과 Claude Opus 5.5를 사용합니다.
+>
+> 계획 검토, 병렬 작업, 수정과 재검수마다 모델을 호출하므로 한도를 더 빨리 소진할 수 있습니다. 추가 사용량에 과금되는 요금제라면 비용이 늘어날 수 있습니다. 작업 자료가 OpenAI와 Anthropic에 전달될 수 있으니 양쪽에 공유해도 되는 자료만 사용하세요.
 
-## Multiple conversations on one dashboard
+<!-- Demo video -->
 
-The dark dashboard shows mixed Korean and English labels, local request times and a Latest marker. Older records use Updated when their start time is unknown. Refresh open tabs after updating. Run `ccc-wave doctor` to check the running viewer.
+## 어떤 스킬을 쓰면 되나요?
 
-Run `$csetup` in each Codex conversation. Choose a session above the flow to see its requests. Waiting means setup is registered and no request is visible yet. To keep work separate, tell each conversation which subfolders to use. Use one selected folder per code plan.
+아래 예시는 **Codex 대화창**에 한 줄씩 입력하세요. 처음에는 `$csetup`으로 프로젝트를 연결합니다. 한 번에 맡기려면 `$ccc`를, 계획을 먼저 확인하려면 `$cready`를 쓰고 같은 대화에서 `$cgo`로 이어가세요.
 
-After updating, restart Codex. Setup replaces a verified previous viewer at the same address once active work finishes. Refresh a 0.0.7 tab once. Starting with 0.0.8, tabs check for upgrades on reconnect. If setup reports a deferred update, restart the viewer after work finishes.
+| 스킬 | 용도 | 요청 예시 |
+| --- | --- | --- |
+| `$csetup` | 프로젝트 도구 점검 및 상황판 연결 | `$csetup 필요한 개발 도구를 확인하고 설치 전에 물어봐 줘.` |
+| `$ccc` | 계획부터 작업과 검수까지 진행하거나 자료 조사 | `$ccc 장바구니가 비었을 때 결제 버튼이 활성화되는 문제의 수정안을 만들고 검수해 줘.` |
+| `$cready` · `$crdy` | 작업 분담과 검수 순서만 계획하고 Claude 검토 받기 | `$cready 결제 오류 수정과 회귀 테스트를 나눠서 계획만 세워 줘.` |
+| `$cgo` | 검토를 통과한 계획 실행 | `$cgo 방금 검토한 계획을 실행하고 테스트 결과를 알려 줘.` |
+| `$cclose` | 현재 대화를 상황판에서 분리하되 작업은 계속 진행 | `$cclose 이 대화만 상황판에서 분리해 줘.` |
 
-## Conversation controls
+## 설치와 업데이트
 
-Use `$csetup` in each Codex conversation to load the existing dashboard and connect that conversation. Use `$cclose` to move it to **Sessions → Disconnected**. Work continues. History and folder selections remain local. Run `$csetup` there to reconnect. Connection and disconnection lists each retain 32 aliases, separate from the 32 request slots. Older unrecorded waiting tabs require setup again. Independent tasks share one plan with up to two lanes. Revised plans can continue under the same request.
-
-## Install or update the preview
-
-Use a native Apple Silicon terminal on macOS 15+ with system Python 3.9+. Finish active tasks and run the same command for installation and updates. The [installer](install.sh) downloads about 3.4 MB, verifies SHA-256 and the launcher version, then runs setup. Installation requires no compilation or administrator access.
+**Apple Silicon Mac · macOS 15 이상 · 시스템 Python 3.9 이상**에서 사용할 수 있습니다. 실행 중인 작업을 마친 뒤 터미널에서 아래 명령을 실행하세요. 처음 설치할 때와 업데이트할 때 명령은 같습니다.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install.sh | /bin/sh
+~/.local/ccc-wave/bin/ccc-wave doctor
 ```
 
-Restart Codex and select **CCC Wave**. The installer leaves older launchers in place and preserves diagnostic preferences. Avoid `ccc-wave uninstall` during migration.
+[설치 스크립트](install.sh)가 배포 파일의 SHA-256과 버전을 확인한 뒤 스킬을 등록합니다. 컴파일이나 관리자 권한은 필요 없습니다. `doctor`는 CLI 설치 상태와 버전을 확인합니다. 로그인과 모델 사용 권한은 실제 요청에서 확인됩니다.
 
-Run `~/.local/ccc-wave/bin/ccc-wave doctor` to check the installed copy. To use the short command, add `export PATH="$HOME/.local/ccc-wave/bin:$PATH"` to your shell profile once. The script leaves your profile unchanged.
-
-If system Python fails, check System Settings → General → Software Update for developer tools. Rust integration checks require Cargo and Clippy. Start in a disposable copy of a small project.
-
-## Project tools
-
-In a trusted project, ask `$csetup Check the required tools and ask before installing anything.` Review the commands and destinations, then choose a subset or skip. Chat confirmation is required by the skill. The plan digest checks the selection and commands for changes. npm and Python packages use private tool folders. Shared tools can pull additional dependencies. Missing package managers may require manual setup. This does not install all project dependencies.
-
-Run `ccc-wave csetup` for a read-only inventory and `ccc-wave csetup verify-tools "$PWD"` to check development tools and language server symbol responses on temporary examples. Live Flow groups requests under the orchestrator and follows active work. Codex is teal, Claude coral, the orchestrator blue and local checks silver. The chart follows the newest active block. Manual scrolling pauses it until Resume live. Clear means the main review is complete. Anchor means completion remains unconfirmed.
-
-## Language and research preview
-
-- Scan Python, C, C++, Java, JavaScript, TypeScript, Rust and Go projects. For semantic queries, use a trusted checkout with pyright-langserver, clangd, jdtls, typescript-language-server, rust-analyzer or gopls in PATH. Missing servers or empty results fall back to labeled text search. Servers are optional and installed separately.
-- For Java, match the JDK to your server. JDT LS 1.64.0 worked with JDK 25 in our definition lookup test and failed to start with JDK 21. Check JAVA_HOME and PATH in the Codex environment.
-- JavaScript and TypeScript definition lookup worked with typescript-language-server 6.1.0 and TypeScript 6.0.3. The tested TypeScript 7.0.2 package lacked tsserver.js, so this combination fell back to text search.
-- Portable development handles one or two independent proposals on existing files. Opposite-provider reviewers check each change. Run tests only on trusted projects and reviewed proposals. A scratch copy is not an OS sandbox. A successful test suite is followed by final review. Missing tools or zero tests leave verification incomplete. No automatic application or new files in this mode.
-- For research the host selects and checks public excerpts. Workers analyze supplied evidence. Light uses parent review, selective sends disputed or flagged claims to the other provider, and full reviews all claims. Host web access is needed to retrieve new sources.
-- Portable roles use fixed models without automatic fallback or project-specific overrides. Private run folders can contain source code and evidence. Inspect them before sharing.
-
-```sh
-~/.local/ccc-wave/bin/ccc-wave wave scan "$PWD"
-~/.local/ccc-wave/bin/ccc-wave wave query "$PWD" src/example.py definition 3 5
-```
-
-Replace the example path and one-based line and UTF-16 column. See the [agent workflow](wave/portable.md).
-
-### Provider setup
-
-Sign in to both providers. Doctor checks CLI versions and installation types. Live model access requires separate verification. Supported layouts include standalone, standard Apple Silicon package manager and standard global Codex npm installs. Optional CCC_CODEX_BIN and CCC_CLAUDE_BIN overrides must be absolute supported paths. Otherwise the resolver checks PATH before known installation directories. Unsupported wrappers are rejected.
-
-Only the previously managed internal helper link is removed. Unrelated skills are preserved. Live execution requires GPT-6.1 Sol and Claude Opus 5.5.
-
-## Try one request
-
-Restart Codex desktop or CLI, open the test project and send these prompts separately.
+Codex 앱이나 CLI를 완전히 종료했다가 다시 열고 신뢰하는 프로젝트에서 **CCC Wave**를 선택하세요.
 
 ```text
-$csetup Check the workspace and show the assigned models.
-$ccc Propose a boundary test, cross-review it and leave the original files unchanged.
+$csetup 이 프로젝트의 도구와 모델 배정을 확인하고 상황판 링크를 알려 줘.
 ```
 
-| In Codex | Purpose |
-| --- | --- |
-| `$cclose` | Disconnect this conversation from the viewer |
-| `$csetup` | Configure this project and inspect routing |
-| `$cready` or `$crdy` | Prepare a plan and request independent review |
-| `$cgo` | Execute the accepted plan |
-| `$ccc` | Coordinate planning and execution together |
+## 첫 요청에서 확인할 것
 
-Run `ccc-wave dashboard` for the private local viewer link. Keep its key private. Opening the viewer checks CLI subscription tiers and masked account names. Anyone with the link can reveal the names for 15 seconds. Labels are cached in memory for up to five minutes and excluded from task history. Use `ccc-wave status` in the project to check settings.
+**코드 작업** · 0.0.9 미리보기에서는 서로 겹치지 않는 기존 파일에 최대 두 개의 변경안을 만듭니다. 교차 검수 후 임시 복사본에서 테스트하고 통합 결과를 다시 검수합니다. 새 파일 생성과 원본 자동 반영은 지원하지 않습니다. 임시 복사본에서도 프로젝트 코드가 실행되므로 신뢰하는 프로젝트에서만 테스트하세요.
 
-## Data and removal
+**자료 조사** · Codex가 확보한 근거를 작업자들이 나눠 분석합니다. 일반 조사는 Codex가 검토하고, 비교 조사에서는 의견이 갈리거나 중요한 주장을 다른 플랫폼에서 확인합니다. 모든 주장의 검수를 요청할 수도 있습니다. 새 출처를 찾으려면 대화 환경에서 웹 검색이 가능해야 합니다.
 
-Setup registers the bundled runtime and skills without calling a model. Live tasks can send project material to OpenAI and Anthropic and consume your account allowances. Use only authorized content.
+```text
+$ccc 두 물체 탐지 모델의 메모리 요구량을 공식 문서로 비교해 줘. 측정 조건이 다르면 따로 표시해 줘.
+```
 
-Local diagnostics default to **off**. Opt in with `ccc-wave setup --logging on`. Use `ccc-wave logs path` to locate the file and inspect it before sharing. `ccc-wave logs off` stops new diagnostic entries. No automatic diagnostic upload.
+**상황판** · `~/.local/ccc-wave/bin/ccc-wave dashboard`로 개인 링크를 다시 확인할 수 있습니다. 블록을 누르면 담당 모델과 검수자, 경과 시간이 보입니다. **Clear**는 최종 확인 완료, **Anchor**는 확인 보류입니다. 원본 반영 여부는 별도로 확인하세요. 링크로 계정명을 볼 수 있으니 공유하지 마세요.
 
-To remove the preview, run `~/.local/ccc-wave/bin/ccc-wave uninstall` and then delete that executable. Project history, viewer keys and logs remain.
+<details>
+<summary>진단 기록과 삭제</summary>
 
-## Inside this release
+진단 기록은 기본으로 꺼져 있고 자동 전송되지 않습니다. `~/.local/ccc-wave/bin/ccc-wave setup --logging on`으로 켜고, `~/.local/ccc-wave/bin/ccc-wave logs path`로 위치를 확인하거나 `~/.local/ccc-wave/bin/ccc-wave logs off`로 기록을 중지할 수 있습니다. 공유 전에 코드와 개인정보가 포함됐는지 확인하세요.
 
-[Launcher source](src) · [Locked dependencies](Cargo.lock) · [Third-party notices](THIRD_PARTY.txt)
+삭제하려면 `~/.local/ccc-wave/bin/ccc-wave uninstall`을 실행한 뒤 해당 실행 파일을 삭제하세요. 프로젝트 이력과 상황판 키, 진단 기록은 남습니다.
 
-Cargo builds the Rust launcher. It embeds the versioned arm64 runtime archive, which includes precompiled engine tools, Python helpers and skill definitions. The engine development tree is maintained separately. Earlier numbered releases use a different installation layout.
+</details>
+
+[프로젝트 설정과 문제 해결](README.ko.md) · [에이전트 작업 흐름](wave/portable.md) · [실행기 소스](src) · [외부 소프트웨어 고지](THIRD_PARTY.txt)
