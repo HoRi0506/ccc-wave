@@ -4,7 +4,7 @@
 
 **Plan in Codex. Delegate to Codex and Claude. Review each change across providers.**
 
-[한국어](README.ko.md) · [0.0.5 preview](https://github.com/HoRi0506/ccc-wave/releases/tag/wave-cli-0.0.5) · [Install](#install-or-update-the-preview) · [License](LICENSE)
+[한국어](README.ko.md) · [0.0.6 preview](https://github.com/HoRi0506/ccc-wave/releases/tag/wave-cli-0.0.6) · [Install](#install-or-update-the-preview) · [License](LICENSE)
 
 CCC Wave coordinates scoped code changes and evidence-based research from a Codex conversation. Follow the work in a local dashboard and inspect the reviewed proposal before applying it.
 
@@ -20,6 +20,12 @@ flowchart LR
   D --> I
   I --> R[Codex summary]
 ```
+
+## Multiple conversations on one dashboard
+
+Run `$csetup` in each Codex conversation. Choose a session above the flow to see its requests. Waiting means setup is registered and no request is visible yet. To keep work separate, tell each conversation which subfolders to use. Use one selected folder per code plan.
+
+After updating, restart Codex. If the previous dashboard server is still running, the new controls appear after it restarts. Once active jobs finish, restarting your Mac and running `$csetup` again also works.
 
 ## Install or update the preview
 
