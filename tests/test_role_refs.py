@@ -58,3 +58,30 @@ class RoleRefsTests(unittest.TestCase):
         for data in [dict(assignment=dict(context=dict(kind='tests',id='test'))),
                      dict(sources=[], nodes=context(3)['nodes'])]:
             self.assertEqual(json.loads(prompt_bytes('task',data))['input'],data)
+
+    def test_shared_completion_only_on_lossless_plan_review(self):
+        for count in range(2, 9):
+            original = context(count)
+            for node in original['nodes']:
+                node['done'] = '전체 검증 및 통합 후 독립 검수 ' * 8
+            data = dict(assignment=dict(context=original), plan={}, plan_digest='h')
+            before = digest(data)
+            result = prompt_bytes('review', data)
+            self.assertEqual(digest(data), before)
+            ctx = json.loads(result)['input']['assignment']['context']
+            common = ctx.pop('done_for_all_nodes')
+            self.assertTrue(all('done' not in n for n in ctx['nodes']))
+            for node in ctx['nodes']:
+                node['done'] = common
+            self.assertEqual(ctx, compact_roles(original))
+            self.assertEqual(result, prompt_bytes('review',json.loads(json.dumps(data,sort_keys=True))))
+            del data['plan_digest']
+            self.assertNotIn(b'done_for_all_nodes', prompt_bytes('review',data))
+
+    def test_distinct_or_ambiguous_completion_is_never_collapsed(self):
+        from role_refs import shared_completion
+        for a,b in [('x','x'), ('a'*60,'a'*60+' '), (None,None), ('','')]:
+            item=dict(nodes=[dict(done=a),dict(done=b)])
+            self.assertIs(shared_completion(item),item)
+        item=dict(nodes=[dict(done='a'*60)]*2,done_for_all_nodes='original')
+        self.assertIs(shared_completion(item),item)

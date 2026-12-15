@@ -38,3 +38,18 @@ def compact_roles(context):
 
 def _size(value):
     return len(json.dumps(value, separators=(',', ':'), ensure_ascii=False, allow_nan=False).encode())
+
+
+def shared_completion(context):
+    """Lift a single identical acceptance criterion only in multi-node plan review."""
+    nodes = context.get('nodes')
+    if not isinstance(nodes, list) or len(nodes) < 2 or 'done_for_all_nodes' in context:
+        return context
+    if not all(isinstance(n, dict) and isinstance(n.get('done'), str) for n in nodes):
+        return context
+    common = nodes[0]['done']
+    if not common.strip() or any(n['done'] != common for n in nodes):
+        return context
+    projected = [{k: v for k, v in node.items() if k != 'done'} for node in nodes]
+    result = dict(context, nodes=projected, done_for_all_nodes=common)
+    return result if _size(result) < _size(context) else context
