@@ -43,6 +43,18 @@ pub fn check(root: &Path) -> bool {
             );
         }
     }
+    let health = root.join("scripts/wave/board_health.py");
+    if health.is_file() {
+        let result = Command::new("/usr/bin/python3")
+            .args(["-EsB"])
+            .arg(health)
+            .status();
+        if !result.is_ok_and(|status| status.success()) {
+            println!("Live Flow: check unavailable");
+        }
+    } else {
+        println!("Live Flow: diagnostics unavailable. Run ccc-wave setup.");
+    }
     all
 }
 

@@ -49,7 +49,11 @@ def selection(provider, review=False):
 def prepare(plan):
     mode = plan['mode']
     research = mode == 'research'
-    require(mode in ('research','code') and set(plan) == {'mode','level','tasks',
+    fields = set(plan)
+    if mode=='code' and 'repair' in fields:
+        require(type(plan['repair']) is bool,'repair flag')
+        fields.remove('repair')
+    require(mode in ('research','code') and fields == {'mode','level','tasks',
             'sources' if research else 'root'}, 'plan fields')
     require(plan['level'] in (LEVELS if research else ('full',)), 'verification level')
     require(isinstance(plan['tasks'], list) and 1 <= len(plan['tasks']) <= 2, 'task count')

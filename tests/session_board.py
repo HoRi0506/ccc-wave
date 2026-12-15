@@ -44,6 +44,10 @@ def exercise(binary, home):
             assert current['entries']==[] and len(current['sessions'])==2
             sys.path.insert(0,str(runtime/'scripts'))
             from cgo_live import Live
+            sys.path.insert(0,str(runtime/'scripts/wave'))
+            from public_labels import captions
+            from board_health import probe
+            assert probe(url.port)=='0.0.7'
             os.environ['HOME']=str(home)
             os.environ['CCC_LIVE_SOCKET']=str(endpoint)
             os.environ.pop('CCC_LIVE_DEMO',None)
@@ -52,10 +56,14 @@ def exercise(binary, home):
                 os.environ['CCC_SESSION_ID']=thread
                 live=Live(home/thread,1)
                 aliases.add(live.data['session'])
+                public = 'Python 3 확인' if thread=='alpha' else 'API 조사'
+                live.data['titles']=captions(['CCC 개발',public,'한글과 ABC','수정 확인'],parallel=True)
                 live.data['limit']=5
                 live.send('odyssey','running')
             while len(current['entries']) < 2:
                 current=snapshot()
+            assert {e['frame']['titles'][1] for e in current['entries']}=={'Python 3 확인','API 조사'}
+            assert all(e['created']>0 for e in current['entries'])
             assert aliases==set(current['sessions'])=={e['frame']['session'] for e in current['entries']}
             assert all(word not in json.dumps(current) for word in ['alpha','beta','common-parent'])
         print('PASS two setup sessions, one link, separate live requests, no raw IDs')

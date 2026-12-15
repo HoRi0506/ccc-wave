@@ -3,6 +3,8 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from plan import digest, encode, prepare, save, load, require
 from research import merge
+from candidate import propose
+from review_inputs import review_jobs
 from peers import Peers, images
 from session_scope import binding
 from public_labels import for_plan
@@ -17,14 +19,19 @@ PROPOSE = """Return {"files":{"relative path":"entire updated UTF-8 content"}}.
 Only changed files, at least one. Omit unchanged files or return them verbatim. Keep interfaces stable. Include tests when requested within scope."""
 
 
+def budget(plan, roles):
+    return 2 + len(roles)*(5 if plan.get('repair') else 3)
+
+
 def brief(plan, roles, head):
-    return dict(plan={k:v for k,v in plan.items() if k!='root'}, roles=roles,
+    return dict(max_calls=budget(plan, roles), plan={k:v for k,v in plan.items() if k!='root'}, roles=roles,
                 plan_digest=head, verification=(
                     'Each task has [worker, optional reviewer]. Cite only the supplied source records. '
                     'Main compares claims against excerpts, flags conflicts and limitations. '
                     'Light skips peer verification, selective rechecks uncertain or disputed claims, '
-                    'full requires opposite-provider review of all claims.' if plan['mode']=='research'
+                    'full reviews all claims per lane immediately. Main checks cross-lane conflicts after merge.' if plan['mode']=='research'
                     else 'Each task has [worker, reviewer]. Review the candidate before any test. '
+                    'If repair=true, each rejected code lane may receive one correction and re-review. '
                     'Trusted integration uses a copy and a second opposite-provider review. No apply.'))
 
 
@@ -37,7 +44,7 @@ def ready(plan, folder):
     snapshot = dict(titles=labels, scope=scope, plan=plan, roles=roles, originals=digest(originals), images=pins)
     head = digest(snapshot)
     save(folder/'plan.json', snapshot)
-    peers = Peers(folder, pins, 2 + len(roles)*3)
+    peers = Peers(folder, pins, budget(plan, roles))
     try:
         peers.approve('odyssey', brief(plan, roles, head))
     except BaseException:
@@ -49,13 +56,15 @@ def ready(plan, folder):
 
 def research_review(peers, plan, roles, raw):
     report = merge(plan['level'], raw)
-    for lane, (_, reviewer) in enumerate(roles, 1):
-        selected = [c for c in report['claims'] if c['result'] == lane
-                    and c['id'] in report['review_ids']]
-        if selected:
-            peers.approve('review', dict(selected=selected, evidence=plan['sources'],
-                          question=report['questions'][lane-1], conflicts=report['conflicts'],
-                          context=report['claims']), lane, reviewer)
+    # Full reviews have already run in the worker lanes. Selective review
+    # needs the merged report to identify cross-source conflicts.
+    jobs = review_jobs(report,plan['sources'],roles) if plan['level']=='selective' else []
+    if jobs:
+        with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
+            futures = [pool.submit(peers.approve,'review',payload,lane,reviewer)
+                       for lane,reviewer,payload in jobs]
+            for completed in as_completed(futures):
+                completed.result()
     return dict(state='evidence_collected', report=report)
 
 
@@ -68,24 +77,17 @@ def collect(peers, plan, roles, originals):
             reply = peers.call('work', lane, role, QUESTION,
                                dict(question=task['question'],sources=plan['sources']))
             require(reply.get('question') == task['question'], 'different question')
-            merge(plan['level'], [reply])
+            single = merge(plan['level'], [reply])
             for claim in reply['claims']:
                 require(any(all(claim[k] == s[k] for k in ('url','locator','checked','published'))
                             for s in plan['sources']), 'unknown citation')
         else:
             sources = {p:originals[p] for p in task['files']}
-            reply = peers.call('work', lane, role, PROPOSE, dict(task=task,sources=sources))
-            require(set(reply) == {'files'} and isinstance(reply['files'], dict)
-                    and reply['files'].keys() <= sources.keys(), 'file scope')
-            changed = {k:v for k,v in reply['files'].items() if v != sources[k]}
-            require(changed, 'no change')
-            for value in changed.values():
-                require(isinstance(value, str) and value.strip() and chr(0) not in value
-                        and len(value.encode()) <= 81920, 'invalid file or over 80 KiB; narrow the change')
-            reply = dict(files=changed)
+            return propose(peers,lane,roles[lane-1],task,sources,PROPOSE,plan.get('repair',False))
         peers.event('work', 'verified', lane, role)
-        if not research:
-            peers.approve('review', dict(task=task,originals=sources,candidate=reply), lane, reviewer)
+        if plan['level']=='full':
+            _, reviewer, payload = review_jobs(single,plan['sources'],[roles[lane-1]])[0]
+            peers.approve('review',payload,lane,reviewer)
         return reply
 
     results = [None]*len(roles)
@@ -118,7 +120,7 @@ def bound(folder, head):
 def go(folder, head):
     snap, originals = bound(folder, head)
     save(folder/'reserved.json', head)
-    peers = Peers(folder, snap['images'], 2+len(snap['roles'])*3, True)
+    peers = Peers(folder, snap['images'], budget(snap['plan'], snap['roles']), True)
     plan, roles = snap['plan'], snap['roles']
     try:
         peers.approve('confirm', brief(plan, roles, head))
@@ -144,7 +146,7 @@ def finish(folder, head, result_hash, status):
         require(load(folder/'integrated.json') == result_hash, 'integration missing')
     require(status == 'anchor' or not (folder/'STOP').exists(), 'stopped')
     save(folder/'finished.json', dict(head=head, result=result_hash, status=status))
-    peers = Peers(folder, snap['images'], 2+len(snap['roles'])*3, True)
+    peers = Peers(folder, snap['images'], budget(snap['plan'], snap['roles']), True)
     peers.event('result',status)
     return dict(state=status)
 
@@ -158,8 +160,7 @@ def integrate(folder, head, result_hash):
             and plan['mode']=='code' and not (folder/'finished.json').exists()
             and not (folder/'STOP').exists(), 'integration scope')
     save(folder/'testing.json', result_hash)
-    peers = Peers(folder, snap['images'], 2+len(roles)*3, True)
-    peers.calls = 2 + 2*len(roles)
+    peers = Peers(folder, snap['images'], budget(plan, roles), True)
     try:
         peers.event('checks','running')
         report = checks.run(plan['root'], list(originals), result['files'])
