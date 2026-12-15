@@ -4,11 +4,9 @@
 
 <h1 align="center">CCC</h1>
 
-<p align="center"><strong>Codex と Claude の並行作業と相互レビュー</strong></p>
+<p align="center"><strong>Codex と Claude Code をつないで、作業を分担し相互にレビューします。</strong></p>
 
 <p align="center">
-  <img src="docs/assets/badges/codex.svg" alt="OpenAI Codex">
-  <img src="docs/assets/badges/claude.svg" alt="Anthropic Claude Code"><br>
   <a href="https://github.com/HoRi0506/ccc-wave/releases"><img src="docs/assets/badges/release.svg" alt="GitHub releases"></a>
   <a href="LICENSE"><img src="docs/assets/badges/license.svg" alt="MIT license"></a>
   <a href="docs/guide.ja.md"><img src="docs/assets/badges/docs.svg" alt="Guide"></a>
@@ -49,3 +47,7 @@ Codex アプリまたは CLI を再起動し、信頼できるプロジェクト
 $csetup
 $ccc カートが空でも決済ボタンが有効になる問題の修正案を作って、レビューして。
 ```
+
+---
+
+CCC は独立したプロジェクトです。OpenAI および Anthropic との提携関係はなく、両社の公式サポートも受けていません。

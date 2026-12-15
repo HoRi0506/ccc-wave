@@ -4,11 +4,9 @@
 
 <h1 align="center">CCC</h1>
 
-<p align="center"><strong>Codex and Claude. Parallel work, mutual review.</strong></p>
+<p align="center"><strong>Connect Codex and Claude Code for parallel work and cross-review.</strong></p>
 
 <p align="center">
-  <img src="docs/assets/badges/codex.svg" alt="OpenAI Codex">
-  <img src="docs/assets/badges/claude.svg" alt="Anthropic Claude Code"><br>
   <a href="https://github.com/HoRi0506/ccc-wave/releases"><img src="docs/assets/badges/release.svg" alt="GitHub releases"></a>
   <a href="LICENSE"><img src="docs/assets/badges/license.svg" alt="MIT license"></a>
   <a href="docs/guide.en.md"><img src="docs/assets/badges/docs.svg" alt="Guide"></a>
@@ -49,3 +47,7 @@ Restart the Codex app or CLI and send these prompts separately in a trusted proj
 $csetup
 $ccc Propose and review a fix for checkout staying enabled when the cart is empty.
 ```
+
+---
+
+CCC is an independent project. It is neither affiliated with nor officially supported by OpenAI or Anthropic.
