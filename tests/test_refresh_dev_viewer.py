@@ -66,3 +66,14 @@ class RefreshViewer(unittest.TestCase):
         self.assertEqual(self.promote(), 'updated')
         self.assertEqual((refresh.managed(self.base)/refresh.BINARY).read_bytes(), b'new')
         self.assertEqual(self.server.read_bytes(), b'old')
+
+    def test_stage_only_does_not_replace_or_stop_the_server(self):
+        import json, hashlib
+        status = refresh.promote(self.old,self.binary,self.upgrade,prepare=True)
+        self.assertEqual(status,'staged')
+        record = json.loads((self.base/'.viewer-ready').read_text())
+        self.assertEqual(record['from'],self.old.name)
+        self.assertEqual(record['sha256'],hashlib.sha256(b'new').hexdigest())
+        self.assertEqual((self.base/record['build']/refresh.BINARY).read_bytes(),b'new')
+        self.assertEqual(refresh.managed(self.base),self.old)
+        self.upgrade.handoff.assert_not_called()

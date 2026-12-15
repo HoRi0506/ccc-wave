@@ -5,6 +5,8 @@ listener. Never replace an installed release or infer ownership from a port.
 """
 import argparse
 import fcntl
+import hashlib
+import json
 import os
 from pathlib import Path
 import shutil
@@ -39,7 +41,7 @@ def point(dest):
         os.replace(link, dest.parent/'current')
 
 
-def promote(old, binary, upgrade):
+def promote(old, binary, upgrade, prepare=False):
     board = upgrade.dashboard
     viewer = board.shared_viewer()
     if not viewer or not board._server() or board.SERVER != old/BINARY:
@@ -47,16 +49,16 @@ def promote(old, binary, upgrade):
     pid = upgrade.owner(board.SERVER, viewer[1], 49364)
     if board.SERVER.read_bytes() == binary.read_bytes():
         return 'unchanged'
-    if upgrade.idle(viewer[0], False) is None:
+    if not prepare and upgrade.idle(viewer[0], False) is None:
         return 'busy'
     fd = board._shared_dir()
     try:
-        return stage(old, binary, upgrade, fd, viewer, pid)
+        return stage(old, binary, upgrade, fd, viewer, pid, prepare)
     finally:
         os.close(fd)
 
 
-def stage(old, binary, upgrade, fd, viewer, pid):
+def stage(old, binary, upgrade, fd, viewer, pid, prepare):
     dest = Path(tempfile.mkdtemp(dir=old.parent, prefix='build-'))
     switched = False
     try:
@@ -66,11 +68,20 @@ def stage(old, binary, upgrade, fd, viewer, pid):
             raise ValueError('unexpected candidate path')
         shutil.copyfile(binary, candidate)
         candidate.chmod(0o700)
+        if prepare:
+            record = {'from':old.name, 'build':dest.name,
+                      'sha256':hashlib.sha256(candidate.read_bytes()).hexdigest()}
+            with tempfile.TemporaryDirectory(dir=old.parent) as tmp:
+                ready = Path(tmp)/'ready'
+                ready.write_text(json.dumps(record))
+                os.replace(ready, old.parent/'.viewer-ready')
+            return 'staged'
         upgrade.SCRIPTS = dest/'scripts'
         upgrade.dashboard.SERVER = candidate
         point(dest)
         switched = True
         if upgrade.handoff(fd, old/BINARY, viewer, pid):
+            (old.parent/'.viewer-ready').unlink(missing_ok=True)
             return 'updated'
     except BaseException:
         # Once a handoff starts, retain both copies on an ambiguous exception.
@@ -86,6 +97,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('binary', type=Path, nargs='?', help='default: build the local dashboard first')
     parser.add_argument('--base', type=Path, required=True, help='managed dev wave folder')
+    parser.add_argument('--stage-only',action='store_true',help='prepare for the dashboard Update button')
     args = parser.parse_args()
     base = args.base.absolute()
     old = managed(base)
@@ -103,9 +115,9 @@ def main():
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         if managed(base) != old:
             raise ValueError('development build changed')
-        status = promote(old, binary, viewer_upgrade)
+        status = promote(old, binary, viewer_upgrade, args.stage_only)
         print('Dashboard:', status)
-        return 0 if status in ('updated', 'unchanged') else 1
+        return 0 if status in ('updated', 'unchanged', 'staged') else 1
 
 
 if __name__ == '__main__':
