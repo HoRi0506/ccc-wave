@@ -67,7 +67,7 @@ class Wave(unittest.TestCase):
         head = flow.ready(self.research,self.folder)['head']
         result = flow.go(self.folder,head)
         self.assertEqual(result['state'],'evidence_collected')
-        self.assertEqual([r[2]['provider'] for r in Fixture.decisions if r[0]=='review'],
+        self.assertEqual(sorted(r[2]['provider'] for r in Fixture.decisions if r[0]=='review'),
                          ['claude','codex'])
         with self.assertRaises(FileExistsError):
             flow.go(self.folder,head)

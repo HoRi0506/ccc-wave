@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 import threading
+from candidate import RevisionRequired, can_correct
 from plan import selection, encode, digest, require, save
 
 
@@ -39,10 +40,24 @@ class Peers:
                 self.live.data['titles'] = prior['titles']
         if self.live.socket and not self.live.data.get('demo'):
             snapshot = json.loads((folder/'plan.json').read_bytes())
-            self.live.data['titles'] = snapshot['titles']
+            from board_health import compatibility_titles
+            self.live.data['titles'] = compatibility_titles(snapshot['titles'],self.live.socket)
+        self.turns = {}
+        for stage,lane,turn,*_ in self.live.data['rows']:
+            if stage=='work':
+                self.turns[lane]=turn
         self.calls = self.live.data['calls']
         self.sessions = folder / 'sessions'
         self.sessions.mkdir(exist_ok=True)
+
+    def next_turn(self, lane):
+        with self.lock:
+            self.turns[lane] = 1
+
+    def turn(self, stage, lane):
+        if stage in ('checks','final'):
+            return max(self.turns.values(),default=0)
+        return self.turns.get(lane,0)
 
     def event(self, stage, status, lane=0, role=None):
         from ccc_diagnostics import event
@@ -55,7 +70,7 @@ class Peers:
                   file=sys.stderr, flush=True)
             event(stage, status, self.live.data['id'], 1)
             model = {'codex':'sol','claude':'opus'}.get(role.get('provider'),'none')
-            self.live._update(stage, lane, 0, status, model, role.get('effort','none'))
+            self.live._update(stage, lane, self.turn(stage,lane), status, model, role.get('effort','none'))
             self.live.data['calls'] = self.calls
             if stage in ('checks','final'):
                 self.live.data['integrate'] = True
@@ -89,7 +104,8 @@ class Peers:
                                 prompt, stopped)
         save(self.sessions / digest(session), dict(stage=stage,lane=lane))
         require(not stopped() and isinstance(reply, dict), 'stopped or malformed reply')
-        save(self.folder / f'{stage}-{lane}.json', dict(role=role, session=digest(session),
+        suffix = '-repair' if self.turn(stage,lane) and stage in ('work','review') else ''
+        save(self.folder / f'{stage}-{lane}{suffix}.json', dict(role=role, session=digest(session),
              request=digest(data), reply=reply))
         return reply
 
@@ -99,10 +115,16 @@ class Peers:
                 'Research uses supplied sources only. Code returns candidates only.' if lane == 0
                 else 'Independently challenge correctness against task and supplied evidence. '
                 'Reject false claims, unsafe changes and violations of scope.')
+        if 'limitations' in data:
+            rule += (' The worker limitations and proposals are in the top-level limitations array. '
+                     'Selected facts use value. Check both content and limits. '
+                     'Cross-lane conflicts are checked by the orchestrator after collection.')
         result = self.call(stage, lane, role, rule +
                            ' Return {"verdict":"pass" or "revise","findings":[strings]}. '
                            'On pass findings must be empty.', data)
         if result != dict(verdict='pass', findings=[]):
             self.event(stage,'revise',lane,role)
+            if stage=='review' and can_correct(result):
+                raise RevisionRequired(result['findings'])
             raise ValueError('revision required: '+stage)
         self.event(stage, 'verified', lane, role)

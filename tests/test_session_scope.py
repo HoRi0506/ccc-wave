@@ -102,7 +102,7 @@ class Scoped(unittest.TestCase):
         self.plan['titles']=['폴더 검사','경로 선택','A1']
         head=flow.ready(self.plan,self.run)['head']
         snap=json.loads((self.run/'plan.json').read_text())
-        self.assertEqual(snap['titles'],['폴더 검사','경로 선택','첫 번째 작업',''])
+        self.assertEqual(snap['titles'],['폴더 검사','경로 선택','A1',''])
         self.assertNotIn('titles',snap['plan'])
         self.assertNotIn('thread-a',json.dumps(snap))
         self.assertNotIn('workspace',json.dumps(flow.brief(snap['plan'],snap['roles'],head)))

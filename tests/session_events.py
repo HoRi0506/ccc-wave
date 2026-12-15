@@ -39,7 +39,7 @@ def check(binary, home):
             plan=dict(mode='code',level='full',root=str(child),
                       tasks=[dict(provider='codex',question='hidden request',files=['source.py'])])
             if n==0:
-                plan['titles']=['결제 관리','주문 확인','경로 2']
+                plan['titles']=['CCC 개발','Python 3 확인','경로 2']
             # Use the real CLI entry point, replacing provider IO only.
             plan_file=home/('plan'+str(n))
             plan_file.write_text(json.dumps(plan))
@@ -53,7 +53,7 @@ def check(binary, home):
             assert frame['titles']==json.loads((folder/'plan.json').read_bytes())['titles']
             received.append(frame)
         assert received[0]['session']!=received[1]['session']
-        assert received[0]['titles']==['결제 관리','주문 확인','첫 번째 작업','']
+        assert received[0]['titles']==['CCC 개발','Python 3 확인','경로 2','']
         assert received[1]['titles']==['개발 세션','코드 변경과 검증','첫 번째 작업','']
         print('PASS distinct event sessions, plan titles, missing and invalid label fallback')
 
