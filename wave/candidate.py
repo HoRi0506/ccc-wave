@@ -48,7 +48,7 @@ def propose(peers, lane, roles, task, sources, instruction, repair):
             peers.event('work','failed',lane,worker)
             peers.next_turn(lane)
             packet['format_retry'] = True
-            instruction += ' Your previous envelope lacked a files object. Return only the required files object.'
+            instruction += ' Return valid JSON with a files object. Escape quotes and newlines in file contents.'
             continue
         reply = validate(raw,sources)
         if 'previous' in packet:

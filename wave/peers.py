@@ -31,6 +31,7 @@ class Peers:
         self.lock = threading.Lock()
         self.cancel = threading.Event()
         snapshot = json.loads((folder/'plan.json').read_bytes())
+        self.repair_answers = snapshot['plan'].get('repair') is True and snapshot['plan']['mode']=='code'
         self.assignment = snapshot.get('assignment')
         from recovery import identity
         history, revision = identity(folder, snapshot)
@@ -194,7 +195,9 @@ class Peers:
                              data)
         from pulse import measure
         from child_watch import tracking
-        with measure(self, display, role, lane), tracking(self.folder):
+        from answer_format import worker_answers
+        first_attempt = stage == 'work' and self.repair_answers and not self.turn(stage,lane)
+        with measure(self, display, role, lane), tracking(self.folder), worker_answers(first_attempt):
             try:
                 session, reply = invoke(dict(images=self.pins), dict(role, task_id=str(lane), role=display),
                                         prompt, stopped)

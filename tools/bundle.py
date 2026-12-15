@@ -37,6 +37,20 @@ def contents():
     launch = getattr(sys.modules.get('child_watch'), 'launch', subprocess.Popen)
     with launch(argv, cwd=cwd, env=env, stdin=subprocess.PIPE,""")
         items[key] = body, mode
+    # Decode only the final answer after the existing envelope and session checks.
+    # Other bundled entry points do not load the wave context.
+    for name, expression in (
+        (key, b"messages[0]"),
+        ("payload/scripts/cgo_peer.py", b"event['result']"),
+    ):
+        body, mode = items[name]
+        before = b"decode(" + expression + b")"
+        after = (b"getattr(__import__('sys').modules.get('answer_format'), "
+                 b"'decode_answer', lambda fn, text: fn(text))(decode, " + expression + b")")
+        if after not in body:
+            if body.count(before) != 1:
+                raise ValueError('unexpected provider answer boundary: ' + name)
+            items[name] = body.replace(before, after), mode
     for path in (ROOT/'wave').glob('*.py'):
         items['payload/scripts/wave/'+path.name] = path.read_bytes(), 0o600
     for path in (ROOT/'wave/roles').glob('*.md'):
