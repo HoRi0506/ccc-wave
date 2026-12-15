@@ -8,6 +8,7 @@ from review_inputs import review_jobs
 from peers import Peers, images
 from session_scope import binding
 from public_labels import for_plan
+from runner_state import owner
 
 QUESTION = """Answer the exact question from supplied excerpts only. Return
 {"question":"copy the question exactly","claims":[{"key":"entity.metric","value":"string",
@@ -60,13 +61,14 @@ def ready(plan, folder, *, revised=False, assignment=None):
         folder = reserve(folder, snapshot)
     head = digest(snapshot)
     save(folder/'plan.json', snapshot)
-    peers = Peers(folder, pins, budget(plan, roles))
-    try:
-        peers.approve('odyssey', brief(plan, roles, head))
-    except BaseException:
-        peers.event('result','anchor')
-        raise
-    save(folder/'approved.json', head)
+    with owner(folder, snapshot, 'ready'):
+        peers = Peers(folder, pins, budget(plan, roles))
+        try:
+            peers.approve('odyssey', brief(plan, roles, head))
+        except BaseException:
+            peers.event('result','anchor')
+            raise
+        save(folder/'approved.json', head)
     approval = dict(state='ready', head=head, roles=roles)
     if revised:
         approval['run'] = str(folder)
@@ -134,23 +136,24 @@ def bound(folder, head):
 
 def go(folder, head):
     snap, originals = bound(folder, head)
-    save(folder/'reserved.json', head)
-    peers = Peers(folder, snap['images'], budget(snap['plan'], snap['roles']), True)
-    plan, roles = snap['plan'], snap['roles']
-    try:
-        peers.approve('confirm', brief(plan, roles, head))
-        bound(folder, head)
-        result = collect(peers, plan, roles, originals, snap.get('assignment'))
-        bound(folder, head)
-        require(not (folder/'STOP').exists(), 'stopped')
-        require(len(encode(result)) <= 524288, 'result too large; reduce claims or split tasks')
-        save(folder/'result.json', result)
-        peers.event('result', 'running')
-        return dict(state=result['state'], path=str(folder/'result.json'),
-                    result_hash=digest(result), calls=peers.calls)
-    except BaseException:
-        peers.event('result','anchor')
-        raise
+    with owner(folder, snap, 'go'):
+        save(folder/'reserved.json', head)
+        peers = Peers(folder, snap['images'], budget(snap['plan'], snap['roles']), True)
+        plan, roles = snap['plan'], snap['roles']
+        try:
+            peers.approve('confirm', brief(plan, roles, head))
+            bound(folder, head)
+            result = collect(peers, plan, roles, originals, snap.get('assignment'))
+            bound(folder, head)
+            require(not (folder/'STOP').exists(), 'stopped')
+            require(len(encode(result)) <= 524288, 'result too large; reduce claims or split tasks')
+            save(folder/'result.json', result)
+            peers.event('result', 'running')
+            return dict(state=result['state'], path=str(folder/'result.json'),
+                        result_hash=digest(result), calls=peers.calls)
+        except BaseException:
+            peers.event('result','anchor')
+            raise
 
 
 def finish(folder, head, result_hash, status):
@@ -159,9 +162,13 @@ def finish(folder, head, result_hash, status):
         status = 'verified'
     from completion import locked, current
     from finish_receipt import record
-    with locked(folder):
+    from runner_lock import exclusive
+    with exclusive(folder), locked(folder):
         snap, originals = bound(folder, head)
         current(folder, snap)
+        from runner_state import marker
+        require(not marker(folder) and not (folder/'interrupted.json').exists(),
+                'runner active or interrupted')
         result = load(folder/'result.json')
         require(digest(result) == result_hash and status in ('verified','anchor'), 'invalid result')
         if status == 'verified' and result['state'] == 'reviewed_candidates':
@@ -192,27 +199,28 @@ def integrate(folder, head, result_hash):
     require(digest(result) == result_hash and result['state'] == 'reviewed_candidates'
             and plan['mode']=='code' and not (folder/'finished.json').exists()
             and not (folder/'STOP').exists(), 'integration scope')
-    save(folder/'testing.json', result_hash)
-    peers = Peers(folder, snap['images'], budget(plan, roles), True)
-    try:
-        peers.verify(snap, originals, result, True)
-        peers.event('checks','running')
-        if plan.get('workbench'):
-            import bench, bench_tests
-            report = bench_tests.integrate(plan,originals,result['files'],lambda: bench.stopped(peers))
-        else:
-            report = checks.run(plan['root'], list(originals), result['files'])
-        save(folder/'checks.json', report)
-        require(report['state'] == 'verified', 'checks incomplete, inspect checks.json')
-        peers.event('checks','verified')
-        for lane, (_, reviewer) in enumerate(roles, 1):
-            peers.approve('final', dict(tasks=plan['tasks'], originals=originals,
-                          files=result['files'], checks='passed'), lane, reviewer)
-        bound(folder, head)
-        peers.verify(snap, originals, result)
-        save(folder/'integrated.json', result_hash)
-        peers.event('result','running')
-        return dict(state='verified_integration', applied=False, calls=peers.calls)
-    except BaseException:
-        peers.event('result','anchor')
-        raise
+    with owner(folder, snap, 'integration'):
+        save(folder/'testing.json', result_hash)
+        peers = Peers(folder, snap['images'], budget(plan, roles), True)
+        try:
+            peers.verify(snap, originals, result, True)
+            peers.event('checks','running')
+            if plan.get('workbench'):
+                import bench, bench_tests
+                report = bench_tests.integrate(plan,originals,result['files'],lambda: bench.stopped(peers))
+            else:
+                report = checks.run(plan['root'], list(originals), result['files'])
+            save(folder/'checks.json', report)
+            require(report['state'] == 'verified', 'checks incomplete, inspect checks.json')
+            peers.event('checks','verified')
+            for lane, (_, reviewer) in enumerate(roles, 1):
+                peers.approve('final', dict(tasks=plan['tasks'], originals=originals,
+                              files=result['files'], checks='passed'), lane, reviewer)
+            bound(folder, head)
+            peers.verify(snap, originals, result)
+            save(folder/'integrated.json', result_hash)
+            peers.event('result','running')
+            return dict(state='verified_integration', applied=False, calls=peers.calls)
+        except BaseException:
+            peers.event('result','anchor')
+            raise

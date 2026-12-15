@@ -1,0 +1,121 @@
+"""Exercise an actual dying Wave executor with isolated fake provider responses."""
+import json
+import os
+from pathlib import Path
+import select
+import subprocess
+import sys
+import tempfile
+from unittest.mock import patch
+from uuid import uuid4
+
+
+def setup(home):
+    os.environ.update(HOME=str(home),CCC_LIVE_SOCKET='',CODEX_THREAD_ID='runner-test')
+    scripts = home/'Library/Application Support/CCC/wave/current/scripts'
+    sys.path[:0] = [str(scripts/'wave'),str(scripts)]
+
+
+def executor(home):
+    setup(home)
+    import cgo_peer,flow
+    from plan import load
+    folder = home/'run'
+
+    def invoke(bundle,role,prompt,stop):
+        if role['role']=='work':
+            print('working',flush=True)
+            assert sys.stdin.readline()=='exit\n'
+            os._exit(37)
+        return uuid4().hex,dict(verdict='pass',findings=[])
+
+    with patch.object(cgo_peer,'invoke',invoke),patch.object(flow,'images',return_value=[]):
+        flow.go(folder,load(folder/'approved.json'))
+
+
+def exercise(home,binary):
+    setup(home)
+    subprocess.run([binary,'setup'],check=True,stdout=subprocess.DEVNULL)
+    import flow,run_events,cgo_peer,runner_state
+    from plan import load
+    from recovery import recover
+    project = home/'project'
+    project.mkdir()
+    (project/'stub.py').write_text('value = 0\n')
+    folder = home/'run'
+    folder.mkdir(mode=0o700)
+    plan = dict(mode='code',level='full',root=str(project),
+                titles=['Runner','Process exit','Test changes',''],
+                tasks=[dict(files=['stub.py'],question='change value',provider='codex')])
+    with patch.object(flow,'images',return_value=[]),patch.object(cgo_peer,'invoke',
+            return_value=(uuid4().hex,dict(verdict='pass',findings=[]))):
+        head = flow.ready(plan,folder)['head']
+    assert run_events.snapshot(folder)['runner']=='idle'
+    child = subprocess.Popen([sys.executable,'-B',__file__,'child',str(home)],
+                             stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
+    try:
+        assert child.stdout.readline().strip()=='working'
+        running = run_events.snapshot(folder)
+        assert running['runner']=='running'
+        try:
+            recover(folder)
+        except BlockingIOError:
+            pass
+        else:
+            raise AssertionError('reclaimed live process')
+        observe = runner_state.observe
+
+        def trigger(path,queue=None):
+            state = observe(path,queue)
+            if queue and state=='running' and not child.stdin.closed:
+                child.stdin.write('exit\n')
+                child.stdin.close()
+            return state
+
+        with patch.object(run_events,'observe',trigger):
+            if hasattr(select,'kqueue'):
+                stopped = run_events.change(folder,running['seq'])
+                assert stopped['result']=='anchor' and not stopped['active']
+            else:
+                trigger(folder)
+                child.stdin.write('exit\n')
+                child.stdin.close()
+        assert child.wait()==37
+    finally:
+        if child.poll() is None:
+            child.kill()
+            child.wait()
+        child.stdout.close()
+    assert run_events.snapshot(folder)['runner']=='interrupted'
+    old = (folder/'confirm-0.json').read_bytes()
+    with patch.dict(os.environ,CODEX_THREAD_ID='other-session'):
+        try:
+            recover(folder)
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('wrong session accepted')
+    held = recover(folder)
+    assert held==recover(folder) and held['reason']=='runner_exit' and not held['resumed']
+    assert (folder/'confirm-0.json').read_bytes()==old and not (folder/'result.json').exists()
+    assert load(folder/'frame.json')['rows'][-1][3]=='anchor'
+    try:
+        flow.go(folder,head)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError('old approval reused')
+    with patch.object(flow,'images',return_value=[]),patch.object(cgo_peer,'invoke',
+            return_value=(uuid4().hex,dict(verdict='pass',findings=[]))):
+        revised = flow.ready(plan,folder,revised=True)
+        assert revised['head']!=head and revised['run']==held['next_run']
+    print('PASS actual executor exit, wake, session isolation, recovery and fresh approval')
+
+
+if __name__=='__main__':
+    os.umask(0o077)
+    if sys.argv[1]=='child':
+        executor(Path(sys.argv[2]))
+    else:
+        with tempfile.TemporaryDirectory(dir='/private/tmp') as tmp:
+            exercise(Path(tmp),sys.argv[1])

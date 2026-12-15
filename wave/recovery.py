@@ -28,6 +28,8 @@ def inspect_run(folder):
 
 
 def recover(folder):
+    from runner_state import reclaim
+    reclaim(folder)
     previous, frame, target = inspect_run(folder)
     artifacts = []
     for stage, lane, turn, status, *_ in frame['rows']:
@@ -37,9 +39,13 @@ def recover(folder):
         name = f'{stage}-{lane}{suffix}.json'
         if (folder/name).is_file():
             artifacts.append(dict(stage=stage, lane=lane, status=status, receipt=name))
-    return dict(state='held', revision=frame['revision'], next_run=str(target),
+    result = dict(state='held', revision=frame['revision'], next_run=str(target),
                 receipts=artifacts, local_results=[name for name in ('result.json', 'checks.json')
                 if (folder/name).is_file()])
+
+    if (folder/'interrupted.json').exists():
+        result.update(reason='runner_exit',resumed=False)
+    return result
 
 
 def reserve(folder, snapshot):

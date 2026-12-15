@@ -97,6 +97,9 @@ def main(args):
         connect_viewer()
         print(json.dumps(dispatch(args), ensure_ascii=False))
         return 0
+    except BlockingIOError:
+        print(json.dumps(dict(state='anchor', reason='runner busy; inspect status')))
+        return 1
     except FileExistsError:
         print(json.dumps(dict(state='anchor', reason='stage already reserved; inspect existing run')))
         return 1

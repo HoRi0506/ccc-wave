@@ -128,9 +128,8 @@ class Peers:
                     pass
             else:
                 self.live.data['seq'] += 1
-            tmp = self.folder / 'frame.new'
-            save(tmp, self.live.data)
-            tmp.replace(self.frame)
+            from completion import persist
+            persist(self.frame,self.live.data)
             return self.calls
 
     def call(self, stage, lane, role, instruction, data):
