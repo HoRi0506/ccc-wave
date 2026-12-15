@@ -4,7 +4,7 @@
 
 **Plan in Codex. Delegate to Codex and Claude. Review each change across providers.**
 
-[한국어](README.ko.md) · [0.0.1 preview](https://github.com/HoRi0506/ccc-wave/releases/tag/wave-cli-0.0.1) · [Homebrew](#homebrew) · [License](LICENSE)
+[한국어](README.ko.md) · [0.0.2 preview](https://github.com/HoRi0506/ccc-wave/releases/tag/wave-cli-0.0.2) · [Homebrew](#homebrew) · [License](LICENSE)
 
 CCC Wave coordinates small Rust changes from a Codex conversation. Follow the work in a local dashboard and inspect the reviewed proposal before applying it.
 
@@ -23,49 +23,25 @@ flowchart LR
 
 ## Install on Apple Silicon
 
-### Lightweight Homebrew install · Apple Silicon, macOS 15+
+### Homebrew
 
-The 3.3 MB bottle contains the launcher and runtime. It avoids cloning the full Git history and building with Rust. Use this option if Homebrew tried to upgrade LLVM or reported outdated Command Line Tools. The update setting applies only to this install. The bundled tools still require /usr/bin/python3 (3.9+). Rust project checks require Cargo and Clippy.
-
-```sh
-(
-  set -eu
-  cd "$(mktemp -d)"
-  file=ccc-wave-0.0.1.arm64_sequoia.bottle.tar.gz
-  curl -fLsS "https://github.com/HoRi0506/ccc-wave/releases/download/wave-cli-0.0.1/$file" -o "$file"
-  echo "19eb0f843b8e9de29d5aa66babc12c51ae4789c13c7267978c23b11985d27b98  $file" | shasum -a 256 -c -
-  HOMEBREW_NO_AUTO_UPDATE=1 brew install "./$file"
-)
-```
-
-After successful installation, run `ccc-wave setup` and `ccc-wave doctor`. Diagnostics are off by default. Use `ccc-wave setup --logging on` for opt-in testing. A local bottle installs this exact version. For future releases, check the release notes for a new checksum.
+See the [0.0.2 release](https://github.com/HoRi0506/ccc-wave/releases/tag/wave-cli-0.0.2) for lightweight installation on macOS 15+ with Apple Silicon. Finish active jobs before upgrading. Leave the runtime in place until the new launcher runs setup.
 
 ### Cargo source install
 
 For a source build use macOS 13 or later, current Command Line Tools with /usr/bin/python3 (3.9+), and Rust 1.90+ with Cargo and Clippy. This preview supports small, dependency-free Rust libraries with a lockfile. Start in a disposable checkout.
 
 ```sh
-cargo install --git https://github.com/HoRi0506/ccc-wave --tag wave-cli-0.0.1 --locked ccc-wave
+cargo install --git https://github.com/HoRi0506/ccc-wave --tag wave-cli-0.0.2 --locked ccc-wave
 ccc-wave setup
 ccc-wave doctor
 ```
-
-### Homebrew
-
-Use these commands after the bottle formula reaches main. Until then use the verified download above. Choose either Cargo or Homebrew. The command is `ccc-wave`. The crate `ccc` belongs to another project.
-
-```sh
-brew tap HoRi0506/ccc-wave https://github.com/HoRi0506/ccc-wave.git
-brew install --formula --force-bottle HoRi0506/ccc-wave/ccc-wave
-ccc-wave setup
-ccc-wave doctor
-```
-
-If you installed from the old tap, finish active work, run `brew uninstall --formula HoRi0506/tap/ccc-wave` and then `brew untap HoRi0506/tap` before following the steps above. Keep the managed runtime and project settings during migration. To update later, run `brew update`, `brew upgrade HoRi0506/ccc-wave/ccc-wave` and `ccc-wave setup`.
 
 ### Provider setup
 
-Sign in to both CLIs separately. Put `~/.local/bin` first on PATH. The adapters expect `codex` and `claude` there, resolving to official installations under `~/.codex/packages/standalone/releases` and `~/.local/share/claude/versions`. Doctor checks paths. Account access to GPT-6.1 Sol and Claude Opus 5.5 is required for live execution.
+Sign in to both providers. Doctor checks CLI versions and installation types. Live model access requires separate verification. Supported layouts include standalone, Apple Silicon Homebrew and standard global Codex npm installs. Optional CCC_CODEX_BIN and CCC_CLAUDE_BIN overrides must be absolute supported paths. Otherwise the resolver checks PATH before known installation directories. Unsupported wrappers are rejected.
+
+After every upgrade run `ccc-wave setup`, restart Codex and choose **CCC Wave**. Only the previously managed internal helper link is removed. Unrelated skills are preserved. Live execution requires GPT-6.1 Sol and Claude Opus 5.5.
 
 ## Try one request
 
