@@ -80,6 +80,7 @@ def main(args):
     if not args or args[0] in ('--help','help'):
         print('wave preview-graph JSON | policy | ready-assigned/run-assigned PLAN TABLE SHA RUN | roles [ID] | assign PLAN | check-assign PLAN TABLE SHA | scan ROOT | query ROOT FILE OP LINE COLUMN | checks ROOT FILE... | '
               'merge LEVEL JSON... | ready/run PLAN NEW_RUN | go RUN HEAD | '
+              'archive-preview RUN DAYS | archive-copy RUN DAYS SNAPSHOT NEW_FILE | archive-restore FILE SHA256 NEW_DIR | '
               'status RUN | await-change RUN SEQ | sync RUN | await-children RUN | recover RUN | replan-ready/replan PLAN PREVIOUS_RUN | '
               'test-trusted RUN HEAD RESULT_HASH | finish RUN HEAD RESULT_HASH clear/anchor')
         return 0
@@ -89,6 +90,10 @@ def main(args):
         return subprocess.call([sys.executable,'-EsB',str(script),
                                *(args[1:] if args[0]=='checks' else args)])
     try:
+        if args[0].startswith('archive-'):
+            from run_archive import command
+            print(json.dumps(command(args)))
+            return 0
         if args[0] == 'preview-graph':
             from graph_preview import preview
             require(len(args) == 2, 'expected a task list file')

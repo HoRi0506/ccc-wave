@@ -182,7 +182,6 @@ def finish(folder, head, result_hash, status):
         if status == 'verified' and result['state'] == 'reviewed_candidates':
             require(load(folder/'integrated.json') == result_hash, 'integration missing')
         require(status == 'anchor' or not (folder/'STOP').exists(), 'stopped')
-        from pending_delivery import note
         receipt = dict(head=head, result=result_hash, status=status)
         peers = Peers(folder, snap['images'], budget(snap['plan'], snap['roles']), True)
         if status == 'verified' and snap['plan']['mode']=='code':
@@ -193,9 +192,8 @@ def finish(folder, head, result_hash, status):
                     peers.event('result','anchor')
                 raise
         fresh = record(folder, receipt)
-        note(folder, receipt, 'pending')
-        delivery = peers.complete(status)
-        note(folder, receipt, delivery)
+        from completion import deliver_receipt
+        delivery = deliver_receipt(folder, receipt, peers)
         return dict(state=status, delivery=delivery, replayed=not fresh)
 
 

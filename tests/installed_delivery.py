@@ -81,6 +81,7 @@ def worker(home, viewer, barrier, lane):
                 assert len(dropped)==1 and outcome['delivery']=='confirmed',outcome
             else:
                 assert len(dropped)==2 and outcome['delivery']=='pending',outcome
+                assert not (run/'delivery.json').exists()
                 with patch.dict(os.environ):
                     del os.environ['CCC_LIVE_SOCKET']
                     import ccc_preview
@@ -90,6 +91,9 @@ def worker(home, viewer, barrier, lane):
                             sys, 'argv', ['ccc_preview.py','csetup','dashboard']), redirect_stdout(StringIO()):
                         assert ccc_preview.main() == 0
                 assert not list(pending_delivery.directory().iterdir())
+            assert load(run/'delivery.json') == dict(head=params[1], result=params[2], delivery='confirmed')
+            from run_archive import preview
+            assert preview(run, 0)['state'] == 'eligible'
             with patch.object(Live,'_send',side_effect=AssertionError('duplicate send')):
                 answer=dispatch('sync',run)
                 assert answer==dict(state='verified',delivery='confirmed',replayed=True),answer
