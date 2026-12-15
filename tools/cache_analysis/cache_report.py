@@ -58,3 +58,16 @@ def by_provider(samples):
         )
         result[provider] = summary
     return result
+
+
+def by_stage(samples):
+    """Group samples by exact stage and summarize each group by provider.
+
+    Accepts any iterable, including a one-shot generator. Every sample is
+    kept, duplicates and order included, before delegating each stage's
+    list to by_provider. Returns {} for no samples.
+    """
+    grouped = {}
+    for sample in samples:
+        grouped.setdefault(sample["stage"], []).append(sample)
+    return {stage: by_provider(group) for stage, group in grouped.items()}
