@@ -1,6 +1,6 @@
 """Selected reads, scoped replacements and replayable per-attempt checks."""
 import os
-import re
+from bench_scope import names
 
 from bench_contract import patch, select
 import bench_tests
@@ -10,16 +10,6 @@ READ = 'Choose files to read before editing, including relevant tests. Return {"
 EDIT = (' You may replace only files listed in task.files and supplied in sources. '
         'The host tests your replacement in a fresh isolated copy with the read-only unittest modules. '
         'If given a test_report, correct the previous proposal against originals and return the full replacement.')
-
-
-def names(task):
-    tests = task['tests']
-    require(isinstance(tests,list) and 1 <= len(tests) <= 4, 'declare unittest modules')
-    paths = task['files'] + tests
-    for name in paths:
-        require(isinstance(name,str) and re.fullmatch('[a-zA-Z][a-zA-Z0-9_]*[.]py',name)
-                and name.startswith('test_') == (name in tests), 'flat Python modules only')
-    return paths
 
 
 def catalog(task):

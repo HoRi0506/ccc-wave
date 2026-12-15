@@ -24,13 +24,16 @@ def budget(plan, roles):
 
 
 def brief(plan, roles, head):
+    nested = any('context' in t or any('/' in p for p in t.get('files',[])+t.get('tests',[]))
+                 for t in plan['tasks'])
+    scope = 'Python package modules (context and tests read-only)' if nested else 'flat Python modules'
     return dict(max_calls=budget(plan, roles), plan={k:v for k,v in plan.items() if k!='root'}, roles=roles,
                 plan_digest=head, verification=(
                     'Each task has [worker, optional reviewer]. Cite only the supplied source records. '
                     'Main compares claims against excerpts, flags conflicts and limitations. '
                     'Light skips peer verification, selective rechecks uncertain or disputed claims, '
                     'full reviews all claims per lane immediately. Main checks cross-lane conflicts after merge.' if plan['mode']=='research'
-                    else ('Worker chooses declared reads. Host tests only declared flat Python modules in '
+                    else (f'Worker chooses declared reads. Host tests only declared {scope} in '
                           'a sandbox before peer review. One correction shared by tests and review. '
                           'Merged isolated retest and opposite final review. No apply.' if plan.get('workbench')
                           else 'Each task has [worker, reviewer]. Review the candidate before any test. '
@@ -91,7 +94,7 @@ def collect(peers, plan, roles, originals):
                 require(any(all(claim[k] == s[k] for k in ('url','locator','checked','published'))
                             for s in plan['sources']), 'unknown citation')
         else:
-            sources = {p:originals[p] for p in task['files']+task.get('tests',[])}
+            sources = {p:originals[p] for p in task['files']+task.get('tests',[])+task.get('context',[])}
             return propose(peers,lane,roles[lane-1],task,sources,PROPOSE,plan.get('repair',False))
         peers.event('work', 'verified', lane, role)
         if plan['level']=='full':

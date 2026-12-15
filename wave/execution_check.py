@@ -55,7 +55,7 @@ def check(folder, snap, originals, result, calls, preflight=False):
                     for row in rows if row[0] in ('work','review')), 'invalid attempt lane')
     for lane,(worker,reviewer) in enumerate(snap['roles'],1):
         task = plan['tasks'][lane-1]
-        sources = {p:originals[p] for p in task['files']+task.get('tests',[])}
+        sources = {p:originals[p] for p in task['files']+task.get('tests',[])+task.get('context',[])}
         packet = dict(task=task,sources=sources)
         if plan.get('workbench'):
             choice = receipt('explore',lane,0,worker,bench.catalog(task))

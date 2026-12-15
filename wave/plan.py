@@ -55,7 +55,7 @@ def prepare(plan):
         require(mode=='code' and plan['workbench'] is True and plan.get('repair') is True,
                 'workbench requires repairable code')
         fields.remove('workbench')
-        from bench import names
+        from bench_scope import collect
     if mode=='code' and 'repair' in fields:
         require(type(plan['repair']) is bool,'repair flag')
         fields.remove('repair')
@@ -80,20 +80,25 @@ def prepare(plan):
                 and root not in (Path('/'), Path.home()), 'project root')
     roles, originals, owners = [], {}, set()
     for task in plan['tasks']:
-        require(set(task) == ({'question','provider'} if research else
+        fields = set(task)
+        if bench_mode:
+            fields.discard('context')
+        require(fields == ({'question','provider'} if research else
                               {'question','provider','files'} | ({'tests'} if bench_mode else set())), 'task fields')
         text(task['question'])
         provider = task['provider']
         roles.append([selection(provider), selection('codex' if provider == 'claude' else 'claude', True)])
         if not research:
             require(isinstance(task['files'], list) and 1 <= len(task['files']) <= 8, 'files')
-            for name in (names(task) if bench_mode else task['files']):
-                if bench_mode:
-                    require(name.lower() not in {p.lower() for p in originals}, 'module overlap')
+            if bench_mode:
+                continue
+            for name in task['files']:
                 body = source(root, name)
                 inode = (root / name).stat().st_ino
                 require(inode not in owners, 'overlapping writes')
                 owners.add(inode)
                 originals[name] = body
+    if bench_mode:
+        originals = collect(root,plan['tasks'])
     require(len(encode([plan, originals])) < 128000, 'narrow the request')
     return roles, originals

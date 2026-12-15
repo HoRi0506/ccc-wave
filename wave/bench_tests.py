@@ -1,10 +1,11 @@
-"""Run approved flat Python unittest modules only in a disposable macOS sandbox."""
+"""Run approved Python package unittest modules only in a disposable macOS sandbox."""
 import os
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
 from plan import digest, require
+from bench_paths import module, validate_layout
 
 PROFILE = """
 (version 1)
@@ -20,10 +21,22 @@ PROFILE = """
 (allow file-write* (literal "/dev/null"))
 """
 DRIVER = """
-import os, sys, unittest, resource
+import os, sys, unittest, resource, importlib
 resource.setrlimit(resource.RLIMIT_CPU,(30,30))
 sys.path.insert(0,os.getcwd())
-suite = unittest.defaultTestLoader.loadTestsFromNames(sys.argv[1:])
+suite = unittest.TestSuite()
+for name in sys.argv[1:]:
+    try:
+        loaded = importlib.import_module(name)
+        expected = os.path.abspath(name.replace('.', '/')+'.py')
+        if os.path.realpath(loaded.__file__) != expected:
+            sys.exit(21)
+        cases = unittest.defaultTestLoader.loadTestsFromModule(loaded)
+        if not cases.countTestCases():
+            sys.exit(23)
+        suite.addTests(cases)
+    except Exception:
+        sys.exit(21)
 result = unittest.TestResult()
 suite.run(result)
 if not result.testsRun or result.skipped or result.expectedFailures:
@@ -37,14 +50,19 @@ OUTCOME = {42:'passed', 20:'assertion failed', 21:'import or test error', 23:'em
 
 def run(files, tests, stopped):
     require(not stopped(), 'stop requested')
+    validate_layout(list(files))
+    require(tests and all(name in files and Path(name).name.startswith('test_') for name in tests),
+            'undeclared test module')
     with TemporaryDirectory(dir='/private/tmp') as tmp:
         for name, body in files.items():
-            require(Path(name).name == name and name.endswith('.py'), 'unsafe module')
-            (Path(tmp)/name).write_bytes(body.encode())
+            target = Path(tmp)/name
+            target.parent.mkdir(parents=True,exist_ok=True)
+            with target.open('xb') as stream:
+                stream.write(body.encode())
         args = ['/usr/bin/sandbox-exec','-D','ROOT='+tmp,'-p',PROFILE,
                 '/usr/bin/python3','-I','-B','-S','-c',DRIVER]
         env = dict(HOME=tmp, PATH='/usr/bin:/bin')
-        with subprocess.Popen(args+[name[:-3] for name in tests],cwd=tmp,env=env,
+        with subprocess.Popen(args+[module(name) for name in tests],cwd=tmp,env=env,
                               stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,
                               stderr=subprocess.DEVNULL) as child:
             try:
