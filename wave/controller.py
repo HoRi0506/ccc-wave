@@ -78,7 +78,7 @@ def dispatch(args):
 def main(args):
     os.umask(0o077)
     if not args or args[0] in ('--help','help'):
-        print('wave policy | ready-assigned/run-assigned PLAN TABLE SHA RUN | roles [ID] | assign PLAN | check-assign PLAN TABLE SHA | scan ROOT | query ROOT FILE OP LINE COLUMN | checks ROOT FILE... | '
+        print('wave preview-graph JSON | policy | ready-assigned/run-assigned PLAN TABLE SHA RUN | roles [ID] | assign PLAN | check-assign PLAN TABLE SHA | scan ROOT | query ROOT FILE OP LINE COLUMN | checks ROOT FILE... | '
               'merge LEVEL JSON... | ready/run PLAN NEW_RUN | go RUN HEAD | '
               'status RUN | await-change RUN SEQ | sync RUN | await-children RUN | recover RUN | replan-ready/replan PLAN PREVIOUS_RUN | '
               'test-trusted RUN HEAD RESULT_HASH | finish RUN HEAD RESULT_HASH clear/anchor')
@@ -89,6 +89,11 @@ def main(args):
         return subprocess.call([sys.executable,'-EsB',str(script),
                                *(args[1:] if args[0]=='checks' else args)])
     try:
+        if args[0] == 'preview-graph':
+            from graph_preview import preview
+            require(len(args) == 2, 'expected a task list file')
+            print(json.dumps(preview(load(Path(args[1])))))
+            return 0
         if args[0] in ('policy','roles','assign','check-assign'):
             from assignment import command
             print(json.dumps(command(args),ensure_ascii=False))

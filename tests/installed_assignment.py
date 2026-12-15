@@ -20,6 +20,15 @@ def exercise(home, binary):
     assert len({r['id'] for r in roles})==6
     assert all('instructions' not in r for r in roles)
     assert json.loads(cli('wave','roles','planner'))['instructions']
+    graph = home/'preview.json'
+    nodes = [dict(id='final', depends_on=['logic','cases']), dict(id='logic'), dict(id='cases')]
+    graph.write_text(json.dumps(nodes))
+    view = json.loads(cli('wave','preview-graph',graph))
+    assert view['dispatchable'] is False and view['model_calls'] == 0
+    assert view['nodes'][0]['receives'] == ['logic','cases']
+    nodes[1]['depends_on'] = ['final']
+    graph.write_text(json.dumps(nodes))
+    cli('wave','preview-graph',graph,success=False)
     project = home/'example'
     project.mkdir()
     tasks = []

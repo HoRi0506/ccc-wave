@@ -1,0 +1,40 @@
+import json
+import os
+import sys
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'wave'))
+from prompt_bytes import prompt_bytes
+from plan import encode, digest
+
+
+class PromptTests(unittest.TestCase):
+    def test_retry_prefix_and_integrity(self):
+        data = dict(task={'question': '수정'}, originals={'a.py': 'x = 1\n' * 100},
+                    assignment=dict(context={'id':'a'}, instructions='rules', role_id='worker'),
+                    candidate={'files': {'a.py': 'one'}})
+        revised = dict(data, candidate={'files': {'a.py': 'two'}})
+        old = lambda obj: encode(dict(input=obj, contract='review'))
+        new = lambda obj: prompt_bytes('review', obj)
+        before = digest(data)
+        for item in (data, revised):
+            self.assertEqual(json.loads(old(item)), json.loads(new(item)))
+            self.assertLess(len(new(item)), len(old(item)))
+        prefix = lambda fn: len(os.path.commonprefix([fn(data), fn(revised)]))
+        self.assertGreater(prefix(new), prefix(old))
+        self.assertEqual(before, digest(data))
+
+    def test_role_before_retry_and_review_data(self):
+        data = dict(assignment=dict(instructions='fixed', role_id='reviewer',
+                                    context=dict(retry='changed', execution='stable')),
+                    task=dict(reviewed_inputs={'a':1}, question='question'))
+        raw = prompt_bytes('contract', data)
+        self.assertEqual(json.loads(raw)['input'], data)
+        self.assertLess(raw.index(b'fixed'), raw.index(b'stable'))
+        self.assertLess(raw.index(b'stable'), raw.index(b'changed'))
+        self.assertLess(raw.index(b'question'), raw.index(b'reviewed_inputs'))
+
+    def test_reject_nan(self):
+        with self.assertRaises(ValueError):
+            prompt_bytes('check', {'metric':float('nan')})
