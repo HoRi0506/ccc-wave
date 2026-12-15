@@ -4,7 +4,7 @@
 
 **Plan in Codex. Delegate to Codex and Claude. Review each change across providers.**
 
-[한국어](README.ko.md) · [0.0.6 preview](https://github.com/HoRi0506/ccc-wave/releases/tag/wave-cli-0.0.6) · [Install](#install-or-update-the-preview) · [License](LICENSE)
+[한국어](README.ko.md) · [0.0.7 preview](https://github.com/HoRi0506/ccc-wave/releases/tag/wave-cli-0.0.7) · [Install](#install-or-update-the-preview) · [License](LICENSE)
 
 CCC Wave coordinates scoped code changes and evidence-based research from a Codex conversation. Follow the work in a local dashboard and inspect the reviewed proposal before applying it.
 
@@ -22,6 +22,8 @@ flowchart LR
 ```
 
 ## Multiple conversations on one dashboard
+
+The dark dashboard shows mixed Korean and English labels, local request times and a Latest marker. Older records use Updated when their start time is unknown. Refresh open tabs after updating. Run `ccc-wave doctor` to check the running viewer.
 
 Run `$csetup` in each Codex conversation. Choose a session above the flow to see its requests. Waiting means setup is registered and no request is visible yet. To keep work separate, tell each conversation which subfolders to use. Use one selected folder per code plan.
 
