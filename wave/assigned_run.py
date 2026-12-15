@@ -43,7 +43,12 @@ def packet(record, stage, lane, role, data):
         context['reuse'] = record['carry']
         context['retry'] = ('Reuse the prior peer-approved candidate for that 1-based lane only. '
                             'Run the other lane, merged tests and fresh final reviews for both.')
-    if len(table['groups']) > 1:
+    if len(table['nodes']) > 2:
+        context['execution'] = ('Groups are dependency depths, not barriers. At most two uncollected '
+            'jobs. Each job starts after all direct predecessors pass peer review. Only their '
+            'reviewed changed files are provided read-only. Host tests all merged changes before '
+            'fresh opposite-provider final reviews. Selection is 1-based.')
+    elif len(table['groups']) > 1:
         context['execution'] = ('Process groups in order. After peer approval only, provide the '
             'changed files as read-only task.reviewed_inputs to the dependent worker and reviewer. '
             'Predecessor approval is review only. Stop on failure. The host selects fixed checks '

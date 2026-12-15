@@ -14,6 +14,9 @@ RES = ['자료 조사', '근거 수집과 비교', '첫 번째 조사', '두 번
 
 
 class ListTitleTests(unittest.TestCase):
+    def test_japanese_and_chinese_titles(self):
+        self.assertEqual(captions(['漢字','保存する'])[:2], ['漢字','保存する'])
+
     def test_mixed_titles_accepted(self):
         out = captions(['Python 3 점검', 'API', '개발', 'Go 2'], parallel=True)
         self.assertEqual(out, ['Python 3 점검', 'API', '개발', 'Go 2'])
@@ -30,7 +33,7 @@ class ListTitleTests(unittest.TestCase):
         bad = ['user@example', '/example/project', 'src/app.py',
                'C:\\work', '줄\x07바꿈', '탭\t중간', '제어\x00', '12345',
                '1 2 3', 'A' * 16, 'abcdefgh12345678', '토큰abcdefgh12345678',
-               '가' * 25, 'a' * 25, '', '   ', 'ÀB', '漢字', '제목!']
+               '가' * 25, 'a' * 25, '', '   ', 'ÀB', '제목!']
         for value in bad:
             with self.subTest(value=value):
                 self.assertEqual(captions([value], parallel=True), DEV)

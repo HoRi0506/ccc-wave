@@ -69,8 +69,8 @@ def compile_plan(plan):
     from flow import budget
     require(isinstance(plan,dict) and plan.get('mode')=='code','code plan required')
     tasks = plan.get('tasks')
-    require(isinstance(tasks,list) and 1<=len(tasks)<=2 and
-            all(isinstance(t,dict) for t in tasks),'expected one or two tasks')
+    require(isinstance(tasks,list) and 1<=len(tasks)<=8 and
+            all(isinstance(t,dict) for t in tasks),'expected one to eight tasks')
     require(isinstance(plan.get('root'),str),'project root required')
     identity = session()
     require(identity,'missing conversation identity')
@@ -82,7 +82,7 @@ def compile_plan(plan):
     nodes,normalized = zip(*(lane(task,scope,policy) for task in tasks))
     clean = {k:v for k,v in plan.items() if k!='titles'}
     clean['tasks'] = list(normalized)
-    roles,originals = prepare(clean)
+    roles,originals = prepare(clean, assigned=True)
     main = describe('planner','codex')
     odyssey = describe('claude-odyssey','claude')
     selected = {main['id'],odyssey['id']}
@@ -98,7 +98,7 @@ def compile_plan(plan):
                  model_calls=0,availability='user-declared, not probed',odyssey_review='pending',
                  planner=main,odyssey=odyssey,catalog_hash=digest(catalog()),
                  scope_hash=scope,sources_hash=digest(originals),groups=groups,
-                 max_calls=budget(clean,roles),max_parallel=max(map(len,groups)),
+                 max_calls=budget(clean,roles),max_parallel=min(2,max(map(len,groups))),
                  repair_limit=int(clean.get('repair',False)),nodes=list(nodes))
     return dict(table=table,sha256=digest(table)),clean,roles,originals
 

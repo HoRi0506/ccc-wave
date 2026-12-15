@@ -10,8 +10,8 @@ import re
 import unicodedata
 
 SAFE = re.compile(r'[가-힣](?:[가-힣 ]{0,22}[가-힣])?')
-LIST_SAFE = re.compile(r'[가-힣A-Za-z0-9 ]{1,24}')
-HAS_LETTER = re.compile(r'[가-힣A-Za-z]')
+LIST_SAFE = re.compile(r'[가-힣ぁ-ゖァ-ヺー一-鿿A-Za-z0-9 ]{1,24}')
+HAS_LETTER = re.compile(r'[가-힣ぁ-ゖァ-ヺー一-鿿A-Za-z]')
 LONG_TOKEN = re.compile(r'[A-Za-z0-9]{16,}')
 SLOTS = 4
 
@@ -64,4 +64,12 @@ def for_plan(plan):
         supplied = os.getenv('CCC_PUBLIC_TITLES')
     tasks = plan.get('tasks')
     count = len(tasks) if isinstance(tasks, (list, tuple)) else 0
+    if 3 <= count <= 8:
+        labels = ['개발 세션', '코드 변경과 검증'] + [f'작업 {i+1}' for i in range(count)]
+        if isinstance(supplied, list) and len(supplied) == len(labels):
+            for i, raw in enumerate(supplied):
+                value = _clean(raw)
+                if value and _list_ok(value):
+                    labels[i] = value
+        return labels
     return captions(supplied, plan.get('mode') == 'research', count == 2)

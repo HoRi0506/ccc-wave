@@ -23,9 +23,12 @@ def check(folder, snap, originals, result, calls, preflight=False, *, only=None)
     last = {}
     ordinals = set()
     accepted = {}
-    passed_at = 0
+    passed_at = {}
     record = snap.get('assignment')
     groups = schedule(record, len(snap['roles']))
+    from handoff import predecessors
+    from review_order import after_reviews
+    deps = predecessors(record['draft']['table']['nodes']) if record else {}
     from reuse import carried
     reuse = carried(folder,snap)
     require(len(groups)==1 or snap.get('execution_order'), 'missing dependency order')
@@ -42,8 +45,9 @@ def check(folder, snap, originals, result, calls, preflight=False, *, only=None)
             order = item['ordinal']
             require(type(order) is int and 1 <= order <= calls and order not in ordinals
                     and order > last.get(lane,2 if lane else 0), 'invalid order')
-            if stage=='work' and len(groups)>1 and lane in groups[1]:
-                require(order > passed_at, 'work before predecessor review')
+            if stage=='work' and record:
+                required = tuple(p for p in deps[lane] if p not in reuse)
+                require(after_reviews(required, passed_at, order), 'work before predecessor review')
             if lane == 0:
                 require(order==(1 if stage=='odyssey' else 2),'approval order')
             if stage=='final':
@@ -111,7 +115,7 @@ def check(folder, snap, originals, result, calls, preflight=False, *, only=None)
                              bench.review(task,sources,candidate,report))
             if review==PASS:
                 accepted[lane] = candidate
-                passed_at = last.get(lane,0)
+                passed_at[lane] = last.get(lane,0)
                 merged.update(candidate['files'])
                 observed.append(('review',turn,*profile(reviewer),'verified'))
                 break

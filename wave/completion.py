@@ -54,6 +54,8 @@ def project(peers, status):
     from pulse import update, wire
     update(live.data, 'none' if status=='verified' else None)
     persist(peers.frame, live.data)
+    if 'deps' in live.data.get('pulse', {}) and live.supports_pulse != 6:
+        return 'pending'
     with wire(live):
         return deliver(live)
 

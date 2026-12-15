@@ -67,7 +67,8 @@ def _validate_groups(groups, levels):
 
 def stages(table, count):
     """Return lists of 1-based lane numbers in execution order."""
-    _validate_count(count)
+    if table is None or type(count) is not int or not 3 <= count <= 8:
+        _validate_count(count)
     if table is None:
         return [list(range(1, count + 1))]
     _require(type(table) is dict, "table must be a dict")

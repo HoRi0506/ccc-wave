@@ -46,7 +46,7 @@ class Peers:
         if self.live.socket and not self.live.data.get('demo'):
             from board_health import compatibility_titles
             self.live.data['titles'] = compatibility_titles(snapshot['titles'],self.live.socket)
-        self.planned = snapshot['roles'] if len(snapshot['roles']) == 2 else []
+        self.planned = snapshot['roles'] if len(snapshot['roles']) >= 2 else []
         self.turns = {}
         for stage,lane,turn,*_ in self.live.data['rows']:
             if stage=='work':
@@ -60,9 +60,18 @@ class Peers:
                 self.live.data['pulse']['reuse'] = prior_lane['lane'] + (2 if prior_lane.get('repaired') else 0)
             from lane_order import order_code
             table = self.assignment['draft']['table']
-            order = order_code(table['nodes'],table['groups'])
-            if order:
-                self.live.data['pulse']['precedence'] = order
+            if len(table['nodes']) > 2:
+                from handoff import predecessors
+                if self.live.socket and self.live.supports_pulse != 6:
+                    print('Dashboard needs graph support for this plan. Use wave status RUN.',
+                          file=sys.stderr)
+                deps = predecessors(table['nodes'])
+                self.live.data['pulse']['deps'] = [list(v) for v in deps.values()]
+                self.live.data['titles'] = snapshot['titles']
+            else:
+                order = order_code(table['nodes'],table['groups'])
+                if order:
+                    self.live.data['pulse']['precedence'] = order
         self.reason = None
         self.measured = self.live.data['calls']
         self.calls = self.live.data['calls']
@@ -133,7 +142,13 @@ class Peers:
             if self.live.socket:
                 try:
                     with wire(self.live):
-                        self.live._publish()
+                        if self.live.supports_pulse == 6:
+                            from frame_transport import publish
+                            publish(self.live)
+                        elif len(self.planned) > 2:
+                            self.live.data['seq'] += 1
+                        else:
+                            self.live._publish()
                 except OSError:
                     pass
             else:
