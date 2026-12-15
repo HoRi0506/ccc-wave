@@ -8,7 +8,26 @@ Codex가 작업을 나누고 Claude가 계획을 검토합니다. 각 작업이 
 
 ## 첫 설치
 
-Apple Silicon Mac과 macOS 13 이상, 최신 Command Line Tools, 시스템 Python 3.9 이상, Rust 1.90 이상과 Cargo, Clippy가 필요합니다. 먼저 외부 의존성이 없고 Cargo.lock이 있는 작은 Rust 라이브러리의 복사본으로 시험하세요.
+### 가벼운 Homebrew 설치 · Apple Silicon, macOS 15 이상
+
+3.3MB 파일에 실행 도구와 런타임이 들어 있습니다. 전체 저장소를 복제하거나 Rust와 LLVM을 새로 빌드할 필요가 없습니다. 기존 탭을 등록한 상태에서도 사용할 수 있습니다. 자동 업데이트는 이 설치 명령에서만 생략합니다. 실행에는 시스템 Python 3.9 이상, Rust 프로젝트 검사에는 Cargo와 Clippy가 필요합니다.
+
+```sh
+(
+  set -eu
+  cd "$(mktemp -d)"
+  file=ccc-wave-0.0.1.arm64_sequoia.bottle.tar.gz
+  curl -fLsS "https://github.com/HoRi0506/ccc-wave/releases/download/wave-cli-0.0.1/$file" -o "$file"
+  echo "19eb0f843b8e9de29d5aa66babc12c51ae4789c13c7267978c23b11985d27b98  $file" | shasum -a 256 -c -
+  HOMEBREW_NO_AUTO_UPDATE=1 brew install "./$file"
+)
+```
+
+설치에 성공하면 `ccc-wave setup`과 `ccc-wave doctor`를 실행하세요. 진단 기록은 기본으로 꺼져 있습니다. 시험 중 기록을 켜려면 `ccc-wave setup --logging on`을 사용하세요. 이 방식은 지정한 버전을 설치합니다. 다음 버전의 파일과 해시는 릴리스 안내에서 확인하세요.
+
+### Cargo 소스 설치
+
+소스 설치는 Apple Silicon Mac과 macOS 13 이상, 최신 Command Line Tools, 시스템 Python 3.9 이상, Rust 1.90 이상과 Cargo, Clippy가 필요합니다. 먼저 외부 의존성이 없고 Cargo.lock이 있는 작은 Rust 라이브러리의 복사본으로 시험하세요.
 
 ```sh
 cargo install --git https://github.com/HoRi0506/ccc-wave --tag wave-cli-0.0.1 --locked ccc-wave
@@ -20,11 +39,11 @@ ccc-wave doctor
 
 ### Homebrew로 설치하기
 
-Cargo와 Homebrew 중 한 가지를 선택하세요. Homebrew도 이 저장소를 직접 사용합니다.
+Cargo와 Homebrew 중 한 가지를 선택하세요. 아래 탭 명령은 바이너리 설치식이 main에 반영된 뒤 사용하세요. 현재는 위의 직접 다운로드를 권장합니다.
 
 ```sh
 brew tap HoRi0506/ccc-wave https://github.com/HoRi0506/ccc-wave.git
-brew install --formula HoRi0506/ccc-wave/ccc-wave
+brew install --formula --force-bottle HoRi0506/ccc-wave/ccc-wave
 ccc-wave setup --logging on
 ccc-wave doctor
 ```

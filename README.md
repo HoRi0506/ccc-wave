@@ -23,7 +23,26 @@ flowchart LR
 
 ## Install on Apple Silicon
 
-Use macOS 13 or later, current Command Line Tools with /usr/bin/python3 (3.9+), and Rust 1.90+ with Cargo and Clippy. This preview supports small, dependency-free Rust libraries with a lockfile. Start in a disposable checkout.
+### Lightweight Homebrew install · Apple Silicon, macOS 15+
+
+The 3.3 MB bottle contains the launcher and runtime. It avoids cloning the full Git history and building with Rust. Use this option if Homebrew tried to upgrade LLVM or reported outdated Command Line Tools. The update setting applies only to this install. The bundled tools still require /usr/bin/python3 (3.9+). Rust project checks require Cargo and Clippy.
+
+```sh
+(
+  set -eu
+  cd "$(mktemp -d)"
+  file=ccc-wave-0.0.1.arm64_sequoia.bottle.tar.gz
+  curl -fLsS "https://github.com/HoRi0506/ccc-wave/releases/download/wave-cli-0.0.1/$file" -o "$file"
+  echo "19eb0f843b8e9de29d5aa66babc12c51ae4789c13c7267978c23b11985d27b98  $file" | shasum -a 256 -c -
+  HOMEBREW_NO_AUTO_UPDATE=1 brew install "./$file"
+)
+```
+
+After successful installation, run `ccc-wave setup` and `ccc-wave doctor`. Diagnostics are off by default. Use `ccc-wave setup --logging on` for opt-in testing. A local bottle installs this exact version. For future releases, check the release notes for a new checksum.
+
+### Cargo source install
+
+For a source build use macOS 13 or later, current Command Line Tools with /usr/bin/python3 (3.9+), and Rust 1.90+ with Cargo and Clippy. This preview supports small, dependency-free Rust libraries with a lockfile. Start in a disposable checkout.
 
 ```sh
 cargo install --git https://github.com/HoRi0506/ccc-wave --tag wave-cli-0.0.1 --locked ccc-wave
@@ -33,11 +52,11 @@ ccc-wave doctor
 
 ### Homebrew
 
-Use this repository directly with an up-to-date toolchain. Choose either Cargo or Homebrew. The command is `ccc-wave`. The crate `ccc` belongs to another project.
+Use these commands after the bottle formula reaches main. Until then use the verified download above. Choose either Cargo or Homebrew. The command is `ccc-wave`. The crate `ccc` belongs to another project.
 
 ```sh
 brew tap HoRi0506/ccc-wave https://github.com/HoRi0506/ccc-wave.git
-brew install --formula HoRi0506/ccc-wave/ccc-wave
+brew install --formula --force-bottle HoRi0506/ccc-wave/ccc-wave
 ccc-wave setup
 ccc-wave doctor
 ```
