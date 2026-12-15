@@ -24,6 +24,9 @@ def check(folder, snap, originals, result, calls, preflight=False):
     def receipt(stage, lane, turn, role, packet):
         suffix = '-repair' if turn else ''
         path = folder/f'{stage}-{lane}{suffix}.json'
+        if 'assignment' in snap:
+            from assigned_run import packet as assigned_packet
+            packet = assigned_packet(snap['assignment'],stage,lane,role,packet)
         item = load(path)
         session = item['session']
         if snap.get('execution_order'):
@@ -49,7 +52,7 @@ def check(folder, snap, originals, result, calls, preflight=False):
         reply = receipt(stage,0,0,selection('claude',True),brief(plan,snap['roles'],digest(snap)))
         require(reply==PASS,'missing approval')
     merged = {}
-    if plan.get('workbench'):
+    if plan.get('workbench') or 'assignment' in snap:
         rows = load(folder/'frame.json')['rows']
         require(all(type(row[1]) is int and 1 <= row[1] <= len(snap['roles'])
                     for row in rows if row[0] in ('work','review')), 'invalid attempt lane')
@@ -89,7 +92,7 @@ def check(folder, snap, originals, result, calls, preflight=False):
             observed.append(('review',turn,*profile(reviewer),'revise'))
             packet.update(previous=candidate,findings=review['findings'])
         require(review==PASS, 'no passing review')
-        if plan.get('workbench'):
+        if plan.get('workbench') or 'assignment' in snap:
             require(matches_attempts(rows,lane,observed), 'attempt history mismatch')
         if preflight:
             continue
@@ -103,7 +106,7 @@ def check(folder, snap, originals, result, calls, preflight=False):
         elif 'findings' in packet:
             expected[:0] = [('work',0,*profile(worker),'verified'),
                             ('review',0,*profile(reviewer),'revise')]
-        require(audit(expected,observed),'invalid lane')
+        require(audit(expected,observed,assigned='assignment' in snap),'invalid lane')
     require(merged==result['files'] and len(seen)==calls
             and set(p.name for p in (folder/'sessions').iterdir())==seen
             and all(p in used for stage in ('bench','explore','work','review','final','confirm','odyssey')

@@ -50,6 +50,8 @@ def reserve(folder, snapshot):
 
 def _reserve(folder, snapshot):
     previous, frame, target = inspect_run(folder)
+    require('assignment' not in previous or 'assignment' in snapshot,
+            'replan with an assignment table')
     require(eligible(previous, snapshot, frame), 'session, project, mode or request changed')
     snapshot.update(revision=frame['revision'] + 1, previous_head=digest(previous))
     target.mkdir(mode=0o700)

@@ -1,7 +1,7 @@
 """Validate the ordered integration audit for one code lane."""
 
 
-def audit(expected, observed):
+def audit(expected, observed, *, assigned=False):
     """Return whether both lists exactly match an allowed canonical sequence."""
     for rows in (expected, observed):
         if not isinstance(rows, list):
@@ -23,6 +23,9 @@ def audit(expected, observed):
         ('claude', 'claude-opus-5-5', 'medium'):
             ('codex', 'gpt-6.1-sol', 'xhigh'),
     }
+    if assigned:
+        profiles[('codex','gpt-6.1-sol','xhigh')] = ('claude','claude-opus-5-5','high')
+        profiles[('claude','claude-opus-5-5','high')] = ('codex','gpt-6.1-sol','xhigh')
     worker = expected[0][2:5]
     reviewer = profiles.get(worker)
     if reviewer is None:

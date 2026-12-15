@@ -10,14 +10,16 @@
 - 신뢰한 프로젝트에서 W query ROOT 상대파일 definition|references|hover|symbols 줄 열로 필요한 위치만 조회한다. 줄과 UTF-16 열은 1부터다. lsp는 의미 기반이며 rg/text는 단순 검색이다. 실행 파일이 없으면 자동 설치하지 않는다. 언어 서버는 프로젝트 설정과 빌드 도구를 실행할 수 있다.
 - 실행 전 계약, 반대 플랫폼 검수자, 선택 파일, 검증 범위, 예상 호출을 알린다. 이번 미리보기의 고정 역할은 codex GPT-6.1 Sol high, claude Opus 5.5 medium이고 검수는 반대 플랫폼 xhigh 또는 high다. 사용자 요구나 계정과 맞지 않으면 anchor. 메인이 임의로 대체하지 않는다.
 
-## cready 배정표 사전 시험
+## 개발 작업의 역할 배정과 실행
 
-사용자가 배정 미리보기를 요청할 때만 사용한다. 모델과 상황판을 호출하지 않는다. 현재 대화와 선택 범위를 유지하고 기존 파일을 덮어쓰지 않는다.
+새 개발 계획은 독립 작업 최대 두 개를 아래 순서로 배정한다. 기존 형식으로 시작한 요청과 조사는 기존 절차를 따른다. 선행 작업이 있는 그룹은 미리보기만 지원한다. 첫 그룹을 별도로 계획하고 결과를 회수한 다음 후속 계획을 검토한다.
 
-- W roles는 역할 6종과 플랫폼별 후보의 요약을 보여 준다. W roles test-writer처럼 요청한 지침만 읽는다. tools가 비어 있으면 모델이 직접 도구를 실행할 수 없다.
-- W assign PLAN의 JSON 출력을 프로젝트 밖의 새 비공개 TABLE 파일에 보관한다. 기본 개발 계획의 각 작업에 id, kind(implement, repair, tests), size(small, large), done을 넣는다. depends_on은 선행 작업 ID 목록이다. 메인 GPT가 작업 내용과 규모를 판단한다.
-- provider가 있으면 해당 순위를 우선한다. 생략하면 small은 Claude, large는 Codex를 우선하는 시험 정책을 적용한다. tests는 테스트 작성자다. 다른 플랫폼에서 검수한다. 2순위는 참고용이고 가용성을 확인하거나 자동 전환하지 않는다.
-- W check-assign PLAN TABLE SHA로 처음 받은 sha256과 다시 대조한다. consistent는 현재 입력과 배정이 일치함을 뜻한다. 실행 승인이나 Odyssey 검수는 포함하지 않는다. 이 표를 W go에 전달하지 않는다. 실행에는 별도 기존 계획과 검토 절차가 필요하다.
+1. W policy로 설정 경로·기본값·현재값을 확인한다. W roles로 역할 6종의 요약을 조회한다. 본문은 W roles ID로 필요한 역할만 읽는다. 사용자가 설정 변경을 요청하면 ~/Library/Application Support/CCC/worker-policy.json에 defaults 객체 전체를 기준으로 수정하고 W policy로 재검사한다. 인증값은 넣지 않는다. 기존 파일은 임의로 덮어쓰지 않는다.
+2. 메인 GPT가 기본 개발 계획에 titles와 작업별 id, kind(implement, repair, tests), size(small, large), done을 명시한다. depends_on은 선행 작업 ID 목록이다. provider가 있으면 해당 플랫폼을 우선한다. 기본 small은 Claude, large는 Codex다. tests는 테스트 작성자다. 작업자 리즈닝은 Codex와 Claude 순서로 high와 medium 또는 xhigh와 high 조합만 허용한다. 모델과 검수자 프로필은 현재 지원하는 두 CLI에 고정한다.
+3. availability는 사용자가 선언한 작업 자격이다. 기본 unknown은 기존 우선순위를 유지한다. 1순위 unavailable, 2순위 ready, allow_fallback true가 모두 충족되어야 계획 단계에서 대체한다. 검수와 Odyssey는 계속 필요하다. 실행 중 전환하지 않는다. 실제 로그인이나 잔여량을 보증하지 않는다.
+4. W assign PLAN의 JSON 출력을 프로젝트 밖의 새 비공개 TABLE 파일에 보관한다. 출력의 sha256을 SHA로 유지한다. W check-assign PLAN TABLE SHA는 사전 대조다. 미리보기만 요청했다면 여기서 끝낸다. 이 단계까지 모델을 호출하지 않는다.
+5. 아래 실행 원칙에 따라 담당자·검수자·범위·예산을 알리고 상황판을 연결한다. cready와 crdy는 W ready-assigned PLAN TABLE SHA RUN으로 Odyssey 검토를 받는다. cgo는 W go RUN HEAD로 이어간다. ccc는 W run-assigned PLAN TABLE SHA RUN으로 연속 실행한다. TABLE의 SHA와 승인된 HEAD는 다르다. 실행기는 대화·원본·정책·지침과 승인 기록을 재대조하고 각 호출에 해당 역할 지침을 전달한다.
+6. 아래와 같은 회수·통합·완료 절차를 따른다. 같은 요청의 재계획은 새 TABLE과 SHA를 만들고 W replan-assigned PLAN TABLE SHA 현재RUN 또는 W replan-ready-assigned PLAN TABLE SHA 현재RUN으로 한다. 기존 재계획 횟수 제한을 유지한다.
 
     {"mode":"code","level":"full","root":"/absolute/project","repair":true,"tasks":[{"id":"sort","kind":"repair","size":"large","question":"정렬 문제 수정","done":"동일 키 순서 보존","files":["sort.py"]},{"id":"cases","kind":"tests","size":"small","question":"동일 키 회귀 시험","done":"실패와 성공 조건 검증","files":["test_sort.py"]}]}
 
@@ -51,7 +53,7 @@
 ## 실행과 회수
 
 1. 계획 JSON 최상위 titles에 공개용 이름 네 칸(대화, 요청, 작업 가, 작업 나)을 반드시 작성한다. 예시 `"titles":["주문 서비스","주문 중복 방지","중복 검사와 시험",""]`. 같은 대화의 첫 칸은 유지한다. 한글 완성형, 영문, 숫자, 공백으로 1~24자를 쓰고 글자를 하나 이상 넣는다. 연속 영숫자 16자 이상, 기호, 실명, 계정, 경로, 비밀값, 원문은 제외한다. 예를 들어 Python 3 환경 점검처럼 구체적으로 쓴다. 단일 작업의 마지막 칸은 비운다. 실행 전 설치된 ccc_preview.py csetup dashboard로 현황판을 연결한다. 환경변수 CCC_PUBLIC_TITLES는 이전 계획 호환용이며 titles가 우선한다.
-2. cready/crdy는 W ready PLAN RUN만 실행하고 RUN과 head를 보존한다. cgo는 W go RUN HEAD로 이어간다. ccc는 W run PLAN RUN으로 두 단계를 연속 실행한다. 실행 지시가 없으면 모델을 호출하지 않는다.
+2. 위 배정표 절차를 사용하지 않는 기존 계획과 조사의 cready/crdy는 W ready PLAN RUN만 실행하고 RUN과 head를 보존한다. cgo는 W go RUN HEAD로 이어간다. ccc는 W run PLAN RUN으로 두 단계를 연속 실행한다. 실행 지시가 없으면 모델을 호출하지 않는다.
 3. 백그라운드에서 종료와 JSON을 회수한다. 모델을 시간 제한으로 중단하지 않는다. 중지 요청 시 RUN/STOP을 생성한다. 실패, 거절, 누락은 anchor이며 RUN 안의 단계별 결과와 findings를 확인한다. Sinking 또는 Anchor에서는 새 W run을 만들지 않는다.
    - W recover 현재RUN으로 보류 판본의 로컬 결과·작업별 검수 기록 위치와 next_run을 회수한다. 해당 파일에서 지적과 실패 원인을 확인하고 수정에 필요한 내용만 새 작업 지시에 반영한다. 이전 결과·승인·테스트를 자동 승계하지 않는다. 중지, 계정 문제, 권한 부족, 중복 실행은 자동 재시도하지 않는다.
    - 같은 지시의 수정은 처음 두 titles와 세션·프로젝트·모드를 유지해 W replan PLAN 현재RUN으로 진행한다. 계획만 다시 검토할 때는 W replan-ready PLAN 현재RUN을 쓴다. 기존 예산 안에서 한 번만 자동 수정하며 추가 수정은 사용자가 요청할 때 진행한다. go, test-trusted, finish와 이후 회수에는 반환된 run(최초RUN/revision-N)과 새 head를 사용한다. 완료 후 새 사용자 지시는 같은 제목이어도 별도 RUN으로 시작한다.

@@ -1,0 +1,56 @@
+"""Bind an offline assignment to one reviewed Wave execution."""
+from assignment import compile_plan
+from plan import encode, require, digest, load
+from role_catalog import instructions
+
+
+def resolve(source, supplied, expected):
+    draft,plan,roles,originals = compile_plan(source)
+    require(expected==draft['sha256'] and encode(supplied)==encode(draft),
+            'assignment changed, prepare again')
+    table = draft['table']
+    require(len(table['groups'])==1, 'dependent tasks need separate execution plans')
+    return dict(source=source,draft=draft),plan,roles,originals
+
+
+def recheck(snapshot):
+    record = snapshot['assignment']
+    draft = record['draft']
+    _,plan,roles,originals = resolve(record['source'],draft,draft['sha256'])
+    require(plan==snapshot['plan'],'assigned plan drift')
+    return roles,originals
+
+
+def packet(record, stage, lane, role, data):
+    if not record:
+        return data
+    from worker_policy import read
+    draft = record['draft']
+    table = draft['table']
+    require(read()==table['policy'],'worker policy changed, replan')
+    if lane:
+        node = table['nodes'][lane-1]
+        category = 'worker' if stage in ('work','explore') else 'reviewer'
+        agent = node['candidates'][node['selected']-1][category]
+        context = {k:node[k] for k in ('id','kind','size','done','scope_key','selected')}
+    else:
+        agent = table['odyssey']
+        context = {k:table[k] for k in ('nodes','planner','odyssey','groups','policy','max_calls')}
+        context['purpose'] = ('Review proposed assignments before authorization. Worker eligibility '
+                              'is declared only. No runtime substitution. The host validates receipts.')
+    require(all(agent[key]==role[key] for key in ('provider','model','effort')),
+            'assigned profile mismatch')
+    return dict(data,assignment=dict(sha256=draft['sha256'],context=context,
+                role_id=agent['id'],instructions=instructions(agent['id'])))
+
+
+def approved(folder,snap,head):
+    from flow import brief
+    from plan import selection
+    role = selection('claude',True)
+    data = brief(snap['plan'],snap['roles'],head)
+    expected = packet(snap['assignment'],'odyssey',0,role,data)
+    item = load(folder/'odyssey-0.json')
+    require(item['request']==digest(expected) and item['role']==role
+            and item['reply']==dict(verdict='pass',findings=[]) and item['ordinal']==1,
+            'missing Odyssey assignment approval')

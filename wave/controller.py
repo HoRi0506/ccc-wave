@@ -16,6 +16,13 @@ def private(folder):
 def dispatch(args):
     import flow
     action, *tail = args
+    assigned = action in ('ready-assigned','run-assigned','replan-assigned','replan-ready-assigned')
+    table = None
+    if assigned:
+        require(len(tail)==4,'expected PLAN TABLE SHA RUN')
+        action = action[:-len('-assigned')]
+        table = (load(Path(tail[1])),tail[2])
+        tail = [tail[0],tail[3]]
     revised = action in ('replan', 'replan-ready')
     if (revised or action in ('ready','run')) and len(tail) == 2:
         plan = load(Path(tail[0]))
@@ -33,7 +40,7 @@ def dispatch(args):
             require(not folder.is_relative_to(Path(plan['root']).resolve()), 'run outside project')
         if not revised:
             folder.mkdir(mode=0o700)
-        approval = flow.ready(plan, folder, revised=revised)
+        approval = flow.ready(plan, folder, revised=revised, assignment=table)
         if revised:
             folder = Path(approval['run'])
         if action in ('ready', 'replan-ready'):
@@ -62,7 +69,7 @@ def dispatch(args):
 def main(args):
     os.umask(0o077)
     if not args or args[0] in ('--help','help'):
-        print('wave roles [ID] | assign PLAN | check-assign PLAN TABLE SHA | scan ROOT | query ROOT FILE OP LINE COLUMN | checks ROOT FILE... | '
+        print('wave policy | ready-assigned/run-assigned PLAN TABLE SHA RUN | roles [ID] | assign PLAN | check-assign PLAN TABLE SHA | scan ROOT | query ROOT FILE OP LINE COLUMN | checks ROOT FILE... | '
               'merge LEVEL JSON... | ready/run PLAN NEW_RUN | go RUN HEAD | '
               'sync RUN | recover RUN | replan-ready/replan PLAN PREVIOUS_RUN | '
               'test-trusted RUN HEAD RESULT_HASH | finish RUN HEAD RESULT_HASH clear/anchor')
@@ -73,7 +80,7 @@ def main(args):
         return subprocess.call([sys.executable,'-EsB',str(script),
                                *(args[1:] if args[0]=='checks' else args)])
     try:
-        if args[0] in ('roles','assign','check-assign'):
+        if args[0] in ('policy','roles','assign','check-assign'):
             from assignment import command
             print(json.dumps(command(args),ensure_ascii=False))
             return 0

@@ -31,6 +31,7 @@ class Peers:
         self.lock = threading.Lock()
         self.cancel = threading.Event()
         snapshot = json.loads((folder/'plan.json').read_bytes())
+        self.assignment = snapshot.get('assignment')
         from recovery import identity
         history, revision = identity(folder, snapshot)
         self.live = Live(history, revision, execution=execution)
@@ -137,6 +138,11 @@ class Peers:
         def stopped():
             return self.cancel.is_set() or os.path.lexists(self.folder / 'STOP')
         require(not stopped(), 'stop requested')
+        if self.assignment:
+            from assigned_run import packet
+            data = packet(self.assignment,stage,lane,role,data)
+            instruction += (' Follow the assigned role guidance within this contract. The exact JSON '
+                            'format here takes precedence over general reporting guidance.')
         require(len(encode(data)) <= 327680, 'narrow the model input')
         display = 'work' if stage=='explore' else stage
         ordinal = self.event(display, 'running', lane, role)

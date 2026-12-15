@@ -41,13 +41,20 @@ def brief(plan, roles, head):
                     'Trusted integration uses a copy and a second opposite-provider review. No apply.')))
 
 
-def ready(plan, folder, *, revised=False):
+def ready(plan, folder, *, revised=False, assignment=None):
+    source = plan
     labels = for_plan(plan)
     plan = {k:v for k,v in plan.items() if k != "titles"}
     scope = binding(plan, folder)
-    roles, originals = prepare(plan)
+    if assignment:
+        from assigned_run import resolve
+        record,plan,roles,originals = resolve(source,*assignment)
+    else:
+        roles, originals = prepare(plan)
     pins = images()
     snapshot = dict(execution_order=True, titles=labels, scope=scope, plan=plan, roles=roles, originals=digest(originals), images=pins)
+    if assignment:
+        snapshot['assignment'] = record
     if revised:
         from recovery import reserve
         folder = reserve(folder, snapshot)
@@ -124,7 +131,12 @@ def bound(folder, head):
     snap = load(folder/'plan.json')
     require(digest(snap) == head == load(folder/'approved.json'), 'head mismatch')
     require(snap.get('scope') == binding(snap['plan'],folder), 'session or selection changed; replan')
-    roles, originals = prepare(snap['plan'])
+    if 'assignment' in snap:
+        from assigned_run import recheck, approved
+        roles, originals = recheck(snap)
+        approved(folder,snap,head)
+    else:
+        roles, originals = prepare(snap['plan'])
     require(digest(originals) == snap['originals'] and roles == snap['roles'], 'source or role drift')
     return snap, originals
 
