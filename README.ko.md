@@ -2,7 +2,7 @@
 
 # CCC Wave · 0.0.1 미리보기
 
-[English](README.md) · [릴리스](https://github.com/HoRi0506/ccc-wave/releases/tag/ccc-wave-v0.0.1)
+[English](README.md) · [릴리스](https://github.com/HoRi0506/ccc-wave/releases/tag/wave-cli-0.0.1)
 
 Codex가 작업을 나누고 Claude가 계획을 검토합니다. 각 작업이 끝나면 다른 플랫폼의 검수자가 결과를 확인합니다. 통합 검사 후 Codex가 결과를 정리합니다.
 
