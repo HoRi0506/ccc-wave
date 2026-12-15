@@ -66,7 +66,26 @@ def exercise(binary, home):
             assert all(e['created']>0 for e in current['entries'])
             assert aliases==set(current['sessions'])=={e['frame']['session'] for e in current['entries']}
             assert all(word not in json.dumps(current) for word in ['alpha','beta','common-parent'])
-        print('PASS two setup sessions, one link, separate live requests, no raw IDs')
+            # A corrected request replaces only its own stopped revision.
+            def selected(data):
+                return next(e for e in data['entries'] if e['frame']['id']==live.data['id'])
+            start=selected(current)['created']
+            for revision, terminal in [(2, 'failed'), (3, 'anchor')]:
+                live._update('odyssey', 0, 0, terminal)
+                live._update('result', 0, 0, terminal)
+                live._publish()
+                live=Live(home/'beta',revision)
+                live.data['limit']=5
+                live.data['titles']=captions(['CCC 개발','API 조사','한글과 ABC','수정 확인'],parallel=True)
+                live._update('work',1,0,'pending','opus','medium')
+                live._update('work',2,0,'pending','sol','high')
+                live._publish()
+                while selected(current)['frame']['revision'] < revision:
+                    current=snapshot()
+                assert len(current['entries'])==2 and selected(current)['created']==start
+                assert {e['frame']['session'] for e in current['entries']}==aliases
+                assert [row[1] for row in selected(current)['frame']['rows']]==[1,2]
+        print('PASS two sessions, Sinking and Anchor replaced in place, original timestamp, two branches')
     finally:
         proc.terminate()
         proc.wait()

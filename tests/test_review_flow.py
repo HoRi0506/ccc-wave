@@ -43,6 +43,65 @@ class Reviews(unittest.TestCase):
         self.assertEqual(calls,{1:'1',2:'2'})
         self.assertTrue(result['report']['conflicts'])
 
+    def test_code_full_parallel_review(self):
+        """독립 작업의 동시 진행, 조기 교차 검수, 소스 분리와 결과 합침을 검증한다."""
+        tasks = [dict(question='a',provider='codex',files=['a.py']),
+                 dict(question='b',provider='claude',files=['b.py'])]
+        plan = dict(mode='code',level='full',tasks=tasks)
+        originals = {'a.py':'x=1','b.py':'y=1'}
+        roles = [[dict(provider='codex'),dict(provider='claude')],
+                 [dict(provider='claude'),dict(provider='codex')]]
+        simultaneous = threading.Barrier(2)
+        first_review = threading.Event()
+        second_done = threading.Event()
+        verified = [threading.Event(),threading.Event()]
+        replies = [{'files':{'a.py':'x=2'}},{'files':{'b.py':'y=2'}}]
+
+        def work(stage,lane,worker,instruction,data):
+            self.assertEqual(stage,'work')
+            self.assertIn(lane,(1,2))
+            task = tasks[lane-1]
+            sources = {name:originals[name] for name in task['files']}
+            self.assertEqual(worker,roles[lane-1][0])
+            self.assertEqual(data,dict(task=task,sources=sources))
+            simultaneous.wait(timeout=4)
+            if lane==2:
+                self.assertTrue(first_review.wait(4))
+                second_done.set()
+            return replies[lane-1]
+
+        def event(stage,status,lane,worker):
+            self.assertEqual((stage,status),('work','verified'))
+            self.assertIn(lane,(1,2))
+            self.assertEqual(worker,roles[lane-1][0])
+            verified[lane-1].set()
+
+        def review(stage,data,lane,reviewer):
+            self.assertEqual(stage,'review')
+            self.assertIn(lane,(1,2))
+            task = tasks[lane-1]
+            sources = {name:originals[name] for name in task['files']}
+            self.assertEqual(reviewer,roles[lane-1][1])
+            self.assertEqual(data,dict(task=task,originals=sources,candidate=replies[lane-1]))
+            self.assertTrue(verified[lane-1].is_set())
+            if lane==1:
+                self.assertFalse(second_done.is_set())
+                first_review.set()
+            else:
+                self.assertTrue(second_done.is_set())
+
+        peers = Mock(cancel=threading.Event())
+        peers.call.side_effect = work
+        peers.event.side_effect = event
+        peers.approve.side_effect = review
+        result = flow.collect(peers,plan,roles,originals)
+        self.assertEqual(result,dict(state='reviewed_candidates',files={'a.py':'x=2','b.py':'y=2'}))
+        self.assertTrue(first_review.is_set())
+        self.assertTrue(second_done.is_set())
+        self.assertEqual(peers.call.call_count,2)
+        self.assertEqual(peers.event.call_count,2)
+        self.assertEqual(peers.approve.call_count,2)
+
     def test_bounded_repair(self):
         task = dict(question='change',provider='codex',files=['x.py'])
         plan = dict(mode='code',repair=True,tasks=[task])
