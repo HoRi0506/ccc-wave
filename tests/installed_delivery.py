@@ -12,7 +12,14 @@ from http.client import HTTPConnection
 
 
 def worker(home, viewer, barrier, lane):
-    os.environ.update(HOME=str(home), CODEX_THREAD_ID=lane, CCC_SESSION_ID=lane,
+    thread = '00000000-0000-7000-8000-00000000000'+('1' if lane=='first' else '2')
+    sessions = home/'.codex/sessions/2026/01/01'
+    sessions.mkdir(parents=True,exist_ok=True)
+    profile = ('gpt-6.3-astra','medium') if lane=='first' else ('gpt-6.1-sol','high')
+    payload = dict(model=profile[0],effort=profile[1])
+    (sessions/f'rollout-date-{thread}.jsonl').write_text(
+        json.dumps(dict(type='turn_context',payload=payload))+'\n')
+    os.environ.update(HOME=str(home), CODEX_HOME=str(home/'.codex'), CODEX_THREAD_ID=thread, CCC_SESSION_ID=thread,
                       CCC_LIVE_SOCKET=viewer[1])
     scripts = home/'Library/Application Support/CCC/wave/current/scripts'
     sys.path[:0] = [str(scripts/'wave'), str(scripts)]
@@ -151,6 +158,9 @@ def exercise(home, binary):
             assert pulse['usage']==[500,40,200],pulse
             assert len(pulse['timings'])==len(f['rows'])
             assert all(isinstance(ms,int) and start is None for ms,start in pulse['timings'])
+        assert {tuple(f['pulse']['orchestrator']) for f in frames} == {
+            ('gpt-6.3-astra','medium'), ('gpt-6.1-sol','high')}
+        assert len({(f['session'],tuple(f['pulse']['orchestrator'])) for f in frames})==2
         assert len({f['session'] for f in frames})==2
         assert len({f['id'] for f in frames})==len(frames)==4
         assert all([r[3] for r in f['rows'] if r[0]=='result']==['verified'] for f in frames)
