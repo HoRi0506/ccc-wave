@@ -37,7 +37,9 @@ def snapshot(folder):
             item['outcome'] = 'held'
         else:
             item['outcome'] = item['status']
-    return dict(seq=frame['seq'],revision=frame['revision'],result=result,
+    from child_watch import outstanding
+    children = outstanding(folder) if runner=='interrupted' else None
+    return dict(children_remaining=children,seq=frame['seq'],revision=frame['revision'],result=result,
                 lanes=lanes,active=active,runner=runner,
                 reason='runner_exit' if runner=='interrupted' else reason)
 

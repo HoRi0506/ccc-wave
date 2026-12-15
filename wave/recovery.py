@@ -44,8 +44,25 @@ def recover(folder):
                 if (folder/name).is_file()])
 
     if (folder/'interrupted.json').exists():
-        result.update(reason='runner_exit',resumed=False)
+        from child_watch import outstanding
+        remaining = outstanding(folder)
+        result.update(reason='runner_exit',resumed=False,children_remaining=remaining)
+        if remaining:
+            result.pop('next_run')
+        elif frame.get('pulse',{}).get('interruption')==2:
+            refresh_interruption(folder,previous)
     return result
+
+
+def refresh_interruption(folder, snap):
+    from completion import locked, current
+    from flow import budget
+    from peers import Peers
+    with locked(folder):
+        current(folder,snap)
+        peers = Peers(folder,snap['images'],budget(snap['plan'],snap['roles']))
+        peers.live.data['pulse']['interruption'] = 1
+        peers.event('result','anchor')
 
 
 def reserve(folder, snapshot):
@@ -56,6 +73,8 @@ def reserve(folder, snapshot):
 
 def _reserve(folder, snapshot):
     previous, frame, target = inspect_run(folder)
+    from child_watch import outstanding
+    require(not outstanding(folder), 'provider still running; recover after exit')
     require('assignment' not in previous or 'assignment' in snapshot,
             'replan with an assignment table')
     require(eligible(previous, snapshot, frame), 'session, project, mode or request changed')

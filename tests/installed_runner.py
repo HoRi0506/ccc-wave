@@ -24,9 +24,12 @@ def executor(home):
 
     def invoke(bundle,role,prompt,stop):
         if role['role']=='work':
-            print('working',flush=True)
-            assert sys.stdin.readline()=='exit\n'
-            os._exit(37)
+            from child_watch import launch
+            command = [sys.executable,'-c','import sys;sys.stdin.buffer.read()']
+            with launch(command,stdin=int(os.environ['GATE_FD']),start_new_session=True) as provider:
+                print(provider.pid,flush=True)
+                assert sys.stdin.readline()=='exit\n'
+                os._exit(37)
         return uuid4().hex,dict(verdict='pass',findings=[])
 
     with patch.object(cgo_peer,'invoke',invoke),patch.object(flow,'images',return_value=[]):
@@ -39,6 +42,12 @@ def exercise(home,binary):
     import flow,run_events,cgo_peer,runner_state
     from plan import load
     from recovery import recover
+    import transport,child_watch
+    probe = home/'probe'
+    probe.mkdir()
+    with child_watch.tracking(probe):
+        assert transport.execute(['/bin/cat'],'hello',probe)==b'hello'
+    assert len(list(probe.glob('.child-*.lock')))==1 and not child_watch.outstanding(probe)
     project = home/'project'
     project.mkdir()
     (project/'stub.py').write_text('value = 0\n')
@@ -51,10 +60,13 @@ def exercise(home,binary):
             return_value=(uuid4().hex,dict(verdict='pass',findings=[]))):
         head = flow.ready(plan,folder)['head']
     assert run_events.snapshot(folder)['runner']=='idle'
+    gate,release = os.pipe()
     child = subprocess.Popen([sys.executable,'-B',__file__,'child',str(home)],
+                             pass_fds=(gate,),env=dict(os.environ,GATE_FD=str(gate)),
                              stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
     try:
-        assert child.stdout.readline().strip()=='working'
+        os.close(gate)
+        provider = int(child.stdout.readline())
         running = run_events.snapshot(folder)
         assert running['runner']=='running'
         try:
@@ -95,7 +107,30 @@ def exercise(home,binary):
             pass
         else:
             raise AssertionError('wrong session accepted')
+    try:
+        waiting = recover(folder)
+        assert waiting['children_remaining'] and 'next_run' not in waiting
+        assert run_events.snapshot(folder)['children_remaining']
+        assert load(folder/'frame.json')['pulse']['interruption']==2
+        with patch.object(flow,'images',return_value=[]):
+            try:
+                flow.ready(plan,folder,revised=True)
+            except ValueError as exc:
+                assert 'provider still running' in str(exc)
+            else:
+                raise AssertionError('duplicate dispatch permitted')
+        if hasattr(select,'kqueue'):
+            q = select.kqueue()
+            q.control([select.kevent(provider,filter=select.KQ_FILTER_PROC,
+                        flags=select.KQ_EV_ADD,fflags=select.KQ_NOTE_EXIT)],0,0)
+    finally:
+        os.close(release)
+    if hasattr(select,'kqueue'):
+        q.control(None,1,None)
+        q.close()
     held = recover(folder)
+    assert not held['children_remaining']
+    assert load(folder/'frame.json')['pulse']['interruption']==1
     assert held==recover(folder) and held['reason']=='runner_exit' and not held['resumed']
     assert (folder/'confirm-0.json').read_bytes()==old and not (folder/'result.json').exists()
     assert load(folder/'frame.json')['rows'][-1][3]=='anchor'

@@ -28,6 +28,15 @@ HOOK = """    if arguments[:1] == ['wave']:
 def contents():
     with tarfile.open(ARCHIVE) as archive:
         items = {f.name: (archive.extractfile(f).read(), f.mode) for f in archive if f.isfile()}
+    key = 'payload/examples/managed_repair/transport.py'
+    body, mode = items[key]
+    if b'child_watch' not in body:
+        needle = b'    with subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.PIPE,'
+        assert body.count(needle)==1
+        body = body.replace(needle,b"""    import sys
+    launch = getattr(sys.modules.get('child_watch'), 'launch', subprocess.Popen)
+    with launch(argv, cwd=cwd, env=env, stdin=subprocess.PIPE,""")
+        items[key] = body, mode
     for path in (ROOT/'wave').glob('*.py'):
         items['payload/scripts/wave/'+path.name] = path.read_bytes(), 0o600
     for path in (ROOT/'wave/roles').glob('*.md'):

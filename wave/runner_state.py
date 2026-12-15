@@ -85,6 +85,9 @@ def reclaim(folder):
                     and not any(r[0]=='result' and r[3]=='verified' for r in frame['rows']),
                     'unexpected runner frame')
         peers = Peers(folder,snap['images'],budget(snap['plan'],snap['roles']))
+        from child_watch import outstanding
+        from lane_order import exit_code
+        peers.live.data['pulse']['interruption'] = exit_code(True,outstanding(folder))
         peers.reason = 'unknown'
         peers.event('result','anchor')
         os.replace(folder/MARKER,folder/'interrupted.json')

@@ -57,6 +57,7 @@ def exercise(home,binary):
             calls.clear()
             folder = home/case
             head = controller.dispatch(args+[str(folder)])['head']
+            assert load(folder/'frame.json')['pulse']['precedence']==2
             if case in ('reject','error'):
                 try:
                     flow.go(folder,head)
