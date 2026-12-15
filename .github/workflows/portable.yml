@@ -1,0 +1,37 @@
+name: Apple Silicon portable preview
+on:
+  push:
+    branches: [dev]
+    paths: [runtime.tar.gz, .github/workflows/portable.yml]
+permissions:
+  contents: read
+jobs:
+  install:
+    runs-on: macos-15
+    steps:
+      - name: Build from the revision under test
+        run: |
+          set -eu
+          git clone https://github.com/HoRi0506/ccc-wave.git source
+          cd source
+          git checkout --detach "$GITHUB_SHA"
+          cargo test --locked
+          cargo build --release --locked
+          mkdir -m 700 "$RUNNER_TEMP/test-home"
+          HOME="$RUNNER_TEMP/test-home" target/release/ccc-wave setup
+      - name: Verify Java semantic navigation and compilation
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+        run: |
+          set -eu
+          brew install jdtls
+          mkdir demo
+          printf 'public class Example {\n static int answer() { return 42; }\n int x = answer();\n}\n' > demo/Example.java
+          cli="$PWD/source/target/release/ccc-wave"
+          export HOME="$RUNNER_TEMP/test-home"
+          "$cli" wave scan "$PWD/demo"
+          "$cli" wave query "$PWD/demo" Example.java definition 3 11 | tee result.json
+          grep -F '"engine": "lsp"' result.json
+          "$cli" wave checks "$PWD/demo" Example.java > checks.json || test "$?" -eq 2
+          cat checks.json
+          grep -F '"exit_code": 0' checks.json
