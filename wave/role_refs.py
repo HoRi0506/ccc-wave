@@ -41,13 +41,43 @@ def _size(value):
 
 
 def shared_completion(context):
-    """Lift a single identical acceptance criterion only in multi-node plan review."""
+    """Lift shared acceptance criteria only in multi-node plan review."""
     nodes = context.get('nodes')
     if not isinstance(nodes, list) or len(nodes) < 2 or 'done_for_all_nodes' in context:
         return context
     if not all(isinstance(n, dict) and isinstance(n.get('done'), str) for n in nodes):
         return context
     common = nodes[0]['done']
+    if any(n['done'] != common for n in nodes):
+        if 'done_definitions' in context or any('done_ref' in n for n in nodes):
+            return context
+        if any(not n['done'].strip() for n in nodes):
+            return context
+        counts = {}
+        for node in nodes:
+            done = node['done']
+            counts[done] = counts.get(done, 0) + 1
+        definitions = {}
+        refs = {}
+        for done, count in counts.items():
+            if count > 1:
+                ref = 'D' + str(len(definitions) + 1)
+                definitions[ref] = done
+                refs[done] = ref
+        if not definitions:
+            return context
+        projected = []
+        for node in nodes:
+            ref = refs.get(node['done'])
+            if ref is None:
+                projected.append(dict(node))
+            else:
+                projected.append(dict(
+                    {k: v for k, v in node.items() if k != 'done'},
+                    done_ref=ref,
+                ))
+        result = dict(context, nodes=projected, done_definitions=definitions)
+        return result if _size(result) < _size(context) else context
     if not common.strip() or any(n['done'] != common for n in nodes):
         return context
     projected = [{k: v for k, v in node.items() if k != 'done'} for node in nodes]

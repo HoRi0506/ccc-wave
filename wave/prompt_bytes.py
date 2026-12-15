@@ -29,7 +29,8 @@ def prompt_bytes(contract, data):
             context = compact_roles(assignment['context'])
             if 'plan_digest' in data and 'plan' in data:
                 context = shared_completion(context)
-            assignment['context'] = ordered(context, ('role_definitions','execution','purpose','done_for_all_nodes'),
+            assignment['context'] = ordered(context, ('role_definitions', 'execution', 'purpose',
+                                                      'done_for_all_nodes', 'done_definitions'),
                                             ('scope_key', 'reuse', 'retry'))
         body['assignment'] = assignment
     if isinstance(body.get('task'), dict):
