@@ -1,8 +1,8 @@
 ![Codex CLI Captain](docs/assets/ccc-banner.png)
 
-# CCC Wave · 0.0.4 미리보기
+# CCC Wave · 0.0.5 미리보기
 
-[English](README.md) · [릴리스](https://github.com/HoRi0506/ccc-wave/releases/tag/wave-cli-0.0.4)
+[English](README.md) · [릴리스](https://github.com/HoRi0506/ccc-wave/releases/tag/wave-cli-0.0.5)
 
 Codex가 작업을 나누고 Claude가 계획을 검토합니다. 각 작업이 끝나면 다른 플랫폼의 검수자가 결과를 확인합니다. 통합 검사 후 Codex가 결과를 정리합니다.
 
@@ -30,9 +30,11 @@ Codex에서 신뢰하는 프로젝트를 열고 `$csetup 이 프로젝트에 필
 
 셸에서 `ccc-wave csetup`은 현재 폴더를 점검만 합니다. `ccc-wave csetup verify-tools "$PWD"`는 임시 예제에서 LSP 심볼 응답과 개발 도구 실행을 확인합니다. 설치 동의는 대화에서 받고, 계획 해시는 선택과 명령이 그대로인지 확인합니다. npm 도구와 Python 도구는 사용자 전용 폴더를 사용합니다. 공유 도구는 의존성도 설치할 수 있으며 설치 관리자가 없으면 수동 설정을 안내합니다. 프로젝트의 라이브러리 전체를 설치하지 않습니다.
 
-새로 시작한 Live Flow의 최상단에는 GPT 대화와 현재 단계가 표시됩니다. 이 블록은 진행률에서 제외합니다. 이미 실행 중인 상황판에는 다음 서버 시작 때 적용됩니다.
+Live Flow에서 Main Orchestrator 아래의 요청을 선택할 수 있습니다. 자동 추적은 진행 중인 요청이 끝나면 다음 활성 요청으로 이동합니다. Codex는 청록, Claude는 코랄, 메인은 파랑, 자체 검사는 은백색으로 표시합니다. 실행 중인 상황판은 다음 서버 시작 때 새 화면이 적용됩니다.
 
-## 0.0.4에서 할 수 있는 일
+상황판을 열면 현재 CLI의 구독 등급과 가려진 계정명을 조회합니다. Show를 누르면 15초 동안 전체 계정명이 보입니다. 계정 정보는 최대 5분 동안 메모리에 유지되며 작업 기록에는 넣지 않습니다. 개인 상황판 링크를 가진 사람은 계정명을 볼 수 있으니 공유하지 마세요.
+
+## 0.0.5에서 할 수 있는 일
 
 ```text
 $csetup 현재 프로젝트의 언어와 사용 가능한 언어 서버를 확인해줘.
