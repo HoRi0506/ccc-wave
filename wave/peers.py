@@ -37,6 +37,9 @@ class Peers:
             self.live.data.update({k:prior[k] for k in ('seq','rows','calls','integrate')})
             if 'titles' in prior:
                 self.live.data['titles'] = prior['titles']
+        if self.live.socket and not self.live.data.get('demo'):
+            snapshot = json.loads((folder/'plan.json').read_bytes())
+            self.live.data['titles'] = snapshot['titles']
         self.calls = self.live.data['calls']
         self.sessions = folder / 'sessions'
         self.sessions.mkdir(exist_ok=True)

@@ -9,6 +9,7 @@ import sys
 import secrets
 import tempfile
 
+import session_scope as scope
 from tool_paths import BASE, NPM, ensure_private
 from tool_probe import SAMPLES, environment, find, inspect, probe
 
@@ -43,6 +44,8 @@ def recipe(root, key):
 
 
 def describe(root, selected=()):
+    record = scope.active()
+    scope.allowed(root,record)
     scan, names = inspect(root)
     if not set(selected) <= set(names) or len(set(selected)) != len(selected):
         raise ValueError('select unique tools from this project')
@@ -71,7 +74,7 @@ def describe(root, selected=()):
                 info = path.stat()
                 report['installers'][str(path)] = [str(path.resolve()),info.st_ino,
                                                      info.st_size,info.st_mtime_ns]
-        raw = json.dumps(report,sort_keys=True).encode()
+        raw = json.dumps([report,scope.session(),record],sort_keys=True).encode()
         report['approval'] = hashlib.sha256(raw).hexdigest()
     return report
 
@@ -112,21 +115,38 @@ def apply(root, selected, approval):
                 checked=checked,failed_paths=failures,after=describe(root))
 
 
+def verify(root,tail):
+    _, names = inspect(root)
+    if not set(tail) <= set(names):
+        raise ValueError('unknown tools')
+    checked = {name:probe(root,name,semantic=True) for name in tail or names}
+    ok = all(r['state']=='verified' for r in checked.values()) and checked
+    return dict(state='verified' if ok else 'anchor',checked=checked)
+
+
 def main(args):
     try:
+        if args[0] in ('select','scope','clear-scope'):
+            print(json.dumps(scope.configure(args[0],args[1:]),ensure_ascii=False))
+            return 0
         action, folder, *tail = args
         root = Path(folder).resolve(strict=True)
         if not root.is_dir() or root == root.parent or root == Path.home().resolve():
             raise ValueError('choose a project directory')
+        record = scope.active()
+        if record and str(root)==record['workspace'] and not tail and action in ('tools','verify-tools'):
+            reports = {}
+            for name in record['folders']:
+                child = root/name
+                reports[name] = describe(child) if action=='tools' else verify(child,[])
+            failed = any(r.get('state')=='anchor' for r in reports.values())
+            print(json.dumps(dict(selection=scope.public(record),projects=reports),ensure_ascii=False))
+            return 2 if failed else 0
+        scope.allowed(root,record)
         if action == 'tools':
             result = describe(root,tail)
         elif action == 'verify-tools':
-            _, names = inspect(root)
-            if not set(tail) <= set(names):
-                raise ValueError('unknown tools')
-            checked = {name:probe(root,name,semantic=True) for name in tail or names}
-            ok = all(r['state']=='verified' for r in checked.values()) and checked
-            result = dict(state='verified' if ok else 'anchor',checked=checked)
+            result = verify(root,tail)
         elif action == 'install-tools' and len(tail)>=2:
             result = apply(root,tail[1:],tail[0])
         else:

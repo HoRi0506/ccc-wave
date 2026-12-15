@@ -13,6 +13,9 @@ const HELP: &str = "ccc-wave — Codex CLI Captain for Apple Silicon
   setup [--logging on|off]     Install the runtime and user skills (new logs off by default)
   doctor                        Check local tools and provider CLI versions
   logs [on|off|path]            Inspect or change diagnostics
+  csetup select ROOT DIR...     Select relative folders for this Codex conversation
+  csetup scope                  Show this conversation's selection
+  csetup clear-scope ROOT       Clear only this conversation's selection
   csetup tools PROJECT [IDs]    Check project tools and preview selected installs
   csetup verify-tools PROJECT   Test installed tools on isolated examples
   dashboard                     Print the private local dashboard URL
@@ -49,7 +52,7 @@ fn run(cmd: Action) -> io::Result<bool> {
         return Ok(doctor::check(&root));
     }
     if !cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-        return Err(io::Error::other("0.0.5 requires an Apple Silicon Mac"));
+        return Err(io::Error::other("0.0.6 requires an Apple Silicon Mac"));
     }
     match cmd {
         Action::Setup(args) => runtime::install(&args),
