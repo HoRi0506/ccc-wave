@@ -1,7 +1,7 @@
 """Refresh the portable skill overlay without rebuilding the sealed Rust preview."""
-import gzip
+import argparse
 import hashlib
-import io
+import tempfile
 import os
 import json
 from pathlib import Path
@@ -25,7 +25,7 @@ HOOK = """    if arguments[:1] == ['wave']:
 """
 
 
-def contents():
+def contents(dashboard=None):
     with tarfile.open(ARCHIVE) as archive:
         items = {f.name: (archive.extractfile(f).read(), f.mode) for f in archive if f.isfile()}
     key = 'payload/examples/managed_repair/transport.py'
@@ -51,6 +51,11 @@ def contents():
             if body.count(before) != 1:
                 raise ValueError('unexpected provider answer boundary: ' + name)
             items[name] = body.replace(before, after), mode
+    # Removed source modules and role cards must not survive via the seed archive.
+    prefix = 'payload/scripts/wave/'
+    for key in list(items):
+        if key.startswith(prefix) and key.endswith(('.py', '.md')):
+            del items[key]
     for path in (ROOT/'wave').glob('*.py'):
         items['payload/scripts/wave/'+path.name] = path.read_bytes(), 0o600
     for path in (ROOT/'wave/roles').glob('*.md'):
@@ -149,7 +154,7 @@ def contents():
     items['manage.py'] = manager, 0o600
     items['manage.py'] = items['manage.py'][0].replace(
         b'open a Rust project and invoke $csetup.', b'use $ccc for research or $csetup in a project.'), 0o600
-    dashboard = os.environ.get('CCC_DASHBOARD_ARTIFACT')
+    dashboard = dashboard or os.environ.get('CCC_DASHBOARD_ARTIFACT')
     if dashboard:
         items['payload/target/ccc-shared/ccc_dashboard'] = Path(dashboard).read_bytes(), 0o700
     manifest = {k[8:]: hashlib.sha256(b).hexdigest()
@@ -158,17 +163,33 @@ def contents():
     return items
 
 
-def build():
-    items = contents()
-    out = io.BytesIO()
-    with tarfile.open(fileobj=out, mode='w') as archive:
-        for key,(raw,mode) in sorted(items.items()):
-            info = tarfile.TarInfo(key)
-            info.mode, info.size = mode, len(raw)
-            archive.addfile(info, io.BytesIO(raw))
-    with ARCHIVE.open('wb') as dest, gzip.GzipFile(filename='', fileobj=dest, mode='wb', compresslevel=8, mtime=0) as gz:
-        gz.write(out.getvalue())
+def build(dashboard=None):
+    from archive_bytes import encode
+    from check_payload import archive_files
+    dashboard = dashboard or os.environ.get('CCC_DASHBOARD_ARTIFACT')
+    if not dashboard or not Path(dashboard).is_file() or not Path(dashboard).stat().st_size:
+        raise ValueError('provide a built dashboard via --dashboard or CCC_DASHBOARD_ARTIFACT')
+    items = contents(dashboard)
+    raw = encode(items)
+    with tempfile.TemporaryDirectory(dir=ARCHIVE.parent) as directory:
+        candidate = Path(directory) / ARCHIVE.name
+        candidate.write_bytes(raw)
+        expected = json.loads(contents(dashboard)['manifest.json'][0])
+        if archive_files(candidate) != expected:
+            raise ValueError('source changed during packaging')
+        with tarfile.open(candidate) as packed:
+            members = list(packed)
+            if len(members) != len(items) or set(packed.getnames()) != set(items):
+                raise ValueError('unexpected package entries')
+            for entry in members:
+                body, mode = items[entry.name]
+                if not entry.isfile() or entry.mode != mode or packed.extractfile(entry).read() != body:
+                    raise ValueError('package verification failed')
+        if ARCHIVE.read_bytes() != raw:
+            os.replace(candidate, ARCHIVE)
 
 
 if __name__ == '__main__':
-    build()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--dashboard', type=Path)
+    build(parser.parse_args().dashboard)

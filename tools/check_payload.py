@@ -27,16 +27,23 @@ def archive_files(path):
 
 
 def audit(path, dashboard):
-    items = bundle.contents()
+    actual = archive_files(path)
+    items = bundle.contents(dashboard)
     expected = json.loads(items['manifest.json'][0])
-    expected['target/ccc-shared/ccc_dashboard'] = hashlib.sha256(dashboard.read_bytes()).hexdigest()
-    return compare(expected, archive_files(path))
+    if dashboard is None:
+        # Portable CI can verify the overlay but cannot rebuild the external Rust viewer.
+        viewer = 'target/ccc-shared/ccc_dashboard'
+        if viewer in actual:
+            expected[viewer] = actual[viewer]
+    return compare(expected, actual)
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('archive', type=Path)
-    parser.add_argument('--dashboard', type=Path, required=True)
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument('--dashboard', type=Path)
+    group.add_argument('--overlay-only', action='store_true')
     args = parser.parse_args()
     result = audit(args.archive, args.dashboard)
     print(json.dumps(result, indent=2))

@@ -2,7 +2,7 @@ name: Apple Silicon portable preview
 on:
   push:
     branches: [dev]
-    paths: [runtime.tar.gz, .github/workflows/portable.yml]
+    paths: [runtime.tar.gz, 'wave/**', 'tools/*.py', .github/workflows/portable.yml]
 permissions:
   contents: read
 jobs:
@@ -15,6 +15,7 @@ jobs:
           git clone https://github.com/HoRi0506/ccc-wave.git source
           cd source
           git checkout --detach "$GITHUB_SHA"
+          python3 -B tools/check_payload.py runtime.tar.gz --overlay-only
           cargo test --locked
           cargo build --release --locked
           mkdir -m 700 "$RUNNER_TEMP/test-home"
