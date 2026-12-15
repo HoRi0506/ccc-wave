@@ -28,7 +28,9 @@ def supported(endpoint, live=None):
                     return 3
                 if reply.getheader('X-CCC-Graph') == '1':
                     if live is not None:
+                        live.extended_targets = reply.getheader('X-CCC-UsageNames') == '1'
                         live.supports_target_names = reply.getheader('X-CCC-TargetNames') == '1'
+                        live.supports_cache = reply.getheader('X-CCC-ProviderCache') == '1'
                         live.supports_prior = reply.getheader('X-CCC-Prior') == '1'
                         live.supports_costs = reply.getheader('X-CCC-Costs') == '1'
                         live.supports_tests = reply.getheader('X-CCC-Tests') == '1'
@@ -61,10 +63,15 @@ def _project(live):
     if pulse:
         pulse = dict(pulse)
         pulse.pop('measured_cost_calls',None)
+        if not getattr(live,'supports_cache',False) or getattr(live,'supports_pulse',0)!=6:
+            pulse.pop('provider_cache',None)
         if not getattr(live,'supports_prior',False):
             pulse.pop('prior_cost',None)
-        if 'targets' in pulse and not getattr(live,'supports_target_names',False):
-            pulse['targets'] = [[d,20 if 40<=k<=59 else k,n] for d,k,n in pulse['targets']]
+        if 'targets' in pulse:
+            limit = 61 if getattr(live,'extended_targets',False) else 59
+            if not getattr(live,'supports_target_names',False):
+                limit = 39
+            pulse['targets'] = [[d,20 if k>limit else k,n] for d,k,n in pulse['targets']]
     level = getattr(live,'supports_pulse',0)
     if level == 6:
         if pulse:
@@ -73,6 +80,8 @@ def _project(live):
             public = {k:v for k,v in pulse.items()
                       if k not in fields or getattr(live,fields[k],False)}
             live.data['pulse'] = public
+            if 'provider_cache' in public and len(live._encode()) > 8192:
+                del public['provider_cache']
             if 'briefs' in public and len(live._encode()) > 8192:
                 del public['briefs']
             if 'costs' in public and len(live._encode()) > 8192:
@@ -146,6 +155,8 @@ def measure(peers, stage, role, lane):
                 sample = None
             with peers.lock:
                 pulse = peers.live.data['pulse']
+                from provider_cache import observe
+                observe(pulse,role,sample,peers.measured)
                 accumulate(peers.live.data,key,estimate(role,sample))
                 pulse['measured_cost_calls'] = peers.measured + 1
                 samples = [sample]

@@ -41,6 +41,15 @@ def exercise(home, binary, viewer=None):
 
     def invoke(bundle,role,prompt,stop):
         stage,i = role['role'], int(role['task_id'])
+        import cgo_usage
+        if role['provider']=='codex':
+            usage = dict(input_tokens=100,cached_input_tokens=50,output_tokens=5)
+            raw = dict(type='turn.completed',usage=usage)
+        else:
+            usage = dict(input_tokens=10,cache_read_input_tokens=0,
+                         cache_creation_input_tokens=90,output_tokens=5)
+            raw = dict(usage=usage)
+        cgo_usage.observe(role['provider'],json.dumps(raw).encode())
         packet = json.loads(prompt)['input']
         reply = dict(verdict='pass',findings=[])
         calls.append((stage,i))
@@ -69,6 +78,9 @@ def exercise(home, binary, viewer=None):
             assert outcome['delivery']=='confirmed',outcome
         frame=load(folder/'frame.json')
         assert len(calls)==42 and len(frame['rows'])==44 and frame['pulse']['deps']==deps
+        # 20 Codex calls, 20 Claude calls plus the two planning reviews.
+        assert frame['pulse']['provider_cache']==[[2000,1000,19000],[2200,0,-19800]]
+        assert frame['pulse']['usage']==[4200,210,1000]
         assert frame['pulse']['audit']=='pass' and frame['pulse']['locale']=='ko'
         assert len([c for c in calls if c[0]=='final'])==8
         print('PASS eight tasks, all repaired, two joins, 42 calls, 44 rows')

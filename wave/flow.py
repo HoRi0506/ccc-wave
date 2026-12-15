@@ -17,6 +17,7 @@ QUESTION = """Answer the exact question from supplied excerpts only. Return
 Use common keys for identical metrics. Benchmark numbers require all six conditions as strings:
 dataset,metric,input,hardware,precision,batch. Mark important claims critical:true and ambiguous ones uncertain:true. Omit unsupported claims. Never invent evidence."""
 PROPOSE = """Return {"files":{"relative path":"entire updated UTF-8 content"}}.
+Escape embedded newlines, backslashes and double quotes in every JSON string.
 Only changed files, at least one. Omit unchanged files or return them verbatim. Keep interfaces stable. Every output key MUST be an exact path from task.files. Never create extra files, even tests."""
 
 

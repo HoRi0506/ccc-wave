@@ -21,6 +21,21 @@ def estimate(role, usage):
     return None
 
 
+def cache_saving(role, usage):
+    if not isinstance(role, dict) or not isinstance(usage, dict):
+        return None
+    cost = estimate(role, usage)
+    if cost is None:
+        return None
+    baseline_usage = usage.copy()
+    baseline_usage['cached'] = 0
+    baseline_usage['cache_write'] = 0
+    baseline = estimate(role, baseline_usage)
+    if baseline is None:
+        return None
+    return baseline - cost
+
+
 def accumulate(frame, key, amount):
     # Workbench exploration and implementation can share a single display row.
     # Keep missing measurements unknown, even when another call succeeded.

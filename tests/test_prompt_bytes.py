@@ -47,3 +47,13 @@ class PromptTests(unittest.TestCase):
         self.assertEqual(prompt_bytes('plan', data), prompt_bytes('plan', persisted))
         data['plan']['tasks'][0]['files'].append('b.py')
         self.assertNotEqual(prompt_bytes('plan', data), prompt_bytes('plan', persisted))
+
+    def test_final_review_shared_tree_precedes_lane_metadata(self):
+        data = dict(originals={'a': 'x'*2000}, tasks=[{'id':'a'}, {'id':'b'}],
+                    checks='passed', files={'a':'y'*2000})
+        jobs = [dict(data,assignment=dict(context={'id':k})) for k in ('a','b')]
+        payloads = [prompt_bytes('review', job) for job in jobs]
+        self.assertNotEqual(*payloads)
+        self.assertGreater(len(os.path.commonprefix(payloads)),4000)
+        for job, raw in zip(jobs, payloads):
+            self.assertEqual(json.loads(raw)['input'],job)

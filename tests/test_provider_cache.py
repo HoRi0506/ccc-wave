@@ -1,0 +1,44 @@
+import sys
+from pathlib import Path
+from types import SimpleNamespace
+from unittest import TestCase
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]/'wave'))
+from provider_cache import observe
+from pulse import wire
+
+SOL = dict(provider='codex',model='gpt-6.1-sol')
+OPUS = dict(provider='claude',model='claude-opus-5-5')
+
+
+class ProviderCacheTests(TestCase):
+    def test_providers_and_unknown_are_separate(self):
+        p = {}
+        observe(p, SOL, dict(input=10,cached=4,output=3), 0)
+        observe(p, OPUS, dict(input=20,cached=0,output=1,cache_write=19), 1)
+        observe(p, SOL, dict(input=90,cached=16,output=4), 2)
+        self.assertEqual(p['provider_cache'],[[100,20,380],[20,0,-190]])
+        observe(p, SOL, None, 3)
+        observe(p, SOL, dict(input=10,cached=4,output=3), 4)
+        self.assertEqual(p['provider_cache'],[[None]*3,[20,0,-190]])
+
+    def test_resumed_legacy_frame(self):
+        p = {}
+        observe(p, SOL, dict(input=10,cached=4,output=3), 2)
+        self.assertNotIn('provider_cache',p)
+
+    def test_compatibility(self):
+        p = dict(provider_cache=[[10,4,76],None],targets=[[10,60,1]])
+        live = SimpleNamespace(data=dict(pulse=p),supports_pulse=6,
+                               supports_target_names=True,_encode=lambda:b'x')
+        with patch.dict(sys.modules,cgo_live=SimpleNamespace(MAX_BYTES=2048)):
+            with wire(live):
+                self.assertEqual(live.data['pulse'],dict(targets=[[10,20,1]]))
+            live.supports_cache=live.extended_targets=True
+            with wire(live):
+                self.assertEqual(live.data['pulse'],p)
+            live._encode=lambda:b'x'*8193
+            with wire(live):
+                self.assertNotIn('provider_cache',live.data['pulse'])
+            self.assertIs(live.data['pulse'],p)

@@ -7,13 +7,14 @@ FOLDERS = ['', 'src', 'tests', 'app', 'lib', 'api', 'web', 'server',
 NAMES = ['', 'main.py', 'app.py', 'main.rs', 'lib.rs', 'mod.rs', 'main.cpp',
          'main.c', 'Main.java', 'index.js', 'app.js', 'style.css',
          'index.html', 'main.go', 'index.ts']
-# Extended basename codes 40–59 are sent only to viewers that advertise them.
+# Extended basename codes 40–61 are sent only to viewers that advertise them.
 # Append only. Keep stable for restored dashboard history.
 EXTRA_NAMES = [
     'sol_cost.py', 'opus_cost.py', 'test_cost.py', 'call_cost.py', 'pulse.py',
     'test_call_cost.py', 'target_scope.py', 'test_target_scope.py', 'peers.py',
     'plan.py', 'flow.py', 'usage.py', 'test_usage.py', 'server.py', 'client.py',
     'models.py', 'routes.py', 'utils.py', '__init__.py', 'conftest.py',
+    'usage_totals.py', 'test_usage_totals.py',
 ]
 EXTENSIONS = ['.py', '.rs', '.cpp', '.c', '.java', '.js', '.css', '.html',
               '.go', '.ts', '.tsx', '.hpp', '.h']

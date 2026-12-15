@@ -32,6 +32,10 @@ def prompt_bytes(contract, data):
         body['assignment'] = assignment
     if isinstance(body.get('task'), dict):
         body['task'] = ordered(body['task'], (), ('reviewed_inputs',))
+    # All final reviewers see the same merged tree. Keep lane-specific
+    # metadata after that tree; each still receives their own assignment.
+    if {'originals', 'tasks', 'files', 'checks'} <= body.keys():
+        body = ordered(body, ('tasks', 'originals', 'files', 'checks'), ('assignment',))
     envelope = dict(contract=contract, input=body)
     return json.dumps(envelope, separators=(',', ':'), ensure_ascii=False,
                       allow_nan=False).encode()
