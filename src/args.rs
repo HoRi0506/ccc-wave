@@ -29,6 +29,7 @@ pub fn parse(args: &[String]) -> Result<Action, &'static str> {
         ("logs", [mode]) if matches!(mode.as_str(), "on" | "off" | "path") => {
             Ok(Action::Logs(tail.to_vec()))
         }
+        ("cclose", []) => Ok(Action::Run(args.to_vec())),
         ("dashboard", []) => Ok(Action::Run(vec![
             String::from("csetup"),
             String::from("dashboard"),

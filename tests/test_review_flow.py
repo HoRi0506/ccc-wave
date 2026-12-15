@@ -137,5 +137,5 @@ class Reviews(unittest.TestCase):
             with patch.object(board_health,'probe',return_value='legacy'):
                 self.assertEqual(board_health.compatibility_titles(values,'/tmp/test'),
                                  ['대화','코드 변경과 검증','작업',''])
-            with patch.object(board_health,'probe',return_value='0.0.7'):
+            with patch.object(board_health,'probe',return_value='0.0.8'):
                 self.assertEqual(board_health.compatibility_titles(values,'/tmp/test'),values)

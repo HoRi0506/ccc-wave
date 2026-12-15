@@ -11,8 +11,8 @@ install_wave() {
     umask 077
     original_path=$PATH
     export PATH=/usr/bin:/bin:/usr/sbin:/sbin
-    version=0.0.7
-    sha=0d1d2aeaa38afc3adda9a58d4752c5d4d9af4e47967b2311d6324f9cd21d0406
+    version=0.0.8
+    sha=b3fa368c43c6da4ed932716594e9285ec6ca7177a040487bf17d764c9d1f6719
     base=https://github.com/HoRi0506/ccc-wave/releases/download/wave-cli-$version
     file=ccc-wave-$version-macos-arm64.tar.gz
 

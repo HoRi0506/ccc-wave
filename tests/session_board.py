@@ -47,7 +47,7 @@ def exercise(binary, home):
             sys.path.insert(0,str(runtime/'scripts/wave'))
             from public_labels import captions
             from board_health import probe
-            assert probe(url.port)=='0.0.7'
+            assert probe(url.port)=='0.0.8'
             os.environ['HOME']=str(home)
             os.environ['CCC_LIVE_SOCKET']=str(endpoint)
             os.environ.pop('CCC_LIVE_DEMO',None)
@@ -85,7 +85,35 @@ def exercise(binary, home):
                 assert len(current['entries'])==2 and selected(current)['created']==start
                 assert {e['frame']['session'] for e in current['entries']}==aliases
                 assert [row[1] for row in selected(current)['frame']['rows']]==[1,2]
-        print('PASS two sessions, Sinking and Anchor replaced in place, original timestamp, two branches')
+            # Exercise installed command handlers on this test viewer's random port.
+            import ccc_preview
+            import session_control
+            import presence
+            from unittest.mock import patch
+            from io import StringIO
+            from contextlib import redirect_stdout
+            viewer = (url.geturl(), str(endpoint))
+            def command(thread, *args):
+                output = StringIO()
+                with patch.dict(os.environ, CODEX_THREAD_ID=thread), patch.object(
+                        ccc_preview, 'existing_viewer', return_value=viewer), patch.object(
+                        sys, 'argv', ['ccc_preview.py', *args]), redirect_stdout(output):
+                    assert ccc_preview.main() == 0
+                return json.loads(output.getvalue())
+            assert command('beta','cclose') == dict(connected=1, disconnected=1, current='disconnected')
+            assert command('beta','cclose')['current']=='disconnected'
+            assert command('alpha','csetup','sessions')['current']=='connected'
+            live._update('work',1,0,'running','opus','medium')
+            live._publish()
+            while selected(current)['frame']['seq'] < live.data['seq']:
+                current=snapshot()
+            assert current['disconnected']==[live.data['session']]
+            assert len(current['entries'])==2
+            setup('beta')
+            with patch.dict(os.environ, CODEX_THREAD_ID='beta'):
+                stats=session_control.observe(viewer[0], presence.current_alias(viewer[1]), 'connected')
+                assert stats == dict(connected=2, disconnected=0, current='connected')
+        print('PASS two sessions, revisions, current-only disconnect, continued work, reconnect')
     finally:
         proc.terminate()
         proc.wait()

@@ -145,6 +145,9 @@ def go(folder, head):
 
 
 def finish(folder, head, result_hash, status):
+    # Clear is the final display label. Keep the verified wire receipt compatible.
+    if status == 'clear':
+        status = 'verified'
     snap, _ = bound(folder, head)
     result = load(folder/'result.json')
     require(digest(result) == result_hash and status in ('verified','anchor'), 'invalid result')

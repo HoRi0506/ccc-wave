@@ -96,7 +96,7 @@ def exercise(home, binary):
         reject('replan', plan, third)
         reject('recover', third)
         send('test-trusted', third, again['head'], again['result_hash'])
-        send('finish', third, again['head'], again['result_hash'], 'verified')
+        send('finish', third, again['head'], again['result_hash'], 'clear')
         reject('recover', third)
         reject('replan-ready', plan, third)
         assert [r[3] for r in frame(third)['rows'] if r[0]=='result'] == ['verified']

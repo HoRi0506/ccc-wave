@@ -4,7 +4,7 @@
 
 **Plan in Codex. Delegate to Codex and Claude. Review each change across providers.**
 
-[한국어](README.ko.md) · [0.0.7 preview](https://github.com/HoRi0506/ccc-wave/releases/tag/wave-cli-0.0.7) · [Install](#install-or-update-the-preview) · [License](LICENSE)
+[한국어](README.ko.md) · [0.0.8 preview](https://github.com/HoRi0506/ccc-wave/releases/tag/wave-cli-0.0.8) · [Install](#install-or-update-the-preview) · [License](LICENSE)
 
 CCC Wave coordinates scoped code changes and evidence-based research from a Codex conversation. Follow the work in a local dashboard and inspect the reviewed proposal before applying it.
 
@@ -27,7 +27,11 @@ The dark dashboard shows mixed Korean and English labels, local request times an
 
 Run `$csetup` in each Codex conversation. Choose a session above the flow to see its requests. Waiting means setup is registered and no request is visible yet. To keep work separate, tell each conversation which subfolders to use. Use one selected folder per code plan.
 
-After updating, restart Codex. If the previous dashboard server is still running, the new controls appear after it restarts. Once active jobs finish, restarting your Mac and running `$csetup` again also works.
+After updating, restart Codex. Setup replaces a verified previous viewer at the same address once active work finishes. Refresh a 0.0.7 tab once. Starting with 0.0.8, tabs check for upgrades on reconnect. If setup reports a deferred update, restart the viewer after work finishes.
+
+## Conversation controls
+
+Use `$csetup` in each Codex conversation to load the existing dashboard and connect that conversation. Use `$cclose` to move it to **Sessions → Disconnected**. Work continues. History and folder selections remain local. Run `$csetup` there to reconnect. Connection and disconnection lists each retain 32 aliases, separate from the 32 request slots. Older unrecorded waiting tabs require setup again. Independent tasks share one plan with up to two lanes. Revised plans can continue under the same request.
 
 ## Install or update the preview
 
@@ -47,7 +51,7 @@ If system Python fails, check System Settings → General → Software Update fo
 
 In a trusted project, ask `$csetup Check the required tools and ask before installing anything.` Review the commands and destinations, then choose a subset or skip. Chat confirmation is required by the skill. The plan digest checks the selection and commands for changes. npm and Python packages use private tool folders. Shared tools can pull additional dependencies. Missing package managers may require manual setup. This does not install all project dependencies.
 
-Run `ccc-wave csetup` for a read-only inventory and `ccc-wave csetup verify-tools "$PWD"` to check development tools and language server symbol responses on temporary examples. Live Flow groups requests under the orchestrator and follows active work. Codex is teal, Claude coral, the orchestrator blue and local checks silver. Existing viewers pick up the new layout on their next server start.
+Run `ccc-wave csetup` for a read-only inventory and `ccc-wave csetup verify-tools "$PWD"` to check development tools and language server symbol responses on temporary examples. Live Flow groups requests under the orchestrator and follows active work. Codex is teal, Claude coral, the orchestrator blue and local checks silver. The chart follows the newest active block. Manual scrolling pauses it until Resume live. Clear means the main review is complete. Anchor means completion remains unconfirmed.
 
 ## Language and research preview
 
@@ -82,6 +86,7 @@ $ccc Propose a boundary test, cross-review it and leave the original files uncha
 
 | In Codex | Purpose |
 | --- | --- |
+| `$cclose` | Disconnect this conversation from the viewer |
 | `$csetup` | Configure this project and inspect routing |
 | `$cready` or `$crdy` | Prepare a plan and request independent review |
 | `$cgo` | Execute the accepted plan |

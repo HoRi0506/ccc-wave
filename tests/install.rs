@@ -8,7 +8,7 @@ use std::{
     process::{Command, Output},
 };
 
-const SKILLS: [&str; 5] = ["ccc", "csetup", "cready", "crdy", "cgo"];
+const SKILLS: [&str; 6] = ["ccc", "csetup", "cready", "crdy", "cgo", "cclose"];
 const CHILD_PATH: &str = "/usr/bin:/bin";
 
 struct TempDir(PathBuf);

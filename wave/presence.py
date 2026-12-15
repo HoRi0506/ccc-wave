@@ -3,6 +3,9 @@
 Optional, best-effort registration of the current agent session with a local
 status board listening on a Unix datagram socket. Only a keyed, irreversible
 alias of the session id is sent; the raw id and endpoint never leave.
+
+Sending a datagram successfully does not mean the status board accepted it;
+confirming acceptance is handled elsewhere.
 """
 
 import hashlib
@@ -10,10 +13,11 @@ import json
 import os
 import socket
 
-__all__ = ["register"]
+__all__ = ["register", "current_alias", "disconnect"]
 
 _MAX_ENDPOINT_BYTES = 103
 _PERSON = b"ccc-sess"
+_ERRORS = (OSError, ValueError, TypeError)
 
 
 def _endpoint_bytes(endpoint):
@@ -36,29 +40,65 @@ def _select_session():
     return session
 
 
+def _alias(endpoint):
+    """Return the keyed alias of the current session, or None.
+
+    May raise OSError, ValueError or TypeError; callers handle them.
+    """
+    raw_endpoint = _endpoint_bytes(endpoint)
+    if raw_endpoint is None:
+        return None
+    session = _select_session()
+    if session is None:
+        return None
+    key = hashlib.sha256(raw_endpoint).digest()
+    return hashlib.blake2s(
+        os.fsencode(session), key=key, digest_size=8, person=_PERSON
+    ).hexdigest()
+
+
+def _send(endpoint, kind):
+    """Send one ``{kind: alias}`` datagram for the current session."""
+    try:
+        alias = _alias(endpoint)
+        if alias is None:
+            return False
+        payload = json.dumps(
+            {kind: alias}, ensure_ascii=True, separators=(",", ":")
+        ).encode("ascii")
+        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sock:
+            sock.setblocking(False)
+            sent = sock.sendto(payload, endpoint)
+        return sent == len(payload)
+    except _ERRORS:
+        return False
+
+
 def register(endpoint):
     """Send one presence datagram to ``endpoint``.
 
     Returns True only when the whole payload was sent in a single datagram.
     Any OSError, ValueError or TypeError results in False without logging.
     """
+    return _send(endpoint, "presence")
+
+
+def current_alias(endpoint):
+    """Return the current session's 16-char alias for ``endpoint`` or None.
+
+    Uses the same validation as ``register``; nothing is sent. Any OSError,
+    ValueError or TypeError results in None without logging.
+    """
     try:
-        raw_endpoint = _endpoint_bytes(endpoint)
-        if raw_endpoint is None:
-            return False
-        session = _select_session()
-        if session is None:
-            return False
-        key = hashlib.sha256(raw_endpoint).digest()
-        alias = hashlib.blake2s(
-            os.fsencode(session), key=key, digest_size=8, person=_PERSON
-        ).hexdigest()
-        payload = json.dumps(
-            {"presence": alias}, ensure_ascii=True, separators=(",", ":")
-        ).encode("ascii")
-        with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sock:
-            sock.setblocking(False)
-            sent = sock.sendto(payload, endpoint)
-        return sent == len(payload)
-    except (OSError, ValueError, TypeError):
-        return False
+        return _alias(endpoint)
+    except _ERRORS:
+        return None
+
+
+def disconnect(endpoint):
+    """Send one disconnect datagram for the current session to ``endpoint``.
+
+    Same rules as ``register``. True only means the whole payload was sent;
+    it does not mean the status board accepted it.
+    """
+    return _send(endpoint, "disconnect")
