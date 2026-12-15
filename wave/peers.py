@@ -218,6 +218,8 @@ class Peers:
                 'Research uses supplied sources only. Code returns candidates only.' if lane == 0
                 else 'Independently challenge correctness against task and supplied evidence. '
                 'Reject false claims, unsafe changes and violations of scope.')
+        if lane == 0 and self.assignment:
+            rule += ' Assignment nodes use 1-based selected indices (1 means the first candidate).'
         if 'limitations' in data:
             rule += (' The worker limitations and proposals are in the top-level limitations array. '
                      'Selected facts use value. Check both content and limits. '
