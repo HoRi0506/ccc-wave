@@ -17,7 +17,8 @@
 1. W policy로 설정 경로·기본값·현재값을 확인한다. W roles로 역할 6종의 요약을 조회한다. 본문은 W roles ID로 필요한 역할만 읽는다. 사용자가 설정 변경을 요청하면 ~/Library/Application Support/CCC/worker-policy.json에 defaults 객체 전체를 기준으로 수정하고 W policy로 재검사한다. 인증값은 넣지 않는다. 기존 파일은 임의로 덮어쓰지 않는다.
 2. 메인 GPT가 기본 개발 계획에 titles와 작업별 id, kind(implement, repair, tests), size(small, large), done을 명시한다. depends_on은 선행 작업 ID 목록이다. provider가 있으면 해당 플랫폼을 우선한다. 기본 small은 Claude, large는 Codex다. tests는 테스트 작성자다. 작업자 리즈닝은 Codex와 Claude 순서로 high와 medium 또는 xhigh와 high 조합만 허용한다. 모델과 검수자 프로필은 현재 지원하는 두 CLI에 고정한다.
 3. availability는 사용자가 선언한 작업 자격이다. 기본 unknown은 기존 우선순위를 유지한다. 1순위 unavailable, 2순위 ready, allow_fallback true가 모두 충족되어야 계획 단계에서 대체한다. 검수와 Odyssey는 계속 필요하다. 실행 중 전환하지 않는다. 실제 로그인이나 잔여량을 보증하지 않는다.
-4. W assign PLAN의 JSON 출력을 프로젝트 밖의 새 비공개 TABLE 파일에 보관한다. 출력의 sha256을 SHA로 유지한다. W check-assign PLAN TABLE SHA는 사전 대조다. 미리보기만 요청했다면 여기서 끝낸다. 이 단계까지 모델을 호출하지 않는다.
+4. 작은 구현 작업이 둘 이상이면 배정 전에 W preview-grouping PLAN으로 통합 후보와 호출 상한을 비교한다. 모델 호출은 없다. 같은 폴더·확장자·완료 조건·작업자·검수자이고 의존 관계 없는 단일 파일 작업만 두 개씩 제안한다. 질문은 각각 2000자 이하, 두 파일 본문·질문·완료 조건 합계는 8192바이트 이하다. 호출 상한은 비용 보장이 아니다. 목표가 다르거나 별도 검수·병렬 속도가 중요하면 분리를 유지한다. 같은 결과물의 일부로 함께 검증할 수 있을 때만 메인이 양쪽 요구와 파일·시험을 모두 보존해 새 계획과 제목을 작성한다. 기존 승인과 배정표를 재사용하지 않는다.
+   W assign PLAN의 JSON 출력을 프로젝트 밖의 새 비공개 TABLE 파일에 보관한다. 출력의 sha256을 SHA로 유지한다. W check-assign PLAN TABLE SHA는 사전 대조다. 미리보기만 요청했다면 여기서 끝낸다. 이 단계까지 모델을 호출하지 않는다.
 5. 아래 실행 원칙에 따라 담당자·검수자·범위·예산을 알리고 상황판을 연결한다. cready와 crdy는 W ready-assigned PLAN TABLE SHA RUN으로 Odyssey 검토를 받는다. cgo는 W go RUN HEAD로 이어간다. ccc는 W run-assigned PLAN TABLE SHA RUN으로 연속 실행한다. TABLE의 SHA와 승인된 HEAD는 다르다. 실행기는 대화·원본·정책·지침과 승인 기록을 재대조하고 각 호출에 해당 역할 지침을 전달한다.
 6. 아래와 같은 회수·통합·완료 절차를 따른다. 같은 요청의 재계획은 새 TABLE과 SHA를 만들고 W replan-assigned PLAN TABLE SHA 현재RUN 또는 W replan-ready-assigned PLAN TABLE SHA 현재RUN으로 한다. 기존 재계획 횟수 제한을 유지한다.
 
