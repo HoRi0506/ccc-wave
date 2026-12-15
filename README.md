@@ -1,205 +1,68 @@
-# Codex-Cli-Captain
+![Codex CLI Captain](docs/assets/ccc-banner.png)
 
-<p align="center">
-  <a href="./README.md">English</a> ·
-  <a href="./README.ko.md">한국어</a> ·
-  <a href="./README.ja.md">日本語</a>
-</p>
+# CCC Wave
 
-<p align="center">
-  <img src="./docs/assets/ccc-banner.png" alt="CCC Codex-Cli-Captain banner" width="100%">
-</p>
+**Plan in Codex. Delegate to Codex and Claude. Review each change across providers.**
 
-<p align="center"><em>Plan, delegate, verify, and finish Codex CLI work through one public entrypoint.</em></p>
+[한국어](README.ko.md) · [0.0.1 preview](https://github.com/HoRi0506/ccc-wave/releases/tag/ccc-wave-v0.0.1) · [Homebrew](https://github.com/HoRi0506/homebrew-tap) · [License](LICENSE)
 
-CCC is a small control plane for Codex CLI. Use `$ccc` when a task needs more
-than a quick answer: planning, ordered work, specialist help, review, or proof
-that the result is really done.
+CCC Wave coordinates small Rust changes from a Codex conversation. Follow the work in a local dashboard and inspect the reviewed proposal before applying it.
 
-Current crates.io release: `v0.0.28`. The crates.io package was published after
-visible WAVE lifecycle repair, ODYSSEY/graph-card visibility, global
-rule/LSP/compact discipline, fast-mode role config, installed lifecycle
-readiness closure, and post-publish verification passed after a registry
-install.
-
-## Install
-
-For a first-time install or a safe update on a new PC:
-
-```bash
-cargo install codex-cli-captain --version 0.0.28 --force
-ccc setup --with-plugin --recreate-config
+```mermaid
+flowchart LR
+  P[Codex plan] --> O{Claude Odyssey}
+  O -->|Revise| P
+  O -->|Accepted| A[Codex worker]
+  O -->|Accepted| B[Claude worker]
+  A --> C[Claude review]
+  B --> D[Codex review]
+  C --> I[Integration checks]
+  D --> I
+  I --> R[Codex summary]
 ```
 
-Verify the Codex MCP/plugin registration, then fully restart Codex CLI /
-Codex App when `ccc setup --with-plugin --recreate-config` or
-`ccc check-install` asks for it:
+## Install on Apple Silicon
 
-```bash
-codex mcp list
-codex plugin marketplace list
-codex plugin list
-ccc check-install --text
+Use macOS 13 or later, current Command Line Tools with /usr/bin/python3 (3.9+), and Rust 1.90+ with Cargo and Clippy. This preview supports small, dependency-free Rust libraries with a lockfile. Start in a disposable checkout.
+
+```sh
+cargo install --git https://github.com/HoRi0506/ccc-wave --tag wave-cli-0.0.1 --locked ccc-wave
+ccc-wave setup
+ccc-wave doctor
 ```
 
-After restart, verify again:
+Homebrew alternative with an up-to-date toolchain: `brew install --formula HoRi0506/tap/ccc-wave`. Then run setup and doctor as above. Choose one installation method. The command is `ccc-wave`. The crate `ccc` belongs to another project.
 
-```bash
-command -v ccc
-ccc --version
-codex mcp list
-codex plugin marketplace list
-codex plugin list
-ccc check-install --text
-ccc status --text
-```
+Sign in to both CLIs separately. Put `~/.local/bin` first on PATH. The adapters expect `codex` and `claude` there, resolving to official installations under `~/.codex/packages/standalone/releases` and `~/.local/share/claude/versions`. Doctor checks paths. Account access to GPT-6.1 Sol and Claude Opus 5.5 is required for live execution.
 
-If you want an AI agent to handle the install, paste this:
+## Try one request
+
+Restart Codex desktop or CLI, open the test project and send these prompts separately.
 
 ```text
-Install or update Codex-Cli-Captain for Codex CLI.
-Use the published `v0.0.28` release from crates.io, then refresh the Codex CLI
-integration with plugin support.
-
-1. Check the current state with:
-   - command -v ccc || true
-   - ccc --version, if ccc exists
-   - ccc check-install --text, if ccc exists
-
-2. Install or update:
-   - cargo install codex-cli-captain --version 0.0.28 --force
-   - ccc setup --with-plugin --recreate-config
-
-3. Verify before restart:
-   - codex mcp list
-   - codex plugin marketplace list
-   - codex plugin list
-   - ccc check-install --text
-
-4. Ask me to fully restart Codex CLI / Codex App if the check asks for it.
-
-5. After restart, verify:
-   - command -v ccc
-   - ccc --version
-   - codex mcp list
-   - codex plugin marketplace list
-   - codex plugin list
-   - ccc check-install --text
-   - ccc status --text
-
-6. If `codex plugin list` does not show `ccc@ccc-dev` installed and enabled,
-   run `ccc setup --with-plugin --recreate-config` again before relying on plugin hooks.
-
-7. If plugin hooks, graph-card planning context, or LSP lifecycle proof still
-   show missing, run one small explicit $ccc request so the host can observe
-   WAVE/PostToolUse/LSP/Stop lifecycle proof, then run:
-   - ccc check-install --text
-   - ccc status --text
-
-8. Report whether $ccc, MCP registration, hooks, graph-card planning context,
-   LSP safety surface, restart requirements, and PATH cleanup are current.
+$csetup Check the workspace and show the assigned models.
+$ccc Propose a boundary test, cross-review it and leave the original files unchanged.
 ```
 
-## Commands
-
-Use this inside Codex CLI:
-
-| Command | Use it for |
+| In Codex | Purpose |
 | --- | --- |
-| `$ccc "task"` | Start a CCC-managed Codex task. |
+| `$csetup` | Configure this project and inspect routing |
+| `$cready` or `$crdy` | Prepare a plan and request independent review |
+| `$cgo` | Execute the accepted plan |
+| `$ccc` | Coordinate planning and execution together |
 
-Run these in your terminal:
+Run `ccc-wave dashboard` for the private local viewer link. Keep its key private. Use `ccc-wave status` in the project to check settings.
 
-| Command | Use it for |
-| --- | --- |
-| `cargo install codex-cli-captain --version 0.0.28 --force` | Install or update the CCC binary from crates.io. |
-| `ccc setup --with-plugin --recreate-config` | Refresh the Codex CLI integration, plugin marketplace/cache, hooks, skills, agents, and config after install or update. |
-| `ccc check-install --text` | Verify install, hooks, skills, agents, and Graph Context. |
-| `ccc status --text` | See the current task state and next action. |
-| `ccc activity --json` | Inspect bounded activity and proof paths. |
-| `ccc readiness-runbook --json` | Inspect readiness gaps and the next bounded command. |
+## Data and removal
 
-## What CCC Gives You
+Setup registers the bundled runtime and skills without calling a model. Live tasks can send project material to OpenAI and Anthropic and consume your account allowances. Use only authorized content.
 
-| Feature | What it means for you |
-| --- | --- |
-| Plan-first work | Broad tasks get a clear plan before edits happen. |
-| Captain orchestration | The host Codex stays in charge while CCC routes specialist work when useful. |
-| Quiet progress tracking | Status, checklist, and fan-in stay in CCC surfaces instead of noisy transcript text. |
-| Evidence-based finish | CCC treats current validation and review evidence as the source of truth. |
+Local diagnostics default to **off**. Opt in with `ccc-wave setup --logging on`. Use `ccc-wave logs path` to locate the file and inspect it before sharing. `ccc-wave logs off` stops new diagnostic entries. No automatic diagnostic upload.
 
-Scope note: `v0.0.28` preserves the App-native role/team-mode path while
-making the WAVE lifecycle and ODYSSEY planning proof visible to operators. The
-verified release covers visible WAVE LAUNCH/ANCHOR, Scout-backed
-graph-card preflight, ODYSSEY lane rationale and host update_plan progress,
-global rule consumption, LSP safety, compact rehydration, configurable role
-fast-mode, Scribe/Raider/Ghost/Arbiter proof binding, Stop closeout, and
-`install_runtime_ready=true` with release-blocking gaps at zero.
+Run `ccc-wave uninstall` before `cargo uninstall ccc-wave` or `brew uninstall --formula ccc-wave`. Project history, viewer keys and logs remain. Stop active work before upgrading and run setup again after updating.
 
-## Use It
+## Inside this release
 
-Start with `$ccc`:
+[Launcher source](src) · [Locked dependencies](Cargo.lock) · [Third-party notices](THIRD_PARTY.txt)
 
-```text
-$ccc update the release docs, verify the current evidence first, and report what changed
-```
-
-Use `$ccc` again for follow-ups, or use the continuation command printed by CCC
-when a persisted run is available.
-
-Good fits for `$ccc`:
-
-- multi-step code or documentation work
-- release, install, or verification-sensitive tasks
-- tasks that should continue from a saved plan
-- work that benefits from subagent fan-in or review
-
-For small one-off questions, normal Codex CLI usage is usually enough.
-
-## Update
-
-```bash
-cargo install codex-cli-captain --version 0.0.28 --force
-ccc setup --with-plugin --recreate-config
-```
-
-Verify MCP/plugin registration, restart Codex CLI / Codex App when asked, then
-verify again:
-
-```bash
-codex mcp list
-codex plugin marketplace list
-codex plugin list
-ccc check-install --text
-ccc status --text
-```
-
-Use the Cargo-first path above for normal updates. CCC does not require
-release-bundle scripts for the normal update path.
-
-## Uninstall
-
-```bash
-cargo uninstall codex-cli-captain
-```
-
-`cargo uninstall` removes the Cargo binary. Review Codex config before removing
-any local CCC-managed hook, MCP, or skill files by hand.
-
-After uninstall, fully restart Codex CLI / Codex App and verify:
-
-```bash
-command -v ccc || true
-codex mcp list
-```
-
-## Notes
-
-- `$ccc` is the public entrypoint. Role task cards, fan-in, Graph Context,
-  hooks, and review details are internal CCC proof surfaces.
-- Codex plugin hooks are optional. If enabled, restart Codex CLI and verify with
-  `ccc check-install --text`.
-- macOS is the primary maintainer smoke path. Linux and Windows builds should be
-  verified in their target environments with `ccc check-install --text`.
-- Crates.io-installed binaries can report partial binary provenance because
-  Cargo rebuilds from the published crate.
+Cargo builds the Rust launcher. It embeds the versioned arm64 runtime archive, which includes precompiled engine tools, Python helpers and skill definitions. The engine development tree is maintained separately. Earlier numbered releases use a different installation layout.

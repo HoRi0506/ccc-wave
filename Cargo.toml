@@ -1,0 +1,13 @@
+[package]
+name = "ccc-wave"
+version = "0.0.1"
+edition = "2024"
+rust-version = "1.90"
+license = "MIT"
+description = "Install and run Codex CLI Captain skills and the local workflow dashboard on Apple Silicon Macs"
+repository = "https://github.com/HoRi0506/ccc-wave"
+readme = "README.md"
+include = ["src/*.rs", "Cargo.toml", "Cargo.lock", "README.md", "LICENSE", "runtime.tar.gz", "THIRD_PARTY.txt"]
+
+[profile.release]
+strip = true

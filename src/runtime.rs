@@ -1,0 +1,68 @@
+//! Extract only the versioned payload linked into this executable.
+use std::fs;
+use std::io::{self, Write};
+use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+
+const ARCHIVE: &[u8] = include_bytes!("../runtime.tar.gz");
+
+struct Stage(PathBuf);
+impl Drop for Stage {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn python(script: &Path) -> Command {
+    let mut cmd = Command::new("/usr/bin/python3");
+    cmd.args(["-E", "-s", "-B"]).arg(script);
+    cmd
+}
+
+pub fn install(args: &[String]) -> io::Result<bool> {
+    let dir = Command::new("/usr/bin/mktemp")
+        .env_clear()
+        .args(["-d", "/private/tmp/ccc-wave.XXXXXXXX"])
+        .output()?;
+    if !dir.status.success() {
+        return Err(io::Error::other("Cannot create private staging directory"));
+    }
+    let stage = Stage(PathBuf::from(String::from_utf8_lossy(&dir.stdout).trim()));
+    let mut tar = Command::new("/usr/bin/tar")
+        .env_clear()
+        .current_dir(&stage.0)
+        .args(["-xzf", "-"])
+        .stdin(Stdio::piped())
+        .spawn()?;
+    let write = tar
+        .stdin
+        .take()
+        .ok_or_else(|| io::Error::other("Missing archive stream"))?
+        .write_all(ARCHIVE);
+    let status = tar.wait()?;
+    write?;
+    if !status.success() {
+        return Err(io::Error::other("Cannot unpack runtime"));
+    }
+    let mut cmd = python(&stage.0.join("manage.py"));
+    Ok(cmd.args(args).status()?.success())
+}
+
+pub fn forward(
+    root: &Path,
+    manager: bool,
+    leading: &[String],
+    args: &[String],
+) -> io::Result<bool> {
+    let entry = if manager {
+        "manage.py"
+    } else {
+        "scripts/ccc_preview.py"
+    };
+    let path = root.join(entry);
+    if !path.is_file() {
+        return Err(io::Error::other("Run ccc-wave setup first"));
+    }
+    Err(python(&path).args(leading).args(args).exec())
+}

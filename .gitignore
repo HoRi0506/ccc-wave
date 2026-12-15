@@ -1,13 +1,2 @@
-node_modules/
-dist/
-.ccc/
-.sisyphus/runs/
-.tmp/
-coverage/
-*.tgz
-ccc-*.tar.gz
-/install.sh
-/install.ps1
-docs/legacy/
-rust/target/
-target/
+/target/
+.DS_Store

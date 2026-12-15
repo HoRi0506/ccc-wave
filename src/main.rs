@@ -1,0 +1,81 @@
+//! Local installer and command gateway. No build script or network bootstrap.
+mod args;
+mod doctor;
+mod runtime;
+
+use args::Action;
+use std::io;
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+const HELP: &str = "ccc-wave — Codex CLI Captain for Apple Silicon
+  setup [--logging on|off]     Install the runtime and user skills (new logs off by default)
+  doctor                        Check local tools and provider locations
+  logs [on|off|path]            Inspect or change diagnostics
+  dashboard                     Print the private local dashboard URL
+  status                        Check current project configuration
+  uninstall                     Remove owned skills and runtime, keeping data
+  csetup | cready | crdy | cgo | ccc  Pass arguments to the local skill runtime
+Use $csetup in a Rust project, then $ccc in Codex. Do not share the dashboard URL.";
+
+fn home() -> io::Result<PathBuf> {
+    let path = std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .unwrap_or_default();
+    if !path.is_absolute()
+        || path.parent().is_none()
+        || path.canonicalize()?.as_os_str() != path.as_os_str()
+    {
+        return Err(io::Error::other("Use the real absolute home directory"));
+    }
+    Ok(path)
+}
+
+fn run(cmd: Action) -> io::Result<bool> {
+    if cmd == Action::Version {
+        println!("ccc-wave {VERSION}");
+        return Ok(true);
+    }
+    if cmd == Action::Help {
+        println!("{HELP}");
+        return Ok(true);
+    }
+    let base = home()?.join("Library/Application Support/CCC");
+    let root = base.join("wave/current");
+    if cmd == Action::Doctor {
+        return Ok(doctor::check(&root));
+    }
+    if !cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        return Err(io::Error::other("0.0.1 requires an Apple Silicon Mac"));
+    }
+    match cmd {
+        Action::Setup(args) => runtime::install(&args),
+        Action::Logs(args) if args.first().is_some_and(|a| a == "path") => {
+            println!("{}", base.join("diagnostics.jsonl").display());
+            Ok(true)
+        }
+        Action::Logs(args) => {
+            runtime::forward(&root, false, &["csetup".into(), "logging".into()], &args)
+        }
+        Action::Remove => runtime::forward(&root, true, &["uninstall".into()], &[]),
+        Action::Run(args) => runtime::forward(&root, false, &[], &args),
+        _ => unreachable!(),
+    }
+}
+
+fn main() -> ExitCode {
+    let raw = std::env::args().skip(1).collect::<Vec<_>>();
+    let Ok(cmd) = args::parse(&raw) else {
+        eprintln!("Invalid arguments. See ccc-wave --help");
+        return ExitCode::from(2);
+    };
+    match run(cmd) {
+        Ok(true) => ExitCode::SUCCESS,
+        Ok(false) => ExitCode::FAILURE,
+        Err(error) => {
+            eprintln!("ccc-wave: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
