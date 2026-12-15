@@ -41,7 +41,7 @@ def ready(plan, folder, *, revised=False):
     scope = binding(plan, folder)
     roles, originals = prepare(plan)
     pins = images()
-    snapshot = dict(titles=labels, scope=scope, plan=plan, roles=roles, originals=digest(originals), images=pins)
+    snapshot = dict(execution_order=True, titles=labels, scope=scope, plan=plan, roles=roles, originals=digest(originals), images=pins)
     if revised:
         from recovery import reserve
         folder = reserve(folder, snapshot)
@@ -148,16 +148,31 @@ def finish(folder, head, result_hash, status):
     # Clear is the final display label. Keep the verified wire receipt compatible.
     if status == 'clear':
         status = 'verified'
-    snap, _ = bound(folder, head)
-    result = load(folder/'result.json')
-    require(digest(result) == result_hash and status in ('verified','anchor'), 'invalid result')
-    if status == 'verified' and result['state'] == 'reviewed_candidates':
-        require(load(folder/'integrated.json') == result_hash, 'integration missing')
-    require(status == 'anchor' or not (folder/'STOP').exists(), 'stopped')
-    save(folder/'finished.json', dict(head=head, result=result_hash, status=status))
-    peers = Peers(folder, snap['images'], budget(snap['plan'], snap['roles']), True)
-    peers.event('result',status)
-    return dict(state=status)
+    from completion import locked, current
+    from finish_receipt import record
+    with locked(folder):
+        snap, originals = bound(folder, head)
+        current(folder, snap)
+        result = load(folder/'result.json')
+        require(digest(result) == result_hash and status in ('verified','anchor'), 'invalid result')
+        if status == 'verified' and result['state'] == 'reviewed_candidates':
+            require(load(folder/'integrated.json') == result_hash, 'integration missing')
+        require(status == 'anchor' or not (folder/'STOP').exists(), 'stopped')
+        from pending_delivery import note
+        receipt = dict(head=head, result=result_hash, status=status)
+        peers = Peers(folder, snap['images'], budget(snap['plan'], snap['roles']), True)
+        if status == 'verified' and snap['plan']['mode']=='code':
+            try:
+                peers.verify(snap, originals, result)
+            except ValueError:
+                if not (folder/'finished.json').exists():
+                    peers.event('result','anchor')
+                raise
+        fresh = record(folder, receipt)
+        note(folder, receipt, 'pending')
+        delivery = peers.complete(status)
+        note(folder, receipt, delivery)
+        return dict(state=status, delivery=delivery, replayed=not fresh)
 
 
 def integrate(folder, head, result_hash):
@@ -171,6 +186,7 @@ def integrate(folder, head, result_hash):
     save(folder/'testing.json', result_hash)
     peers = Peers(folder, snap['images'], budget(plan, roles), True)
     try:
+        peers.verify(snap, originals, result, True)
         peers.event('checks','running')
         report = checks.run(plan['root'], list(originals), result['files'])
         save(folder/'checks.json', report)
@@ -180,7 +196,9 @@ def integrate(folder, head, result_hash):
             peers.approve('final', dict(tasks=plan['tasks'], originals=originals,
                           files=result['files'], checks='passed'), lane, reviewer)
         bound(folder, head)
+        peers.verify(snap, originals, result)
         save(folder/'integrated.json', result_hash)
+        peers.event('result','running')
         return dict(state='verified_integration', applied=False, calls=peers.calls)
     except BaseException:
         peers.event('result','anchor')

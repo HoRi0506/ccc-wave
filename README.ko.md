@@ -1,14 +1,21 @@
 ![Codex CLI Captain](docs/assets/ccc-banner.png)
 
-# CCC Wave · 0.0.8 미리보기
+# CCC Wave · 0.0.9 미리보기
 
-[English](README.md) · [릴리스](https://github.com/HoRi0506/ccc-wave/releases/tag/wave-cli-0.0.8)
+[English](README.md) · [릴리스](https://github.com/HoRi0506/ccc-wave/releases/tag/wave-cli-0.0.9)
 
 Codex가 작업을 나누고 Claude가 계획을 검토합니다. 각 작업이 끝나면 다른 플랫폼의 검수자가 결과를 확인합니다. 통합 검사 후 Codex가 결과를 정리합니다.
 
+## 0.0.9의 주요 변경 사항
+
+- 작업 블록을 누르면 담당 모델과 검수자, 경과 시간, 반려 후 수정 이력을 확인할 수 있습니다. **계획 대상**은 계획에 지정한 범위입니다. 일반적인 폴더·파일 이름만 표시하고 나머지는 언어와 개수로 요약합니다.
+- **Plan check**는 개발 작업의 호출 순서와 담당자, 검수 기록을 대조합니다. **Clear**는 메인이 결과 확인을 끝냈다는 뜻입니다. 변경 사항의 원본 반영 여부는 별도로 확인하세요.
+- 캐시 적중률은 하위 호출의 캐시 읽기 토큰을 전체 입력 토큰으로 나눈 값입니다. 메인 대화 사용량은 제외하며 누락된 값은 **N/A**로 표시합니다.
+- 상황판에 완료 상태가 늦게 나타나면 같은 대화에서 `$csetup`을 실행하세요. 저장된 완료 기록을 대조하며 모델을 다시 호출하지 않습니다. 다른 대화에서 `$cclose`를 실행해도 현재 작업은 계속됩니다.
+
 ## 미리보기 설치와 업데이트
 
-Apple Silicon Mac, macOS 15 이상, 시스템 Python 3.9 이상이 필요합니다. 작업을 마친 후 첫 설치와 업데이트에 같은 명령을 실행하세요. [설치 스크립트](https://github.com/HoRi0506/ccc-wave/blob/main/install.sh)는 약 3.3 MB의 배포 파일을 내려받아 SHA-256과 버전을 검사하고 자동으로 설정합니다. 설치 시 컴파일이나 관리자 권한이 필요하지 않습니다.
+Apple Silicon Mac, macOS 15 이상, 시스템 Python 3.9 이상이 필요합니다. 작업을 마친 후 첫 설치와 업데이트에 같은 명령을 실행하세요. [설치 스크립트](https://github.com/HoRi0506/ccc-wave/blob/main/install.sh)는 약 3.4 MB의 배포 파일을 내려받아 SHA-256과 버전을 검사하고 자동으로 설정합니다. 설치 시 컴파일이나 관리자 권한이 필요하지 않습니다.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install.sh | /bin/sh
@@ -49,7 +56,7 @@ Live Flow에서 Main Orchestrator 아래의 요청을 선택할 수 있습니다
 - 연결과 해제 목록은 각각 최근 32개까지 유지합니다. 요청 기록은 별도로 최대 32개입니다. 이전 버전에서 저장되지 않은 빈 세션은 다시 등록해야 합니다.
 - 같은 계획의 독립 작업은 최대 두 갈래로 진행합니다. 반려·보류 후에는 기존 요청을 회수해 새 판본으로 이어갈 수 있습니다.
 
-## 0.0.8에서 할 수 있는 일
+## 0.0.9에서 할 수 있는 일
 
 ```text
 $csetup 현재 프로젝트의 언어와 사용 가능한 언어 서버를 확인해줘.
