@@ -53,6 +53,23 @@ class AuditTests(unittest.TestCase):
                     self.assertEqual(expected, snapshot)
                     self.assertEqual(observed, snapshot)
 
+    def test_failed_work_requires_replacement_and_opposite_review(self):
+        for worker in WORKERS:
+            rows = [('work',0,*worker,'failed')] + sequence(worker,revise=True)[2:]
+            self.assertTrue(lane_audit.audit(rows,rows))
+            for index, column, value in [(0,5,'verified'),(1,1,0),(2,1,0),(3,1,0),(1,4,'low')]:
+                changed = replace_cell(rows,index,column,value)
+                self.assertFalse(lane_audit.audit(changed,changed))
+
+    def test_dashboard_attempts_are_not_collapsed_or_reordered(self):
+        observed = [('work',0,*WORKERS[0],'failed')] + sequence(revise=True)[2:-1]
+        rows = [['work',1,0,'failed','sol','high'],['work',2,0,'verified','opus','medium'],
+                ['work',1,1,'verified','sol','high'],['review',1,1,'verified','opus','high']]
+        self.assertTrue(lane_audit.matches_attempts(rows,1,observed))
+        for bad in (rows[1:], rows[::-1], rows+rows[:1], replace_cell(rows,0,3,'verified'),
+                    replace_cell(rows,2,2,True), replace_cell(rows,3,4,'sol')):
+            self.assertFalse(lane_audit.matches_attempts(bad,1,observed))
+
     def test_order_cardinality_and_exact_equality(self):
         expected = sequence()
         alternatives = [

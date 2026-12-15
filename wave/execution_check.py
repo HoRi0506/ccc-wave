@@ -1,6 +1,6 @@
 """Check code-lane receipts against the bound plan, including any correction."""
 from candidate import can_correct, validate, bad_format
-from lane_audit import audit
+from lane_audit import audit, matches_attempts
 from plan import digest, load, require, selection
 
 
@@ -49,6 +49,10 @@ def check(folder, snap, originals, result, calls, preflight=False):
         reply = receipt(stage,0,0,selection('claude',True),brief(plan,snap['roles'],digest(snap)))
         require(reply==PASS,'missing approval')
     merged = {}
+    if plan.get('workbench'):
+        rows = load(folder/'frame.json')['rows']
+        require(all(type(row[1]) is int and 1 <= row[1] <= len(snap['roles'])
+                    for row in rows if row[0] in ('work','review')), 'invalid attempt lane')
     for lane,(worker,reviewer) in enumerate(snap['roles'],1):
         task = plan['tasks'][lane-1]
         sources = {p:originals[p] for p in task['files']+task.get('tests',[])}
@@ -61,6 +65,7 @@ def check(folder, snap, originals, result, calls, preflight=False):
             response = receipt('work',lane,turn,worker,packet)
             if bad_format(response):
                 require(not turn and plan.get('repair'),'invalid correction')
+                observed.append(('work',turn,*profile(worker),'failed'))
                 packet['format_retry'] = True
                 continue
             candidate = validate(response,sources)
@@ -70,6 +75,7 @@ def check(folder, snap, originals, result, calls, preflight=False):
                 report = bench.replay(folder,used,lane,turn,packet,response,sources)
                 if report['outcome'] != 'passed':
                     require(not turn and plan.get('repair'), 'worker tests failed')
+                    observed.append(('work',turn,*profile(worker),'failed'))
                     packet.update(previous=candidate,test_report=report)
                     continue
             observed.append(('work',turn,*profile(worker),'verified'))
@@ -83,22 +89,20 @@ def check(folder, snap, originals, result, calls, preflight=False):
             observed.append(('review',turn,*profile(reviewer),'revise'))
             packet.update(previous=candidate,findings=review['findings'])
         require(review==PASS, 'no passing review')
+        if plan.get('workbench'):
+            require(matches_attempts(rows,lane,observed), 'attempt history mismatch')
         if preflight:
             continue
         require(receipt('final',lane,0,reviewer,full)==PASS,'missing final')
         observed.append(('final',1 if turn else 0,*profile(reviewer),'verified'))
-        # A malformed envelope never entered review. Only its replacement
-        # counts as a candidate, but both calls above require separate receipts.
+        expected = [('work',turn,*profile(worker),'verified'),
+                    ('review',turn,*profile(reviewer),'verified'),
+                    ('final',turn,*profile(reviewer),'verified')]
         if packet.get('format_retry') or 'test_report' in packet:
-            observed = [(s,0,*rest) for s,_,*rest in observed]
-        expected = [('work',0,*profile(worker),'verified'),
-                    ('review',0,*profile(reviewer),'verified'),
-                    ('final',0,*profile(reviewer),'verified')]
-        if len(observed)==5:
-            expected = [expected[0],('review',0,*profile(reviewer),'revise'),
-                        ('work',1,*profile(worker),'verified'),
-                        ('review',1,*profile(reviewer),'verified'),
-                        ('final',1,*profile(reviewer),'verified')]
+            expected.insert(0, ('work',0,*profile(worker),'failed'))
+        elif 'findings' in packet:
+            expected[:0] = [('work',0,*profile(worker),'verified'),
+                            ('review',0,*profile(reviewer),'revise')]
         require(audit(expected,observed),'invalid lane')
     require(merged==result['files'] and len(seen)==calls
             and set(p.name for p in (folder/'sessions').iterdir())==seen
