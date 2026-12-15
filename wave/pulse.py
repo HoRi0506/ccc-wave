@@ -28,6 +28,8 @@ def supported(endpoint, live=None):
                     return 3
                 if reply.getheader('X-CCC-Graph') == '1':
                     if live is not None:
+                        live.supports_target_names = reply.getheader('X-CCC-TargetNames') == '1'
+                        live.supports_prior = reply.getheader('X-CCC-Prior') == '1'
                         live.supports_costs = reply.getheader('X-CCC-Costs') == '1'
                         live.supports_tests = reply.getheader('X-CCC-Tests') == '1'
                         live.supports_carried = reply.getheader('X-CCC-Carried') == '1'
@@ -43,26 +45,38 @@ def supported(endpoint, live=None):
 
 @contextmanager
 def wire(live):
+    original = live.data.get('pulse')
+    try:
+        _project(live)
+        yield
+    finally:
+        if original is not None:
+            live.data['pulse'] = original
+
+
+def _project(live):
     # Old viewers reject unknown keys. Preserve the full local record either way.
     from cgo_live import MAX_BYTES
     pulse = live.data.get('pulse')
+    if pulse:
+        pulse = dict(pulse)
+        pulse.pop('measured_cost_calls',None)
+        if not getattr(live,'supports_prior',False):
+            pulse.pop('prior_cost',None)
+        if 'targets' in pulse and not getattr(live,'supports_target_names',False):
+            pulse['targets'] = [[d,20 if 40<=k<=59 else k,n] for d,k,n in pulse['targets']]
     level = getattr(live,'supports_pulse',0)
     if level == 6:
-        try:
-            if pulse:
-                fields = {'costs':'supports_costs', 'carried':'supports_carried', 'briefs':'supports_briefs',
-                          'tests_passed':'supports_tests'}
-                public = {k:v for k,v in pulse.items()
-                          if k not in fields or getattr(live,fields[k],False)}
-                live.data['pulse'] = public
-                if 'briefs' in public and len(live._encode()) > 8192:
-                    del public['briefs']
-                if 'costs' in public and len(live._encode()) > 8192:
-                    del public['costs']
-            yield
-        finally:
-            if pulse:
-                live.data['pulse'] = pulse
+        if pulse:
+            fields = {'costs':'supports_costs', 'carried':'supports_carried', 'briefs':'supports_briefs',
+                      'tests_passed':'supports_tests'}
+            public = {k:v for k,v in pulse.items()
+                      if k not in fields or getattr(live,fields[k],False)}
+            live.data['pulse'] = public
+            if 'briefs' in public and len(live._encode()) > 8192:
+                del public['briefs']
+            if 'costs' in public and len(live._encode()) > 8192:
+                del public['costs']
         return
     if pulse and level == 5:
         live.data['pulse'] = {k:v for k,v in pulse.items() if k not in ('locale','deps','briefs','carried','tests_passed','costs')}
@@ -79,11 +93,6 @@ def wire(live):
         live.data['pulse'] = {k:v for k,v in live.data['pulse'].items() if k != 'orchestrator'}
     if pulse and (not level or len(live._encode())+3 > MAX_BYTES):
         live.data.pop('pulse')
-    try:
-        yield
-    finally:
-        if pulse:
-            live.data['pulse'] = pulse
 
 
 def update(frame, reason=None):
@@ -117,7 +126,7 @@ def initialize(live, prior, plan):
             live.data['pulse']['orchestrator'] = profile
     if plan['mode']=='code':
         from target_scope import describe
-        live.data['pulse']['targets'] = [describe(t['files']) for t in plan['tasks']]
+        live.data['pulse']['targets'] = [describe(t['files'],names=getattr(live,'supports_target_names',False)) for t in plan['tasks']]
 
 
 @contextmanager
@@ -138,6 +147,7 @@ def measure(peers, stage, role, lane):
             with peers.lock:
                 pulse = peers.live.data['pulse']
                 accumulate(peers.live.data,key,estimate(role,sample))
+                pulse['measured_cost_calls'] = peers.measured + 1
                 samples = [sample]
                 if peers.measured:
                     samples.append(dict(zip(('input','output','cached'),pulse['usage'])))

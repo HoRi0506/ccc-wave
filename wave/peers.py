@@ -53,6 +53,9 @@ class Peers:
                 self.turns[lane]=turn
         from pulse import initialize
         initialize(self.live, prior, snapshot['plan'])
+        if revision > 1 and not prior:
+            from call_cost import prior_cost
+            self.live.data['pulse']['prior_cost'] = prior_cost(history,self.live.data)
         if self.assignment:
             if 'carry' in self.assignment:
                 prior_lane = self.assignment['carry']

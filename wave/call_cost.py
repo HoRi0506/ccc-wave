@@ -35,3 +35,31 @@ def accumulate(frame, key, amount):
         costs[index] = -1
     else:
         costs[index] = (costs[index] or 0)+amount
+
+
+def previous_total(frame):
+    """Only sum complete readings. Never treat an unobserved call as free."""
+    pulse = frame.get('pulse') or {}
+    prior = pulse.get('prior_cost', 0 if frame.get('revision') == 1 else -1)
+    if type(prior) is not int or prior < 0:
+        return -1
+    values = [v for v in pulse.get('costs', []) if v is not None]
+    if any(type(v) is not int or v < 0 for v in values):
+        return -1
+    if pulse.get('measured_cost_calls', len(values)) != frame.get('calls'):
+        return -1
+    total = prior + sum(values)
+    return total if total <= 9_000_000_000_000_000 else -1
+
+
+def prior_cost(history, current):
+    from plan import load
+    revision = current['revision'] - 1
+    folder = history if revision == 1 else history / f'revision-{revision}'
+    try:
+        old = load(folder / 'frame.json')
+        if old['revision'] == revision and old['id'] == current['id'] and old.get('session') == current.get('session'):
+            return previous_total(old)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        pass
+    return -1
