@@ -54,6 +54,8 @@ def project(peers, status):
     from pulse import update, wire
     update(live.data, 'none' if status=='verified' else None)
     persist(peers.frame, live.data)
+    if 'deps' in live.data.get('pulse', {}) and live.supports_pulse != 6:
+        return 'pending'
     with wire(live):
         return deliver(live)
 
@@ -63,3 +65,25 @@ def sync(folder, finish):
     require(isinstance(receipt,dict) and set(receipt)=={'head','result','status'},
             'invalid completion')
     return finish(folder, receipt['head'], receipt['result'], receipt['status'])
+
+
+def deliver_receipt(folder, receipt, peers):
+    """Track display confirmation separately from immutable execution approval."""
+    from pending_delivery import note
+    path = folder / 'delivery.json'
+    keys = dict(head=receipt['head'], result=receipt['result'])
+    pending = dict(keys, delivery='pending')
+    confirmed = dict(keys, delivery='confirmed')
+    if os.path.lexists(path):
+        require(load(path) in (pending, confirmed), 'unrecognized delivery receipt')
+        persist(path, pending)
+    note(folder, receipt, 'pending')
+    status = peers.complete(receipt['status'])
+    note(folder, receipt, status)
+    if receipt['status'] == 'verified' and status == 'confirmed':
+        try:
+            persist(path, confirmed)
+        except OSError:
+            # An unavailable backup receipt must not undo confirmed delivery.
+            pass
+    return status

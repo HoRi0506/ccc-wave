@@ -38,3 +38,39 @@ def totals(samples):
     if inp is not None and cached is not None and inp > 0:
         result["hit"] = round(100 * cached / inp, 1)
     return result
+
+
+def _valid_pair(inp, cached):
+    return _valid(inp) and _valid(cached) and cached <= inp
+
+
+def add_usage(previous, sample):
+    """Return a new [total_input, total_cached] list.
+
+    previous is None (treated as zero totals) or a list of two exact ints
+    (not bool) in 0..LIMIT with cached <= input. sample is a dict holding
+    input and cached under the same rules; extra keys are ignored. Any
+    invalid, missing or unknown value, or a sum above LIMIT, yields
+    [None, None].
+    """
+    unknown = [None, None]
+    if previous is None:
+        prev_input, prev_cached = 0, 0
+    elif isinstance(previous, list) and len(previous) == 2:
+        prev_input, prev_cached = previous[0], previous[1]
+    else:
+        return unknown
+    if not _valid_pair(prev_input, prev_cached):
+        return unknown
+    if not isinstance(sample, dict):
+        return unknown
+    if 'input' not in sample or 'cached' not in sample:
+        return unknown
+    inp, cached = sample['input'], sample['cached']
+    if not _valid_pair(inp, cached):
+        return unknown
+    total_input = prev_input + inp
+    total_cached = prev_cached + cached
+    if total_input > LIMIT or total_cached > LIMIT:
+        return unknown
+    return [total_input, total_cached]

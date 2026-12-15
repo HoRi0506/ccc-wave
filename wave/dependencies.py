@@ -1,0 +1,42 @@
+"""Dispatch ready lanes only. A predecessor completes after its passing review."""
+from ready_queue import run_ready
+from handoff import stages, predecessors
+from plan import digest, require
+
+
+def schedule(record, count):
+    table = record['draft']['table'] if record else None
+    return stages(table, count)
+
+
+def with_inputs(record, lane, task, accepted):
+    if not record:
+        return task
+    nodes = record['draft']['table']['nodes']
+    dependencies = nodes[lane-1]['depends_on']
+    if not dependencies:
+        return task
+    inputs = {}
+    for index, node in enumerate(nodes, 1):
+        if node['id'] in dependencies:
+            require(index in accepted, 'missing reviewed predecessor')
+            files = accepted[index]['files']
+            inputs[node['id']] = dict(files=files, sha256=digest(files))
+    require(set(inputs)==set(dependencies), 'invalid handoff')
+    return dict(task, reviewed_inputs=inputs)
+
+
+def dispatch(peers, tasks, worker, record):
+    schedule(record, len(tasks))  # Enforce the live assignment limit and graph contract.
+    deps = (predecessors(record['draft']['table']['nodes']) if record else
+            {i: () for i in range(1, len(tasks)+1)})
+    accepted = dict(peers.carried) if record and 'carry' in record else {}
+    for lane in accepted:
+        for stage, role in zip(('work','review'),peers.planned[lane-1]):
+            peers.event(stage,'verified',lane,role)
+
+    def execute(lane, inputs):
+        task = with_inputs(record, lane, tasks[lane-1], inputs)
+        return worker(lane, task)
+
+    return run_ready(deps, accepted, execute, peers.cancel)

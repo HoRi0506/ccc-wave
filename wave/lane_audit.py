@@ -1,7 +1,7 @@
 """Validate the ordered integration audit for one code lane."""
 
 
-def audit(expected, observed):
+def audit(expected, observed, *, assigned=False):
     """Return whether both lists exactly match an allowed canonical sequence."""
     for rows in (expected, observed):
         if not isinstance(rows, list):
@@ -14,7 +14,7 @@ def audit(expected, observed):
             if not all(isinstance(row[i], str) for i in (0, 2, 3, 4, 5)):
                 return False
 
-    if expected != observed or len(expected) not in (3, 5):
+    if expected != observed or len(expected) not in (3, 4, 5):
         return False
 
     profiles = {
@@ -23,6 +23,9 @@ def audit(expected, observed):
         ('claude', 'claude-opus-5-5', 'medium'):
             ('codex', 'gpt-6.1-sol', 'xhigh'),
     }
+    if assigned:
+        profiles[('codex','gpt-6.1-sol','xhigh')] = ('claude','claude-opus-5-5','high')
+        profiles[('claude','claude-opus-5-5','high')] = ('codex','gpt-6.1-sol','xhigh')
     worker = expected[0][2:5]
     reviewer = profiles.get(worker)
     if reviewer is None:
@@ -33,6 +36,13 @@ def audit(expected, observed):
             ('work', 0, 'verified'),
             ('review', 0, 'verified'),
             ('final', 0, 'verified'),
+        )
+    elif len(expected) == 4:
+        pattern = (
+            ('work', 0, 'failed'),
+            ('work', 1, 'verified'),
+            ('review', 1, 'verified'),
+            ('final', 1, 'verified'),
         )
     else:
         pattern = (
@@ -49,3 +59,20 @@ def audit(expected, observed):
         if row[2:5] != (worker if stage == 'work' else reviewer):
             return False
     return True
+
+
+def matches_attempts(rows, lane, observed):
+    """Compare receipt-backed attempts to local dashboard rows before integration.
+
+    Final reviews share a global integration turn, so only compare lane-local stages.
+    """
+    actual = []
+    for stage, number, turn, status, model, effort in rows:
+        if stage in ('work','review') and number == lane:
+            if type(number) is not int or type(turn) is not int:
+                return False
+            actual.append((stage,turn,status,model,effort))
+    labels = {'codex':'sol','claude':'opus'}
+    expected = [(stage,turn,status,labels[provider],effort)
+                for stage,turn,provider,_,effort,status in observed]
+    return actual == expected

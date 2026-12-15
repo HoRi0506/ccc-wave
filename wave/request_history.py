@@ -39,16 +39,16 @@ def _plan_ok(plan):
     return 'root' not in plan
 
 
-def _titles_ok(titles):
-    # 길이 4의 문자열 리스트이며 앞 두 칸은 비어 있지 않아야 합니다.
-    return (isinstance(titles, list) and len(titles) == 4
+def _titles_ok(titles, tasks):
+    size = max(4,len(tasks)+2) if isinstance(tasks,list) else 4
+    return (isinstance(titles, list) and len(titles) == size <= 10
             and all(isinstance(t, str) for t in titles)
             and _nonempty(titles[0]) and _nonempty(titles[1]))
 
 
 def _snapshot_ok(snap):
     return (isinstance(snap, dict) and _scope_ok(snap.get('scope'))
-            and _plan_ok(snap.get('plan')) and _titles_ok(snap.get('titles')))
+            and _plan_ok(snap.get('plan')) and _titles_ok(snap.get('titles'), snap['plan'].get('tasks')))
 
 
 def _row_ok(row):

@@ -28,6 +28,8 @@ def inspect_run(folder):
 
 
 def recover(folder):
+    from runner_state import reclaim
+    reclaim(folder)
     previous, frame, target = inspect_run(folder)
     artifacts = []
     for stage, lane, turn, status, *_ in frame['rows']:
@@ -37,9 +39,30 @@ def recover(folder):
         name = f'{stage}-{lane}{suffix}.json'
         if (folder/name).is_file():
             artifacts.append(dict(stage=stage, lane=lane, status=status, receipt=name))
-    return dict(state='held', revision=frame['revision'], next_run=str(target),
+    result = dict(state='held', revision=frame['revision'], next_run=str(target),
                 receipts=artifacts, local_results=[name for name in ('result.json', 'checks.json')
                 if (folder/name).is_file()])
+
+    if (folder/'interrupted.json').exists():
+        from child_watch import outstanding
+        remaining = outstanding(folder)
+        result.update(reason='runner_exit',resumed=False,children_remaining=remaining)
+        if remaining:
+            result.pop('next_run')
+        elif frame.get('pulse',{}).get('interruption')==2:
+            refresh_interruption(folder,previous)
+    return result
+
+
+def refresh_interruption(folder, snap):
+    from completion import locked, current
+    from flow import budget
+    from peers import Peers
+    with locked(folder):
+        current(folder,snap)
+        peers = Peers(folder,snap['images'],budget(snap['plan'],snap['roles']))
+        peers.live.data['pulse']['interruption'] = 1
+        peers.event('result','anchor')
 
 
 def reserve(folder, snapshot):
@@ -50,7 +73,15 @@ def reserve(folder, snapshot):
 
 def _reserve(folder, snapshot):
     previous, frame, target = inspect_run(folder)
+    from child_watch import outstanding
+    require(not outstanding(folder), 'provider still running; recover after exit')
+    require('assignment' not in previous or 'assignment' in snapshot,
+            'replan with an assignment table')
     require(eligible(previous, snapshot, frame), 'session, project, mode or request changed')
+    from reuse import inspect
+    reuse = inspect(folder,previous,frame,snapshot)
+    if reuse:
+        snapshot['assignment']['carry'] = reuse[0]
     snapshot.update(revision=frame['revision'] + 1, previous_head=digest(previous))
     target.mkdir(mode=0o700)
     return target

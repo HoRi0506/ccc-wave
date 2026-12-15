@@ -1,4 +1,4 @@
-"""Exercise an offline Wave 0.0.8 -> development upgrade in a fresh macOS home."""
+"""Exercise an offline Wave 0.0.8/0.0.9 -> 0.0.10 upgrade in a fresh macOS home."""
 import os
 from pathlib import Path
 import subprocess
@@ -17,11 +17,16 @@ def exercise(home, old_binary, new_binary):
         return active.resolve(strict=True)
 
     old = install(old_binary)
-    assert not (old/'scripts/wave/pulse.py').exists()
+    version = subprocess.check_output([old_binary, '--version'], text=True).strip()
+    assert version in ('ccc-wave 0.0.8', 'ccc-wave 0.0.9')
+    assert (old/'scripts/wave/pulse.py').is_file() == (version == 'ccc-wave 0.0.9')
+    assert not (old/'scripts/wave/grouping.py').exists()
     key = (base/'dashboard/key').read_bytes()
     config = (base/'dashboard/viewer').read_bytes()
     new = install(new_binary)
     assert old != new and (new/'scripts/wave/pulse.py').is_file()
+    assert (new/'scripts/wave/grouping.py').is_file()
+    assert (new/'.ccc-owned').read_text().strip() == 'ccc-wave 0.0.10'
     assert (base/'dashboard/key').read_bytes() == key
     assert (base/'dashboard/viewer').read_bytes() == config
     server = 'target/ccc-shared/ccc_dashboard'

@@ -1,7 +1,7 @@
 """Refresh the portable skill overlay without rebuilding the sealed Rust preview."""
-import gzip
+import argparse
 import hashlib
-import io
+import tempfile
 import os
 import json
 from pathlib import Path
@@ -12,7 +12,7 @@ ARCHIVE = ROOT / 'runtime.tar.gz'
 SKILLS = 'payload/.agents/skills/'
 GUIDE = '$HOME/Library/Application Support/CCC/wave/current/.agents/skills/ccc/portable.md'
 ROUTE = f"""
-## 0.0.9 우선 분기
+## 0.0.10 우선 분기
 조사·비교·분석, Rust 전용 통합 조건 밖의 개발, Python, C, C++, Java, JS/TS, Go, 혼합 프로젝트와 LSP 탐색은 아래 파일을 먼저 읽고 해당 스킬의 wave 절차만 수행한다.
 `{GUIDE}`
 조사에는 프로젝트 초기화가 필요 없다. 새 경로의 계획, 실행 및 설정에는 아래의 Rust 전용 절차를 적용하지 않는다. 같은 요청을 중복 실행하지 않는다. 단일 무의존 Rust 라이브러리 변경은 아래 절차를 유지한다.
@@ -25,22 +25,52 @@ HOOK = """    if arguments[:1] == ['wave']:
 """
 
 
-def contents():
+def contents(dashboard=None):
     with tarfile.open(ARCHIVE) as archive:
         items = {f.name: (archive.extractfile(f).read(), f.mode) for f in archive if f.isfile()}
+    key = 'payload/examples/managed_repair/transport.py'
+    body, mode = items[key]
+    if b'child_watch' not in body:
+        needle = b'    with subprocess.Popen(argv, cwd=cwd, env=env, stdin=subprocess.PIPE,'
+        assert body.count(needle)==1
+        body = body.replace(needle,b"""    import sys
+    launch = getattr(sys.modules.get('child_watch'), 'launch', subprocess.Popen)
+    with launch(argv, cwd=cwd, env=env, stdin=subprocess.PIPE,""")
+        items[key] = body, mode
+    # Decode only the final answer after the existing envelope and session checks.
+    # Other bundled entry points do not load the wave context.
+    for name, expression in (
+        (key, b"messages[0]"),
+        ("payload/scripts/cgo_peer.py", b"event['result']"),
+    ):
+        body, mode = items[name]
+        before = b"decode(" + expression + b")"
+        after = (b"getattr(__import__('sys').modules.get('answer_format'), "
+                 b"'decode_answer', lambda fn, text: fn(text))(decode, " + expression + b")")
+        if after not in body:
+            if body.count(before) != 1:
+                raise ValueError('unexpected provider answer boundary: ' + name)
+            items[name] = body.replace(before, after), mode
+    # Removed source modules and role cards must not survive via the seed archive.
+    prefix = 'payload/scripts/wave/'
+    for key in list(items):
+        if key.startswith(prefix) and key.endswith(('.py', '.md')):
+            del items[key]
     for path in (ROOT/'wave').glob('*.py'):
         items['payload/scripts/wave/'+path.name] = path.read_bytes(), 0o600
+    for path in (ROOT/'wave/roles').glob('*.md'):
+        items['payload/scripts/wave/roles/'+path.name] = path.read_bytes(), 0o600
     items[SKILLS+'ccc/portable.md'] = (ROOT/'wave/portable.md').read_bytes(), 0o600
     for name in ('ccc','csetup','cready','crdy','cgo'):
         key = SKILLS+name+'/SKILL.md'
         meta, body = items[key][0].decode().split('\n---\n',1)
         if name == 'ccc':
             meta = '---\nname: ccc\ndescription: CCC Wave. Explicit research, comparison or multi-language development with Codex and Claude.'
-        for old in ('0.0.7', '0.0.8'):
-            body = body.replace('## '+old+' 우선 분기', '## 0.0.9 우선 분기')
-        if '## 0.0.9 우선 분기' not in body:
+        for old in ('0.0.7', '0.0.8', '0.0.9'):
+            body = body.replace('## '+old+' 우선 분기', '## 0.0.10 우선 분기')
+        if '## 0.0.10 우선 분기' not in body:
             body = ROUTE+body
-        marker = '## 0.0.9 우선 분기'
+        marker = '## 0.0.10 우선 분기'
         start = body.index(marker)+len(marker)
         if body[start:].startswith('\n## 세션별 하위 폴더'):
             end = body.index('\n조사·비교·분석,',start)
@@ -51,7 +81,7 @@ def contents():
     key = SKILLS+'csetup/SKILL.md'
     data = items[key][0].decode()
     header, body = data.split('\n---\n',1)
-    body = body[body.index('## 0.0.9 우선 분기'):]
+    body = body[body.index('## 0.0.10 우선 분기'):]
     data = header+'\n---\n'+(ROOT/'wave/setup.md').read_text()+'\n'+body
     items[key] = data.encode(), 0o600
     key = SKILLS+'ccc/agents/openai.yaml'
@@ -69,6 +99,9 @@ def contents():
     import session_scope
     if os.environ.get('CODEX_THREAD_ID'):
         os.environ['CCC_SESSION_ID'] = os.environ['CODEX_THREAD_ID']
+    if arguments[:2] == ['csetup', 'storage']:
+        import storage_settings
+        return storage_settings.main(arguments[2:])
     if arguments in (['cclose'], ['csetup', 'sessions']):
         import session_control
         return session_control.main(existing_viewer(resume=True), arguments == ['cclose'])
@@ -112,7 +145,7 @@ def contents():
             print('Dashboard sync unavailable.', file=sys.stderr)
 """)
     items[key] = script.encode(), 0o600
-    manager = items['manage.py'][0].replace(b'ccc-wave 0.0.8', b'ccc-wave 0.0.9')
+    manager = items['manage.py'][0].replace(b'ccc-wave 0.0.9', b'ccc-wave 0.0.10')
     manager = manager.replace(b"'crdy', 'cgo')", b"'crdy', 'cgo', 'cclose')")
     hook = b"    if previous and previous != dest and previous != current:"
     if b'viewer_upgrade.py' not in manager:
@@ -124,7 +157,7 @@ def contents():
     items['manage.py'] = manager, 0o600
     items['manage.py'] = items['manage.py'][0].replace(
         b'open a Rust project and invoke $csetup.', b'use $ccc for research or $csetup in a project.'), 0o600
-    dashboard = os.environ.get('CCC_DASHBOARD_ARTIFACT')
+    dashboard = dashboard or os.environ.get('CCC_DASHBOARD_ARTIFACT')
     if dashboard:
         items['payload/target/ccc-shared/ccc_dashboard'] = Path(dashboard).read_bytes(), 0o700
     manifest = {k[8:]: hashlib.sha256(b).hexdigest()
@@ -133,17 +166,33 @@ def contents():
     return items
 
 
-def build():
-    items = contents()
-    out = io.BytesIO()
-    with tarfile.open(fileobj=out, mode='w') as archive:
-        for key,(raw,mode) in sorted(items.items()):
-            info = tarfile.TarInfo(key)
-            info.mode, info.size = mode, len(raw)
-            archive.addfile(info, io.BytesIO(raw))
-    with ARCHIVE.open('wb') as dest, gzip.GzipFile(filename='', fileobj=dest, mode='wb', compresslevel=8, mtime=0) as gz:
-        gz.write(out.getvalue())
+def build(dashboard=None):
+    from archive_bytes import encode
+    from check_payload import archive_files
+    dashboard = dashboard or os.environ.get('CCC_DASHBOARD_ARTIFACT')
+    if not dashboard or not Path(dashboard).is_file() or not Path(dashboard).stat().st_size:
+        raise ValueError('provide a built dashboard via --dashboard or CCC_DASHBOARD_ARTIFACT')
+    items = contents(dashboard)
+    raw = encode(items)
+    with tempfile.TemporaryDirectory(dir=ARCHIVE.parent) as directory:
+        candidate = Path(directory) / ARCHIVE.name
+        candidate.write_bytes(raw)
+        expected = json.loads(contents(dashboard)['manifest.json'][0])
+        if archive_files(candidate) != expected:
+            raise ValueError('source changed during packaging')
+        with tarfile.open(candidate) as packed:
+            members = list(packed)
+            if len(members) != len(items) or set(packed.getnames()) != set(items):
+                raise ValueError('unexpected package entries')
+            for entry in members:
+                body, mode = items[entry.name]
+                if not entry.isfile() or entry.mode != mode or packed.extractfile(entry).read() != body:
+                    raise ValueError('package verification failed')
+        if ARCHIVE.read_bytes() != raw:
+            os.replace(candidate, ARCHIVE)
 
 
 if __name__ == '__main__':
-    build()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--dashboard', type=Path)
+    build(parser.parse_args().dashboard)

@@ -31,7 +31,9 @@ def owner(server, endpoint, port):
         raise ValueError()
     details = subprocess.check_output(
         ['/bin/ps','-ww','-p',str(pid),'-o','uid=,command='], timeout=5).decode().split(None,1)
-    if details != [str(os.getuid()), f'{server} {Path(endpoint).parent}\n']:
+    command = f'{server} {Path(endpoint).parent}'
+    if len(details) != 2 or details[0] != str(os.getuid()) or details[1] not in (
+            command+'\n', command+' --restore\n'):
         raise ValueError()
     return pid
 

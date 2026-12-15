@@ -30,6 +30,9 @@ def classify(snapshot, expected):
 
 
 def transmit(live):
+    if getattr(live,'supports_pulse',0) == 6:
+        from frame_transport import transmit as send_frame
+        return send_frame(live)
     from cgo_live import MAX_BYTES
     raw = live._encode()
     if len(raw) > MAX_BYTES:

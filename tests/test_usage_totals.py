@@ -80,5 +80,151 @@ class TotalsTest(unittest.TestCase):
         self.assertEqual(samples, before)
 
 
+class AddUsageTest(unittest.TestCase):
+    def test_initial_zero_and_accumulation(self):
+        result = usage_totals.add_usage(None, {'input': 0, 'cached': 0})
+        self.assertIs(type(result), list)
+        self.assertEqual(result, [0, 0])
+        result = usage_totals.add_usage(result, {'input': 10, 'cached': 4})
+        self.assertEqual(result, [10, 4])
+        result = usage_totals.add_usage(result, {'input': 3, 'cached': 3})
+        self.assertEqual(result, [13, 7])
+        self.assertEqual(
+            usage_totals.add_usage(None, {'input': 5, 'cached': 2}), [5, 2]
+        )
+
+    def test_success_returns_fresh_independent_lists(self):
+        previous = [10, 4]
+        sample = {'input': 3, 'cached': 2}
+        first = usage_totals.add_usage(previous, sample)
+        second = usage_totals.add_usage(previous, sample)
+        self.assertIs(type(first), list)
+        self.assertEqual(first, [13, 6])
+        self.assertEqual(second, [13, 6])
+        self.assertIsNot(first, previous)
+        self.assertIsNot(second, first)
+        first[0] = 999
+        self.assertEqual(previous, [10, 4])
+        self.assertEqual(second, [13, 6])
+        self.assertEqual(sample, {'input': 3, 'cached': 2})
+
+    def test_extra_sample_keys_are_ignored(self):
+        sample = {
+            'input': 10, 'cached': 4, 'output': None,
+            'cache_write': -1, 'extra': ['unchanged'],
+        }
+        before = copy.deepcopy(sample)
+        self.assertEqual(usage_totals.add_usage([5, 2], sample), [15, 6])
+        self.assertEqual(sample, before)
+
+    def test_invalid_previous_container_or_length(self):
+        for previous in (0, False, 1.0, '', {}, (), (10, 0), [], [1], [1, 0, 0]):
+            with self.subTest(previous=previous):
+                self.assertEqual(
+                    usage_totals.add_usage(previous, {'input': 10, 'cached': 0}),
+                    [None, None],
+                )
+
+    def test_sample_must_be_dict_with_both_fields(self):
+        samples = (
+            None, False, 0, 1.0, '', [], [10, 0],
+            (('input', 10), ('cached', 0)), {},
+            {'input': 0}, {'cached': 0}, {'output': 10},
+        )
+        for sample in samples:
+            with self.subTest(sample=sample):
+                self.assertEqual(usage_totals.add_usage(None, sample), [None, None])
+                self.assertEqual(usage_totals.add_usage([10, 0], sample), [None, None])
+
+    def test_each_field_requires_nonnegative_exact_builtin_int(self):
+        int_subclass = type('IntSubclass', (int,), {})
+        invalid = (True, False, 10.0, -1, '10', None, [], {}, int_subclass(10))
+        for field, index in (('input', 0), ('cached', 1)):
+            for bad in invalid:
+                with self.subTest(field=field, bad=bad, kind=type(bad).__name__):
+                    previous = [10, 0]
+                    previous[index] = bad
+                    sample = {'input': 10, 'cached': 0}
+                    self.assertEqual(usage_totals.add_usage(previous, sample), [None, None])
+                    sample[field] = bad
+                    self.assertEqual(usage_totals.add_usage(None, sample), [None, None])
+
+    def test_cached_cannot_exceed_input_in_either_operand(self):
+        self.assertEqual(
+            usage_totals.add_usage([2, 3], {'input': 100, 'cached': 0}),
+            [None, None],
+        )
+        self.assertEqual(
+            usage_totals.add_usage([100, 0], {'input': 2, 'cached': 3}),
+            [None, None],
+        )
+        self.assertEqual(usage_totals.add_usage(None, {'input': 0, 'cached': 1}), [None, None])
+
+    def test_limit_equality_is_valid_for_fields_and_sums(self):
+        limit = usage_totals.LIMIT
+        self.assertEqual(limit, 10 ** 12)
+        for cached in (0, limit):
+            with self.subTest(cached=cached):
+                sample = {'input': limit, 'cached': cached}
+                self.assertEqual(usage_totals.add_usage(None, sample), [limit, cached])
+                self.assertEqual(
+                    usage_totals.add_usage([limit, cached], {'input': 0, 'cached': 0}),
+                    [limit, cached],
+                )
+        self.assertEqual(
+            usage_totals.add_usage([limit - 2, limit - 2], {'input': 2, 'cached': 2}),
+            [limit, limit],
+        )
+        self.assertEqual(
+            usage_totals.add_usage([limit - 2, 1], {'input': 2, 'cached': 1}),
+            [limit, 2],
+        )
+
+    def test_oversized_fields_and_overflow_make_both_totals_unknown(self):
+        limit = usage_totals.LIMIT
+        cases = (
+            (None, {'input': limit + 1, 'cached': 0}),
+            (None, {'input': limit + 1, 'cached': limit + 1}),
+            ([limit + 1, 0], {'input': 0, 'cached': 0}),
+            ([limit + 1, limit + 1], {'input': 0, 'cached': 0}),
+            ([limit, 0], {'input': 1, 'cached': 0}),
+            ([limit - 1, 0], {'input': 2, 'cached': 0}),
+            ([limit, limit], {'input': 1, 'cached': 1}),
+        )
+        for previous, sample in cases:
+            with self.subTest(previous=previous, sample=sample):
+                before = copy.deepcopy((previous, sample))
+                result = usage_totals.add_usage(previous, sample)
+                self.assertIs(type(result), list)
+                self.assertEqual(result, [None, None])
+                self.assertEqual((previous, sample), before)
+
+    def test_unknown_is_sticky_and_returns_fresh_lists(self):
+        for previous in ([None, None], [None, 0], [10, None]):
+            for sample in ({'input': 0, 'cached': 0}, {'input': 10, 'cached': 4}):
+                with self.subTest(previous=previous, sample=sample):
+                    before = previous[:]
+                    result = usage_totals.add_usage(previous, sample)
+                    self.assertEqual(result, [None, None])
+                    self.assertIsNot(result, previous)
+                    again = usage_totals.add_usage(result, sample)
+                    self.assertEqual(again, [None, None])
+                    self.assertIsNot(again, result)
+                    self.assertEqual(previous, before)
+        for sample in ({'input': 1}, {'input': 1, 'cached': 2}):
+            unknown = usage_totals.add_usage(None, sample)
+            self.assertEqual(unknown, [None, None])
+            self.assertEqual(
+                usage_totals.add_usage(unknown, {'input': 10, 'cached': 0}),
+                [None, None],
+            )
+        overflow = usage_totals.add_usage(
+            [usage_totals.LIMIT, 0], {'input': 1, 'cached': 0}
+        )
+        self.assertEqual(
+            usage_totals.add_usage(overflow, {'input': 0, 'cached': 0}), [None, None]
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

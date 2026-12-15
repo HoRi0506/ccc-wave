@@ -46,17 +46,26 @@ def selection(provider, review=False):
     return dict(provider=provider, model=model, effort=effort)
 
 
-def prepare(plan):
+def prepare(plan, *, assigned=False):
     mode = plan['mode']
     research = mode == 'research'
     fields = set(plan)
+    bench_mode = 'workbench' in fields
+    if bench_mode:
+        require(mode=='code' and plan['workbench'] is True and plan.get('repair') is True,
+                'workbench requires repairable code')
+        fields.remove('workbench')
+        from bench_scope import collect
     if mode=='code' and 'repair' in fields:
         require(type(plan['repair']) is bool,'repair flag')
         fields.remove('repair')
-    require(mode in ('research','code') and fields == {'mode','level','tasks',
+    require(mode in ('research','code') and fields - {'locale'} == {'mode','level','tasks',
             'sources' if research else 'root'}, 'plan fields')
     require(plan['level'] in (LEVELS if research else ('full',)), 'verification level')
-    require(isinstance(plan['tasks'], list) and 1 <= len(plan['tasks']) <= 2, 'task count')
+    if 'locale' in fields:
+        require(plan['locale'] in ('ko','en','ja','zh','fr','de','es','pt','ru','it'), 'locale')
+    limit = 8 if assigned and not research and not bench_mode else 2
+    require(isinstance(plan['tasks'], list) and 1 <= len(plan['tasks']) <= limit, 'task count')
     if research:
         sources = plan['sources']
         require(isinstance(sources, list) and 1 <= len(sources) <= 16, 'provide source excerpts')
@@ -74,18 +83,25 @@ def prepare(plan):
                 and root not in (Path('/'), Path.home()), 'project root')
     roles, originals, owners = [], {}, set()
     for task in plan['tasks']:
-        require(set(task) == ({'question','provider'} if research else
-                              {'question','provider','files'}), 'task fields')
+        fields = set(task)
+        if bench_mode:
+            fields.discard('context')
+        require(fields == ({'question','provider'} if research else
+                              {'question','provider','files'} | ({'tests'} if bench_mode else set())), 'task fields')
         text(task['question'])
         provider = task['provider']
         roles.append([selection(provider), selection('codex' if provider == 'claude' else 'claude', True)])
         if not research:
             require(isinstance(task['files'], list) and 1 <= len(task['files']) <= 8, 'files')
+            if bench_mode:
+                continue
             for name in task['files']:
                 body = source(root, name)
                 inode = (root / name).stat().st_ino
                 require(inode not in owners, 'overlapping writes')
                 owners.add(inode)
                 originals[name] = body
+    if bench_mode:
+        originals = collect(root,plan['tasks'])
     require(len(encode([plan, originals])) < 128000, 'narrow the request')
     return roles, originals

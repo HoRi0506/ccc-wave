@@ -10,7 +10,7 @@ from plan import load
 from usage_totals import totals
 
 
-def supported(endpoint):
+def supported(endpoint, live=None):
     if not endpoint:
         return False
     from dashboard import shared_viewer
@@ -23,6 +23,21 @@ def supported(endpoint):
         with client.getresponse() as reply:
             if reply.status != 200 or reply.getheader('X-CCC-Pulse') != '1':
                 return False
+            if reply.getheader('X-CCC-Flow') == '1':
+                if reply.getheader('X-CCC-Reuse') != '1':
+                    return 3
+                if reply.getheader('X-CCC-Graph') == '1':
+                    if live is not None:
+                        live.extended_targets = reply.getheader('X-CCC-UsageNames') == '1'
+                        live.supports_target_names = reply.getheader('X-CCC-TargetNames') == '1'
+                        live.supports_cache = reply.getheader('X-CCC-ProviderCache') == '1'
+                        live.supports_prior = reply.getheader('X-CCC-Prior') == '1'
+                        live.supports_costs = reply.getheader('X-CCC-Costs') == '1'
+                        live.supports_tests = reply.getheader('X-CCC-Tests') == '1'
+                        live.supports_carried = reply.getheader('X-CCC-Carried') == '1'
+                        live.supports_briefs = reply.getheader('X-CCC-Briefs') == '1'
+                    return 6
+                return 5 if reply.getheader('X-CCC-Orchestrator') == '1' else 4
             return 2 if reply.getheader('X-CCC-Targets') == '1' else 1
     except (OSError, HTTPException):
         return False
@@ -32,18 +47,61 @@ def supported(endpoint):
 
 @contextmanager
 def wire(live):
+    original = live.data.get('pulse')
+    try:
+        _project(live)
+        yield
+    finally:
+        if original is not None:
+            live.data['pulse'] = original
+
+
+def _project(live):
     # Old viewers reject unknown keys. Preserve the full local record either way.
     from cgo_live import MAX_BYTES
     pulse = live.data.get('pulse')
-    if pulse and getattr(live,'supports_pulse',False) != 2:
-        live.data['pulse'] = {k:v for k,v in pulse.items() if k!='targets'}
-    if pulse and (not getattr(live,'supports_pulse',False) or len(live._encode())+3 > MAX_BYTES):
-        live.data.pop('pulse')
-    try:
-        yield
-    finally:
+    if pulse:
+        pulse = dict(pulse)
+        pulse.pop('measured_cost_calls',None)
+        if not getattr(live,'supports_cache',False) or getattr(live,'supports_pulse',0)!=6:
+            pulse.pop('provider_cache',None)
+        if not getattr(live,'supports_prior',False):
+            pulse.pop('prior_cost',None)
+        if 'targets' in pulse:
+            limit = 61 if getattr(live,'extended_targets',False) else 59
+            if not getattr(live,'supports_target_names',False):
+                limit = 39
+            pulse['targets'] = [[d,20 if k>limit else k,n] for d,k,n in pulse['targets']]
+    level = getattr(live,'supports_pulse',0)
+    if level == 6:
         if pulse:
-            live.data['pulse'] = pulse
+            fields = {'costs':'supports_costs', 'carried':'supports_carried', 'briefs':'supports_briefs',
+                      'tests_passed':'supports_tests'}
+            public = {k:v for k,v in pulse.items()
+                      if k not in fields or getattr(live,fields[k],False)}
+            live.data['pulse'] = public
+            if 'provider_cache' in public and len(live._encode()) > 8192:
+                del public['provider_cache']
+            if 'briefs' in public and len(live._encode()) > 8192:
+                del public['briefs']
+            if 'costs' in public and len(live._encode()) > 8192:
+                del public['costs']
+        return
+    if pulse and level == 5:
+        live.data['pulse'] = {k:v for k,v in pulse.items() if k not in ('locale','deps','briefs','carried','tests_passed','costs')}
+    if pulse and level != 5:
+        omit = {'orchestrator','locale','deps','briefs','carried','tests_passed','costs'}
+        if level != 4:
+            omit.add('reuse')
+        if level not in (3,4):
+            omit.update(('precedence','interruption'))
+        if level not in (2,3,4):
+            omit.add('targets')
+        live.data['pulse'] = {k:v for k,v in pulse.items() if k not in omit}
+    if pulse and level == 5 and 'orchestrator' in pulse and len(live._encode())+3 > MAX_BYTES:
+        live.data['pulse'] = {k:v for k,v in live.data['pulse'].items() if k != 'orchestrator'}
+    if pulse and (not level or len(live._encode())+3 > MAX_BYTES):
+        live.data.pop('pulse')
 
 
 def update(frame, reason=None):
@@ -63,18 +121,27 @@ def update(frame, reason=None):
 
 
 def initialize(live, prior, plan):
-    live.supports_pulse = supported(live.socket)
+    live.supports_briefs = False
+    live.supports_pulse = supported(live.socket, live)
     live.data['pulse'] = prior.get('pulse') or dict(
         usage=[None]*3, audit='pending' if plan['mode']=='code' else 'na',
         reason='none', timings=[])
+    if 'locale' in plan:
+        live.data['pulse']['locale'] = plan['locale']
+    if not prior:
+        from orchestrator_profile import current
+        profile = current()
+        if profile:
+            live.data['pulse']['orchestrator'] = profile
     if plan['mode']=='code':
         from target_scope import describe
-        live.data['pulse']['targets'] = [describe(t['files']) for t in plan['tasks']]
+        live.data['pulse']['targets'] = [describe(t['files'],names=getattr(live,'supports_target_names',False)) for t in plan['tasks']]
 
 
 @contextmanager
-def measure(peers, stage, role):
-    # Reuse the transport's normalized token observer; keep only aggregate counts.
+def measure(peers, stage, role, lane):
+    from call_cost import estimate, accumulate
+    key = (stage,lane,peers.turn(stage,lane))
     from cgo_usage import record
     with TemporaryDirectory(dir=peers.folder) as tmp:
         path = Path(tmp)/'sample'
@@ -88,9 +155,21 @@ def measure(peers, stage, role):
                 sample = None
             with peers.lock:
                 pulse = peers.live.data['pulse']
+                from provider_cache import observe
+                observe(pulse,role,sample,peers.measured)
+                accumulate(peers.live.data,key,estimate(role,sample))
+                pulse['measured_cost_calls'] = peers.measured + 1
                 samples = [sample]
                 if peers.measured:
                     samples.append(dict(zip(('input','output','cached'),pulse['usage'])))
                 counts = totals(samples)
                 pulse['usage'] = [counts[k] for k in ('input','output','cached')]
                 peers.measured += 1
+
+
+def test_total(report):
+    if report.get('state')!='verified':
+        return 0
+    return sum(item['tests_passed'] for item in report.get('checks',[])
+               if item.get('state')=='verified' and type(item.get('tests_passed')) is int
+               and item['tests_passed']>0)

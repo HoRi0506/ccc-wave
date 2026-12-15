@@ -17,6 +17,17 @@ class DescribeContractTests(unittest.TestCase):
             self.assertIs(type(value), int)
         self.assertEqual(result, expected)
 
+    def test_extended_names_are_opt_in_and_match_exactly(self):
+        for i, name in enumerate(['sol_cost.py', 'opus_cost.py', 'test_cost.py',
+                                  'call_cost.py', 'pulse.py', 'test_call_cost.py']):
+            path = 'private/wave/' + name
+            self.assertEqual(describe([path]), [10, 20, 1])
+            self.assertEqual(describe([path], names=True), [10, 40 + i, 1])
+            self.assertEqual(describe(['client_' + name], names=True), [0, 20, 1])
+        self.assertEqual(describe(['tests/conftest.py'], names=True), [2, 59, 1])
+        self.assertEqual(describe(['pulse.py', 'plan.py'], names=True), [0, 20, 2])
+        self.assertEqual(describe(['고객/비공개.py'], names=True), [0, 20, 1])
+
     def test_every_folder_index(self):
         folders = [
             '', 'src', 'tests', 'app', 'lib', 'api', 'web', 'server',

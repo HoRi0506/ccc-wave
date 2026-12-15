@@ -163,6 +163,8 @@ def check_group(root, env, group, files, checks):
         item["exit_code"] = done.returncode
         if done.returncode:
             if ("pytest" in args and (done.returncode == 5 or "No module named pytest" in output)
+                    or (detector == "unittest" and done.returncode == 5
+                        and re.search(r"^Ran 0 tests in ", output, re.M))
                     or "Unable to locate a Java Runtime" in output):
                 item["detail"] = "tool or tests unavailable"
             else:

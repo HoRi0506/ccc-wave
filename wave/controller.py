@@ -16,6 +16,13 @@ def private(folder):
 def dispatch(args):
     import flow
     action, *tail = args
+    assigned = action in ('ready-assigned','run-assigned','replan-assigned','replan-ready-assigned')
+    table = None
+    if assigned:
+        require(len(tail)==4,'expected PLAN TABLE SHA RUN')
+        action = action[:-len('-assigned')]
+        table = (load(Path(tail[1])),tail[2])
+        tail = [tail[0],tail[3]]
     revised = action in ('replan', 'replan-ready')
     if (revised or action in ('ready','run')) and len(tail) == 2:
         plan = load(Path(tail[0]))
@@ -33,7 +40,7 @@ def dispatch(args):
             require(not folder.is_relative_to(Path(plan['root']).resolve()), 'run outside project')
         if not revised:
             folder.mkdir(mode=0o700)
-        approval = flow.ready(plan, folder, revised=revised)
+        approval = flow.ready(plan, folder, revised=revised, assignment=table)
         if revised:
             folder = Path(approval['run'])
         if action in ('ready', 'replan-ready'):
@@ -44,9 +51,18 @@ def dispatch(args):
         return result
     folder = Path(tail[0])
     private(folder)
+    if action == 'status' and len(tail)==1:
+        from run_events import snapshot
+        return snapshot(folder)
+    if action == 'await-change' and len(tail)==2:
+        from run_events import change
+        return change(folder,int(tail[1]))
     if action == 'sync' and len(tail) == 1:
         from completion import sync
         return sync(folder, flow.finish)
+    if action == 'await-children' and len(tail)==1:
+        from child_watch import await_children
+        return await_children(folder)
     if action == 'recover' and len(tail) == 1:
         from recovery import recover
         return recover(folder)
@@ -62,9 +78,10 @@ def dispatch(args):
 def main(args):
     os.umask(0o077)
     if not args or args[0] in ('--help','help'):
-        print('wave scan ROOT | query ROOT FILE OP LINE COLUMN | checks ROOT FILE... | '
+        print('wave preview-graph JSON | preview-grouping PLAN | policy | ready-assigned/run-assigned PLAN TABLE SHA RUN | roles [ID] | assign PLAN | check-assign PLAN TABLE SHA | scan ROOT | query ROOT FILE OP LINE COLUMN | checks ROOT FILE... | '
               'merge LEVEL JSON... | ready/run PLAN NEW_RUN | go RUN HEAD | '
-              'sync RUN | recover RUN | replan-ready/replan PLAN PREVIOUS_RUN | '
+              'archive-list RUN... | archive-preview RUN DAYS | archive-copy RUN DAYS SNAPSHOT NEW_FILE | archive-restore FILE SHA256 NEW_DIR | '
+              'status RUN | await-change RUN SEQ | sync RUN | await-children RUN | recover RUN | replan-ready/replan PLAN PREVIOUS_RUN | '
               'test-trusted RUN HEAD RESULT_HASH | finish RUN HEAD RESULT_HASH clear/anchor')
         return 0
     direct = {'scan':'language','query':'language','checks':'checks','merge':'research'}
@@ -73,10 +90,34 @@ def main(args):
         return subprocess.call([sys.executable,'-EsB',str(script),
                                *(args[1:] if args[0]=='checks' else args)])
     try:
+        if args[0].startswith('archive-'):
+            from run_archive import command
+            print(json.dumps(command(args)))
+            return 0
+        if args[0] == 'preview-grouping':
+            from grouping import preview
+            require(len(args) == 2, 'expected a code plan')
+            print(json.dumps(preview(load(Path(args[1])))))
+            return 0
+        if args[0] == 'preview-graph':
+            from graph_preview import preview
+            require(len(args) == 2, 'expected a task list file')
+            print(json.dumps(preview(load(Path(args[1])))))
+            return 0
+        if args[0] in ('policy','roles','assign','check-assign'):
+            from assignment import command
+            print(json.dumps(command(args),ensure_ascii=False))
+            return 0
+        if args[0] in ('status','await-change'):
+            print(json.dumps(dispatch(args)))
+            return 0
         from ccc_preview import connect_viewer
         connect_viewer()
         print(json.dumps(dispatch(args), ensure_ascii=False))
         return 0
+    except BlockingIOError:
+        print(json.dumps(dict(state='anchor', reason='runner busy; inspect status')))
+        return 1
     except FileExistsError:
         print(json.dumps(dict(state='anchor', reason='stage already reserved; inspect existing run')))
         return 1
