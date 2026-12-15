@@ -35,13 +35,16 @@ def brief(plan, roles, head):
                     'Trusted integration uses a copy and a second opposite-provider review. No apply.'))
 
 
-def ready(plan, folder):
+def ready(plan, folder, *, revised=False):
     labels = for_plan(plan)
     plan = {k:v for k,v in plan.items() if k != "titles"}
     scope = binding(plan, folder)
     roles, originals = prepare(plan)
     pins = images()
     snapshot = dict(titles=labels, scope=scope, plan=plan, roles=roles, originals=digest(originals), images=pins)
+    if revised:
+        from recovery import reserve
+        folder = reserve(folder, snapshot)
     head = digest(snapshot)
     save(folder/'plan.json', snapshot)
     peers = Peers(folder, pins, budget(plan, roles))
@@ -51,7 +54,10 @@ def ready(plan, folder):
         peers.event('result','anchor')
         raise
     save(folder/'approved.json', head)
-    return dict(state='ready', head=head, roles=roles)
+    approval = dict(state='ready', head=head, roles=roles)
+    if revised:
+        approval['run'] = str(folder)
+    return approval
 
 
 def research_review(peers, plan, roles, raw):
@@ -139,6 +145,9 @@ def go(folder, head):
 
 
 def finish(folder, head, result_hash, status):
+    # Clear is the final display label. Keep the verified wire receipt compatible.
+    if status == 'clear':
+        status = 'verified'
     snap, _ = bound(folder, head)
     result = load(folder/'result.json')
     require(digest(result) == result_hash and status in ('verified','anchor'), 'invalid result')

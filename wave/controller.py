@@ -16,21 +16,37 @@ def private(folder):
 def dispatch(args):
     import flow
     action, *tail = args
-    if action in ('ready','run') and len(tail) == 2:
+    revised = action in ('replan', 'replan-ready')
+    if (revised or action in ('ready','run')) and len(tail) == 2:
         plan = load(Path(tail[0]))
         folder = Path(tail[1])
-        private(folder.parent)
+        if revised:
+            private(folder)
+            from recovery import inspect_run
+            _, _, target = inspect_run(folder)
+            private(target.parent)
+        else:
+            private(folder.parent)
         if plan.get('mode') == 'code':
             from session_scope import binding
             binding(plan,folder)
             require(not folder.is_relative_to(Path(plan['root']).resolve()), 'run outside project')
-        folder.mkdir(mode=0o700)
-        approval = flow.ready(plan, folder)
-        if action == 'ready':
+        if not revised:
+            folder.mkdir(mode=0o700)
+        approval = flow.ready(plan, folder, revised=revised)
+        if revised:
+            folder = Path(approval['run'])
+        if action in ('ready', 'replan-ready'):
             return approval
-        return dict(flow.go(folder, approval['head']), head=approval['head'])
+        result = dict(flow.go(folder, approval['head']), head=approval['head'])
+        if revised:
+            result['run'] = str(folder)
+        return result
     folder = Path(tail[0])
     private(folder)
+    if action == 'recover' and len(tail) == 1:
+        from recovery import recover
+        return recover(folder)
     if action == 'go' and len(tail) == 2:
         return flow.go(folder, tail[1])
     if action == 'test-trusted' and len(tail) == 3:
@@ -45,7 +61,8 @@ def main(args):
     if not args or args[0] in ('--help','help'):
         print('wave scan ROOT | query ROOT FILE OP LINE COLUMN | checks ROOT FILE... | '
               'merge LEVEL JSON... | ready/run PLAN NEW_RUN | go RUN HEAD | '
-              'test-trusted RUN HEAD RESULT_HASH | finish RUN HEAD RESULT_HASH verified/anchor')
+              'recover RUN | replan-ready/replan PLAN PREVIOUS_RUN | '
+              'test-trusted RUN HEAD RESULT_HASH | finish RUN HEAD RESULT_HASH clear/anchor')
         return 0
     direct = {'scan':'language','query':'language','checks':'checks','merge':'research'}
     if args[0] in direct:

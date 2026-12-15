@@ -1,0 +1,156 @@
+"""Handoff of a managed macOS viewer. No worker or editor process control."""
+import ctypes
+import hashlib
+from http.client import HTTPConnection
+import json
+import os
+from pathlib import Path
+import signal
+import socket
+import subprocess
+import sys
+import time
+from urllib.parse import urlsplit
+
+SCRIPTS = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(SCRIPTS))
+import dashboard
+
+
+def owner(server, endpoint, port):
+    """Require a unique listener, exact executable, owner and socket directory."""
+    result = subprocess.check_output(
+        ['/usr/sbin/lsof','-nP','-t','-a',f'-iTCP:{port}','-sTCP:LISTEN'],
+        stderr=subprocess.DEVNULL, timeout=5)
+    pid = int(result.strip())
+    if pid <= 1:
+        raise ValueError()
+    path = ctypes.create_string_buffer(4096)
+    proc = ctypes.CDLL('/usr/lib/libproc.dylib')
+    if proc.proc_pidpath(pid, path, len(path)) <= 0 or path.value != os.fsencode(server):
+        raise ValueError()
+    details = subprocess.check_output(
+        ['/bin/ps','-ww','-p',str(pid),'-o','uid=,command='], timeout=5).decode().split(None,1)
+    if details != [str(os.getuid()), f'{server} {Path(endpoint).parent}\n']:
+        raise ValueError()
+    return pid
+
+
+def busy(snapshot):
+    return any(row[3] in ('running','reserved','saved')
+               for entry in snapshot['entries'] if not entry['frame']['demo']
+               for row in entry['frame']['rows'])
+
+
+def idle(url, wait):
+    address = urlsplit(url)
+    client = HTTPConnection('127.0.0.1',address.port,timeout=12 if wait else 3)
+    try:
+        client.request('GET','/events',headers={'Authorization':'Bearer '+address.fragment})
+        with client.getresponse() as response:
+            if response.status != 200:
+                raise ValueError()
+            for line in response:
+                if line.startswith(b'data: '):
+                    state = json.loads(line[6:])
+                    if not busy(state):
+                        return state
+                    if not wait:
+                        return None
+    finally:
+        client.close()
+    raise ValueError()
+
+
+def saved(fd, key, state):
+    if not state['entries']:
+        return True
+    name = 'checkpoint-'+hashlib.sha256(key.encode()).hexdigest()+'.json'
+    # SSE may be published just before the atomic checkpoint rename.
+    for _ in range(50):
+        try:
+            data = dashboard._read_private(fd,name,262144)
+            if data and json.loads(data)['version'] == state['version']:
+                return True
+        except FileNotFoundError:
+            pass
+        time.sleep(.02)
+    return False
+
+
+def restore_aliases(state, endpoint):
+    # Pre-0.0.8 checkpoints omitted waiting conversations.
+    if 'disconnected' in state:
+        return
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as channel:
+        channel.settimeout(1)
+        for alias in reversed(state.get('sessions', [])):
+            channel.sendto(json.dumps({'presence':alias}).encode(),endpoint)
+
+
+def handoff(fd, old, viewer, pid):
+    url, endpoint = viewer
+    addr = urlsplit(url)
+    if not dashboard._lock(fd) or dashboard.shared_viewer() != viewer:
+        return False
+    root = SCRIPTS.parent
+    if (root.parent/'current').resolve() != root or not dashboard._server():
+        return False
+    state = idle(url,False)
+    if state is None or not saved(fd,addr.fragment,state):
+        return False
+    if owner(old,endpoint,addr.port) != pid or idle(url,False) != state:
+        return False
+    os.kill(pid, signal.SIGTERM)
+    for _ in range(100):
+        if dashboard._probe(endpoint) != 'live':
+            break
+        time.sleep(.02)
+    else:
+        return False
+    key_path = str(Path.home().joinpath(*dashboard.SHARED_PARTS,'key'))
+    try:
+        if dashboard._recover(endpoint,addr.fragment,key_path):
+            restore_aliases(state, endpoint)
+            return True
+    finally:
+        if dashboard._probe(endpoint) != 'live':
+            dashboard.SERVER = old
+            dashboard._recover(endpoint,addr.fragment,key_path)
+    return False
+
+
+def upgrade(wait=False):
+    viewer = dashboard.shared_viewer()
+    if not viewer:
+        return 'offline'
+    root = SCRIPTS.parent
+    previous = (root.parent/'previous').resolve(strict=True)
+    if previous.parent != root.parent or not previous.name.startswith('build-'):
+        raise ValueError()
+    old = previous/'target/ccc-shared/ccc_dashboard'
+    if old.read_bytes() == dashboard.SERVER.read_bytes():
+        return 'unchanged'
+    pid = owner(old, viewer[1], urlsplit(viewer[0]).port)
+    if idle(viewer[0],wait) is None:
+        subprocess.Popen([sys.executable,'-EsB',__file__,'--idle'],cwd='/',
+                         start_new_session=True,stdin=subprocess.DEVNULL,
+                         stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
+                         env={'HOME':str(Path.home()),'PATH':'/usr/bin:/bin'})
+        return 'waiting for active work to finish'
+    fd = dashboard._shared_dir()
+    try:
+        return 'updated' if handoff(fd,old,viewer,pid) else 'deferred'
+    finally:
+        os.close(fd)
+
+
+if __name__ == '__main__':
+    try:
+        status = upgrade(sys.argv[1:]==['--idle'])
+    except Exception:
+        status = 'deferred'
+    if status == 'deferred':
+        print('Dashboard update deferred. Finish work and restart the viewer.')
+    elif status != 'offline':
+        print('Dashboard:', status)
