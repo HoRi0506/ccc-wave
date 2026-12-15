@@ -85,7 +85,8 @@ def commands(group, sources, root):
         yield [sys.executable, "-B", "-m", "py_compile", *sources], None
         tests = "tests" if (root / "tests").is_dir() else "."
         if use_pytest(root):
-            yield [sys.executable, "-B", "-m", "pytest", "-q"], r"(\d+) passed"
+            from tool_paths import pytest_python
+            yield [pytest_python() or sys.executable, "-B", "-m", "pytest", "-q"], r"(\d+) passed"
         else:
             yield [sys.executable, "-B", "-m", "unittest", "discover", "-s", tests], "unittest"
     elif group == "native":
@@ -138,8 +139,8 @@ def passed(detector, output, root):
 
 
 def environment(root, source):
-    paths = [p for p in os.get_exec_path() if Path(p).is_absolute()
-             and not Path(p).resolve().is_relative_to(source)]
+    from tool_paths import paths as resolved_paths
+    paths = resolved_paths(source) if os.environ.get("PATH") else []
     return dict(PATH=os.pathsep.join(paths), HOME=str(root.parent), TMPDIR=str(root.parent),
                 RUSTUP_HOME=str(Path.home() / ".rustup"), GOPROXY="off", GOTOOLCHAIN="local",
                 PYTHONNOUSERSITE="1", PYTEST_DISABLE_PLUGIN_AUTOLOAD="1", LC_ALL="C")

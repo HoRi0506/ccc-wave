@@ -9,6 +9,7 @@ from itertools import chain
 from pathlib import Path
 
 import lsp_client
+from tool_paths import paths
 
 PROFILES = {
     "python": ("py pyi", ["pyright-langserver", "--stdio"]),
@@ -22,7 +23,7 @@ PROFILES = {
 }
 EXT = {"." + ext: key for key, (exts, _) in PROFILES.items() for ext in exts.split()}
 BUILD = set(("Cargo.toml CMakeLists.txt Makefile pom.xml build.gradle build.gradle.kts "
-             "package.json tsconfig.json go.mod pyproject.toml setup.py requirements.txt "
+             "package.json tsconfig.json go.mod pytest.ini ruff.toml setup.cfg tox.ini pyproject.toml setup.py requirements.txt "
              "compile_commands.json").split())
 IGNORE = set(("build dist target vendor out node_modules venv env __pycache__ coverage "
               "generated third_party bin obj DerivedData").split())
@@ -30,11 +31,7 @@ OPS = ("definition", "hover", "references", "symbols", "documentSymbol")
 
 
 def environment(root):
-    entries = []
-    for item in os.get_exec_path():
-        directory = Path(item)
-        if directory.is_absolute() and not directory.resolve().is_relative_to(root):
-            entries.append(str(directory))
+    entries = paths(root)
     return {**os.environ, "PATH": os.pathsep.join(entries)}
 
 
@@ -129,7 +126,7 @@ def fallback(root, path, row, offset, env):
     return "rg" if rg else "text", matches, limited
 
 
-def query(root, relative, op, line, col):
+def query(root, relative, op, line, col, env=None):
     rel = Path(relative)
     path = root / rel
     if (rel.is_absolute() or not all(map(allowed, rel.parts)) or rel.suffix not in EXT
@@ -139,7 +136,7 @@ def query(root, relative, op, line, col):
     text = path.read_text(encoding="utf-8")
     row, offset = position(text, line, col)
     language = EXT[path.suffix]
-    env = environment(root)
+    env = env or environment(root)
     name, *options = PROFILES[language][1]
     executable = tool(root, env, name)
     response = {"language": language, "operation": op, "server": name}
