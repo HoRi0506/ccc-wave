@@ -191,7 +191,7 @@ class Peers:
                              data)
         from pulse import measure
         from child_watch import tracking
-        with measure(self, display, role), tracking(self.folder):
+        with measure(self, display, role, lane), tracking(self.folder):
             try:
                 session, reply = invoke(dict(images=self.pins), dict(role, task_id=str(lane), role=display),
                                         prompt, stopped)

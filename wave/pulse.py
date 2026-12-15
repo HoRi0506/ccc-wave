@@ -28,6 +28,7 @@ def supported(endpoint, live=None):
                     return 3
                 if reply.getheader('X-CCC-Graph') == '1':
                     if live is not None:
+                        live.supports_costs = reply.getheader('X-CCC-Costs') == '1'
                         live.supports_tests = reply.getheader('X-CCC-Tests') == '1'
                         live.supports_carried = reply.getheader('X-CCC-Carried') == '1'
                         live.supports_briefs = reply.getheader('X-CCC-Briefs') == '1'
@@ -49,22 +50,24 @@ def wire(live):
     if level == 6:
         try:
             if pulse:
-                fields = {'carried':'supports_carried', 'briefs':'supports_briefs',
+                fields = {'costs':'supports_costs', 'carried':'supports_carried', 'briefs':'supports_briefs',
                           'tests_passed':'supports_tests'}
                 public = {k:v for k,v in pulse.items()
                           if k not in fields or getattr(live,fields[k],False)}
                 live.data['pulse'] = public
                 if 'briefs' in public and len(live._encode()) > 8192:
                     del public['briefs']
+                if 'costs' in public and len(live._encode()) > 8192:
+                    del public['costs']
             yield
         finally:
             if pulse:
                 live.data['pulse'] = pulse
         return
     if pulse and level == 5:
-        live.data['pulse'] = {k:v for k,v in pulse.items() if k not in ('locale','deps','briefs','carried','tests_passed')}
+        live.data['pulse'] = {k:v for k,v in pulse.items() if k not in ('locale','deps','briefs','carried','tests_passed','costs')}
     if pulse and level != 5:
-        omit = {'orchestrator','locale','deps','briefs','carried','tests_passed'}
+        omit = {'orchestrator','locale','deps','briefs','carried','tests_passed','costs'}
         if level != 4:
             omit.add('reuse')
         if level not in (3,4):
@@ -118,8 +121,9 @@ def initialize(live, prior, plan):
 
 
 @contextmanager
-def measure(peers, stage, role):
-    # Reuse the transport's normalized token observer; keep only aggregate counts.
+def measure(peers, stage, role, lane):
+    from call_cost import estimate, accumulate
+    key = (stage,lane,peers.turn(stage,lane))
     from cgo_usage import record
     with TemporaryDirectory(dir=peers.folder) as tmp:
         path = Path(tmp)/'sample'
@@ -133,6 +137,7 @@ def measure(peers, stage, role):
                 sample = None
             with peers.lock:
                 pulse = peers.live.data['pulse']
+                accumulate(peers.live.data,key,estimate(role,sample))
                 samples = [sample]
                 if peers.measured:
                     samples.append(dict(zip(('input','output','cached'),pulse['usage'])))
