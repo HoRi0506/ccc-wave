@@ -4,7 +4,7 @@
 
 **Plan in Codex. Delegate to Codex and Claude. Review each change across providers.**
 
-[한국어](README.ko.md) · [0.0.8 preview](https://github.com/HoRi0506/ccc-wave/releases/tag/wave-cli-0.0.8) · [Install](#install-or-update-the-preview) · [License](LICENSE)
+[한국어](README.ko.md) · [0.0.9 preview](https://github.com/HoRi0506/ccc-wave/releases/tag/wave-cli-0.0.9) · [Install](#install-or-update-the-preview) · [License](LICENSE)
 
 CCC Wave coordinates scoped code changes and evidence-based research from a Codex conversation. Follow the work in a local dashboard and inspect the reviewed proposal before applying it.
 
@@ -21,6 +21,13 @@ flowchart LR
   I --> R[Codex summary]
 ```
 
+## What’s new in 0.0.9
+
+- Select a block to see its assigned model, reviewer, elapsed time and correction history. **Plan target** describes planned scope. Only common names are shown. Other file names are summarized by language and count.
+- **Plan check** compares assignments, call order and review records for code tasks. **Clear** means the orchestrator finished its review. Check separately whether changes were applied to the original files.
+- **Cache hit** divides cached input by total input for delegated calls. It excludes the main conversation. Missing counters display **N/A**.
+- If the dashboard misses completion, use `$csetup` in the same conversation. CCC reconciles stored receipts without calling a model again. Disconnecting another conversation with `$cclose` keeps current work running.
+
 ## Multiple conversations on one dashboard
 
 The dark dashboard shows mixed Korean and English labels, local request times and a Latest marker. Older records use Updated when their start time is unknown. Refresh open tabs after updating. Run `ccc-wave doctor` to check the running viewer.
@@ -35,7 +42,7 @@ Use `$csetup` in each Codex conversation to load the existing dashboard and conn
 
 ## Install or update the preview
 
-Use a native Apple Silicon terminal on macOS 15+ with system Python 3.9+. Finish active tasks and run the same command for installation and updates. The [installer](install.sh) downloads about 3.3 MB, verifies SHA-256 and the launcher version, then runs setup. Installation requires no compilation or administrator access.
+Use a native Apple Silicon terminal on macOS 15+ with system Python 3.9+. Finish active tasks and run the same command for installation and updates. The [installer](install.sh) downloads about 3.4 MB, verifies SHA-256 and the launcher version, then runs setup. Installation requires no compilation or administrator access.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install.sh | /bin/sh

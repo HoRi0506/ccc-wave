@@ -22,6 +22,12 @@ class Fixture:
     def __init__(self,*args):
         self.cancel = threading.Event()
 
+    def verify(self, *args):
+        pass
+
+    def complete(self,status):
+        return "pending"
+
     def event(self,*args):
         pass
 

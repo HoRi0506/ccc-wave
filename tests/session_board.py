@@ -47,7 +47,7 @@ def exercise(binary, home):
             sys.path.insert(0,str(runtime/'scripts/wave'))
             from public_labels import captions
             from board_health import probe
-            assert probe(url.port)=='0.0.8'
+            assert probe(url.port)=='0.0.9'
             os.environ['HOME']=str(home)
             os.environ['CCC_LIVE_SOCKET']=str(endpoint)
             os.environ.pop('CCC_LIVE_DEMO',None)

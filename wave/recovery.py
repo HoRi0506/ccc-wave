@@ -43,6 +43,12 @@ def recover(folder):
 
 
 def reserve(folder, snapshot):
+    from completion import locked
+    with locked(folder):
+        return _reserve(folder, snapshot)
+
+
+def _reserve(folder, snapshot):
     previous, frame, target = inspect_run(folder)
     require(eligible(previous, snapshot, frame), 'session, project, mode or request changed')
     snapshot.update(revision=frame['revision'] + 1, previous_head=digest(previous))

@@ -28,12 +28,25 @@ def can_correct(response):
             and len(encode(findings))<=16384)
 
 
+def bad_format(reply):
+    # Never attempt to repair a write outside the declared files.
+    return isinstance(reply,dict) and not isinstance(reply.get('files'),dict)
+
+
 def propose(peers, lane, roles, task, sources, instruction, repair):
     worker, reviewer = roles
     packet = dict(task=task,sources=sources)
     for turn in range(2):
-        reply = validate(peers.call('work',lane,worker,instruction,packet),sources)
-        if turn:
+        raw = peers.call('work',lane,worker,instruction,packet)
+        if bad_format(raw) and repair and not turn:
+            peers.reason = 'format'
+            peers.event('work','failed',lane,worker)
+            peers.next_turn(lane)
+            packet['format_retry'] = True
+            instruction += ' Your previous envelope lacked a files object. Return only the required files object.'
+            continue
+        reply = validate(raw,sources)
+        if 'previous' in packet:
             require(reply != packet['previous'],'unchanged correction')
         peers.event('work','verified',lane,worker)
         try:

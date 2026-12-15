@@ -44,6 +44,9 @@ def dispatch(args):
         return result
     folder = Path(tail[0])
     private(folder)
+    if action == 'sync' and len(tail) == 1:
+        from completion import sync
+        return sync(folder, flow.finish)
     if action == 'recover' and len(tail) == 1:
         from recovery import recover
         return recover(folder)
@@ -61,7 +64,7 @@ def main(args):
     if not args or args[0] in ('--help','help'):
         print('wave scan ROOT | query ROOT FILE OP LINE COLUMN | checks ROOT FILE... | '
               'merge LEVEL JSON... | ready/run PLAN NEW_RUN | go RUN HEAD | '
-              'recover RUN | replan-ready/replan PLAN PREVIOUS_RUN | '
+              'sync RUN | recover RUN | replan-ready/replan PLAN PREVIOUS_RUN | '
               'test-trusted RUN HEAD RESULT_HASH | finish RUN HEAD RESULT_HASH clear/anchor')
         return 0
     direct = {'scan':'language','query':'language','checks':'checks','merge':'research'}

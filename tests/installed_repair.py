@@ -47,14 +47,61 @@ def exercise(home,binary):
         result=flow.integrate(run,head,digest)
         assert result['calls']==7 and not result['applied']
         flow.finish(run,head,digest,'verified')
+        assert stages==['odyssey','confirm','work','review','work','review','final']
+        for case in ['format','tamper','order','missing']:
+            stages.clear()
+            run=home/case
+            run.mkdir()
+            def simulate(bundle,role,prompt,stop):
+                if role['role']=='work' and case=='format' and 'work' not in stages:
+                    stages.append('work')
+                    return 'malformed',dict(unexpected='private')
+                if case=='format' and role['role']=='work':
+                    assert json.loads(prompt)['input']['format_retry'] is True
+                    assert b'private' not in prompt
+                    stages.append('work')
+                    return 'replacement',dict(files={src.name:initial+'# corrected\n'})
+                if case=='format' and role['role']=='review':
+                    stages.append('review')
+                    return 'reviewed',dict(verdict='pass',findings=[])
+                return reply(bundle,role,prompt,stop)
+            with patch.object(cgo_peer,'invoke',simulate):
+                head=flow.ready(plan,run)['head']
+                digest=flow.go(run,head)['result_hash']
+                receipt=run/('review-1-repair.json' if case=='format' else 'review-1.json')
+                data=json.loads(receipt.read_bytes())
+                if case=='format':
+                    flow.integrate(run,head,digest)
+                    flow.finish(run,head,digest,'verified')
+                    assert stages==['odyssey','confirm','work','work','review','final']
+                    assert json.loads((run/'frame.json').read_bytes())['pulse']['audit']=='pass'
+                    continue
+                if case=='missing':
+                    receipt.unlink()
+                else:
+                    if case=='order':
+                        data['ordinal']=3
+                    else:
+                        data['role']['effort']='medium'
+                    receipt.write_text(json.dumps(data))
+                try:
+                    flow.integrate(run,head,digest)
+                except ValueError as e:
+                    assert str(e)=='execution mismatch'
+                else:
+                    raise AssertionError('accepted incorrect receipt')
+                assert not (run/'integrated.json').exists()
+                assert not (run/'checks.json').exists() and 'final' not in stages
+                assert json.loads((run/'frame.json').read_bytes())['pulse']['audit']=='conflict'
+        run=home/'run'
     assert src.read_text()==initial
-    assert stages==['odyssey','confirm','work','review','work','review','final']
+    assert stages==['odyssey','confirm','work','review','work','review']
     frame=json.loads((run/'frame.json').read_bytes())
     assert frame['calls']==frame['limit']==7
     for stage in ('review','work'):
         assert (run/(stage+'-1.json')).read_bytes()!=(run/(stage+'-1-repair.json')).read_bytes()
         assert any(r[:4]==[stage,1,1,'verified'] for r in frame['rows'])
-    print('PASS one correction, fresh review, separate receipts, no apply')
+    print('PASS correction, format recovery, preflight rejection for role, order and missing receipts')
 
 
 if __name__=='__main__':

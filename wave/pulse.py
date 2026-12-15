@@ -1,0 +1,96 @@
+"""Bounded public statistics. No paths, prompts, provider identifiers or raw errors."""
+from contextlib import contextmanager
+from http.client import HTTPConnection, HTTPException
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import time
+from urllib.parse import urlsplit
+
+from plan import load
+from usage_totals import totals
+
+
+def supported(endpoint):
+    if not endpoint:
+        return False
+    from dashboard import shared_viewer
+    viewer = shared_viewer(expected_endpoint=endpoint)
+    if not viewer:
+        return False
+    client = HTTPConnection('127.0.0.1',urlsplit(viewer[0]).port,timeout=1)
+    try:
+        client.request('GET','/')
+        with client.getresponse() as reply:
+            if reply.status != 200 or reply.getheader('X-CCC-Pulse') != '1':
+                return False
+            return 2 if reply.getheader('X-CCC-Targets') == '1' else 1
+    except (OSError, HTTPException):
+        return False
+    finally:
+        client.close()
+
+
+@contextmanager
+def wire(live):
+    # Old viewers reject unknown keys. Preserve the full local record either way.
+    from cgo_live import MAX_BYTES
+    pulse = live.data.get('pulse')
+    if pulse and getattr(live,'supports_pulse',False) != 2:
+        live.data['pulse'] = {k:v for k,v in pulse.items() if k!='targets'}
+    if pulse and (not getattr(live,'supports_pulse',False) or len(live._encode())+3 > MAX_BYTES):
+        live.data.pop('pulse')
+    try:
+        yield
+    finally:
+        if pulse:
+            live.data['pulse'] = pulse
+
+
+def update(frame, reason=None):
+    pulse = frame['pulse']
+    if reason:
+        pulse['reason'] = reason
+    now = time.time_ns()//1000000
+    timings = pulse['timings']
+    for i,row in enumerate(frame['rows']):
+        if i >= len(timings):
+            timings.append([None,None])
+        elapsed,start = timings[i]
+        if row[3]=='running' and start is None:
+            timings[i] = [None,now]
+        elif row[3]!='running' and start is not None:
+            timings[i] = [max(0,now-start),None]
+
+
+def initialize(live, prior, plan):
+    live.supports_pulse = supported(live.socket)
+    live.data['pulse'] = prior.get('pulse') or dict(
+        usage=[None]*3, audit='pending' if plan['mode']=='code' else 'na',
+        reason='none', timings=[])
+    if plan['mode']=='code':
+        from target_scope import describe
+        live.data['pulse']['targets'] = [describe(t['files']) for t in plan['tasks']]
+
+
+@contextmanager
+def measure(peers, stage, role):
+    # Reuse the transport's normalized token observer; keep only aggregate counts.
+    from cgo_usage import record
+    with TemporaryDirectory(dir=peers.folder) as tmp:
+        path = Path(tmp)/'sample'
+        try:
+            with record(path, 'plan' if stage=='odyssey' else stage, None, role):
+                yield
+        finally:
+            try:
+                sample = load(path)['usage']
+            except (OSError, ValueError, KeyError):
+                sample = None
+            with peers.lock:
+                pulse = peers.live.data['pulse']
+                samples = [sample]
+                if peers.measured:
+                    samples.append(dict(zip(('input','output','cached'),pulse['usage'])))
+                counts = totals(samples)
+                pulse['usage'] = [counts[k] for k in ('input','output','cached')]
+                peers.measured += 1
