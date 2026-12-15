@@ -38,3 +38,12 @@ class PromptTests(unittest.TestCase):
     def test_reject_nan(self):
         with self.assertRaises(ValueError):
             prompt_bytes('check', {'metric':float('nan')})
+
+    def test_saved_plan_and_in_memory_review_are_byte_identical(self):
+        data = dict(plan=dict(tasks=[dict(size='small', files=['a.py'], done='OK')]),
+                    roles=[[dict(provider='claude', model='opus', effort='high')]],
+                    assignment=dict(context=dict(policy=dict(small='claude',large='codex'))))
+        persisted = json.loads(encode(data))
+        self.assertEqual(prompt_bytes('plan', data), prompt_bytes('plan', persisted))
+        data['plan']['tasks'][0]['files'].append('b.py')
+        self.assertNotEqual(prompt_bytes('plan', data), prompt_bytes('plan', persisted))

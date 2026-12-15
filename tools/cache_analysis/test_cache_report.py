@@ -30,6 +30,53 @@ class SummarizeTests(unittest.TestCase):
         self.assertAlmostEqual(cache_usage.summarize([(8, 8, 1)])["hit"], 1.0)
 
 
+class ValidTests(unittest.TestCase):
+    def test_accepts_well_formed(self):
+        self.assertIs(cache_usage.valid({"input": 10, "cached": 4, "output": 2}), True)
+        self.assertIs(cache_usage.valid({"input": 0, "cached": 0, "output": 0}), True)
+
+    def test_cache_write_optional_or_none(self):
+        base = {"input": 10, "cached": 4, "output": 2}
+        self.assertIs(cache_usage.valid(dict(base, cache_write=3)), True)
+        self.assertIs(cache_usage.valid(dict(base, cache_write=None)), True)
+        self.assertIs(cache_usage.valid(dict(base, cache_write=0)), True)
+
+    def test_other_keys_allowed(self):
+        usage = {"input": 5, "cached": 1, "output": 1, "model": "x", "extra": -3}
+        self.assertIs(cache_usage.valid(usage), True)
+
+    def test_cached_plus_write_bound(self):
+        self.assertIs(cache_usage.valid({"input": 10, "cached": 6, "cache_write": 4, "output": 0}), True)
+        self.assertIs(cache_usage.valid({"input": 10, "cached": 6, "cache_write": 5, "output": 0}), False)
+        self.assertIs(cache_usage.valid({"input": 10, "cached": 10, "output": 0}), True)
+        self.assertIs(cache_usage.valid({"input": 10, "cached": 11, "output": 0}), False)
+        self.assertIs(cache_usage.valid({"input": 0, "cached": 0, "cache_write": 1, "output": 0}), False)
+
+    def test_rejects_non_dict(self):
+        for value in (None, [], (1, 0, 1), "usage", 3):
+            self.assertIs(cache_usage.valid(value), False, value)
+
+    def test_rejects_missing_required_key(self):
+        full = {"input": 10, "cached": 4, "output": 2}
+        for key in full:
+            usage = dict(full)
+            del usage[key]
+            self.assertIs(cache_usage.valid(usage), False, key)
+
+    def test_rejects_bad_counters(self):
+        full = {"input": 10, "cached": 4, "output": 2}
+        for key in full:
+            for bad in (True, False, -1, 1.0, "3", None):
+                usage = dict(full)
+                usage[key] = bad
+                self.assertIs(cache_usage.valid(usage), False, (key, bad))
+
+    def test_rejects_bad_cache_write(self):
+        base = {"input": 10, "cached": 0, "output": 2}
+        for bad in (True, False, -1, 2.0, "1"):
+            self.assertIs(cache_usage.valid(dict(base, cache_write=bad)), False, bad)
+
+
 class SavingTests(unittest.TestCase):
     def test_reduced(self):
         self.assertAlmostEqual(cache_delta.saving(200, 50), 0.75)
@@ -44,6 +91,23 @@ class SavingTests(unittest.TestCase):
     def test_unchanged_and_eliminated(self):
         self.assertAlmostEqual(cache_delta.saving(40, 40), 0.0)
         self.assertAlmostEqual(cache_delta.saving(40, 0), 1.0)
+
+
+class WriteShareTests(unittest.TestCase):
+    def test_ratio(self):
+        self.assertAlmostEqual(cache_delta.write_share(100, 25), 0.25)
+        self.assertAlmostEqual(cache_delta.write_share(3, 1), 1 / 3)
+
+    def test_bounds(self):
+        self.assertAlmostEqual(cache_delta.write_share(40, 0), 0.0)
+        self.assertAlmostEqual(cache_delta.write_share(40, 40), 1.0)
+
+    def test_unknown_written(self):
+        self.assertIsNone(cache_delta.write_share(100, None))
+        self.assertIsNone(cache_delta.write_share(0, None))
+
+    def test_zero_total(self):
+        self.assertIsNone(cache_delta.write_share(0, 0))
 
 
 class CompareTests(unittest.TestCase):

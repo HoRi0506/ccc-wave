@@ -30,6 +30,8 @@ class RoleRefsTests(unittest.TestCase):
             before = digest(data)
             raw = prompt_bytes('review', data)
             self.assertEqual(before, digest(data))
+            restored = json.loads(json.dumps(data, sort_keys=True))
+            self.assertEqual(raw, prompt_bytes('review', restored))
             projected = json.loads(raw)['input']
             ctx = projected['assignment']['context']
             definitions = ctx.pop('role_definitions')

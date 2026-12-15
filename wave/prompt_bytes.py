@@ -7,7 +7,17 @@ def ordered(values, first, last=()):
     return {k: values[k] for k in (*first, *middle, *last) if k in values}
 
 
+def canonical_fields(value):
+    """Match the order of nested JSON objects before and after plan persistence."""
+    if isinstance(value, dict):
+        return {k: canonical_fields(value[k]) for k in sorted(value)}
+    if isinstance(value, (tuple, list)):
+        return [canonical_fields(v) for v in value]
+    return value
+
+
 def prompt_bytes(contract, data):
+    data = canonical_fields(data)
     # Keep role text and source context stable across changes to correction evidence.
     body = ordered(data, ('assignment', 'verification', 'roles', 'sources', 'originals',
                           'task', 'tasks'),
