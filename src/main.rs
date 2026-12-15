@@ -52,7 +52,7 @@ fn run(cmd: Action) -> io::Result<bool> {
         return Ok(doctor::check(&root));
     }
     if !cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-        return Err(io::Error::other("0.0.6-dev requires an Apple Silicon Mac"));
+        return Err(io::Error::other("0.0.6 requires an Apple Silicon Mac"));
     }
     match cmd {
         Action::Setup(args) => runtime::install(&args),
