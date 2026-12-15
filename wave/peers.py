@@ -30,7 +30,10 @@ class Peers:
         self.folder, self.pins = folder, pins
         self.lock = threading.Lock()
         self.cancel = threading.Event()
-        self.live = Live(folder, 1, execution=execution)
+        snapshot = json.loads((folder/'plan.json').read_bytes())
+        from recovery import identity
+        history, revision = identity(folder, snapshot)
+        self.live = Live(history, revision, execution=execution)
         self.live.data['limit'] = limit
         self.frame = folder / 'frame.json'
         if self.frame.exists():
@@ -39,9 +42,9 @@ class Peers:
             if 'titles' in prior:
                 self.live.data['titles'] = prior['titles']
         if self.live.socket and not self.live.data.get('demo'):
-            snapshot = json.loads((folder/'plan.json').read_bytes())
             from board_health import compatibility_titles
             self.live.data['titles'] = compatibility_titles(snapshot['titles'],self.live.socket)
+        self.planned = snapshot['roles'] if len(snapshot['roles']) == 2 else []
         self.turns = {}
         for stage,lane,turn,*_ in self.live.data['rows']:
             if stage=='work':
@@ -68,9 +71,13 @@ class Peers:
                 require(self.calls <= self.live.data['limit'], 'budget exhausted')
             print(stage, lane, status, role.get('model',''), role.get('effort',''),
                   file=sys.stderr, flush=True)
-            event(stage, status, self.live.data['id'], 1)
+            event(stage, status, self.live.data['id'], self.live.data['revision'])
             model = {'codex':'sol','claude':'opus'}.get(role.get('provider'),'none')
             self.live._update(stage, lane, self.turn(stage,lane), status, model, role.get('effort','none'))
+            if stage == 'odyssey' and status == 'verified':
+                for index, (worker, _) in enumerate(self.planned, 1):
+                    owner = {'codex': 'sol', 'claude': 'opus'}[worker['provider']]
+                    self.live._update('work', index, 0, 'pending', owner, worker['effort'])
             self.live.data['calls'] = self.calls
             if stage in ('checks','final'):
                 self.live.data['integrate'] = True
