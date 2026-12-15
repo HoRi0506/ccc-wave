@@ -23,7 +23,7 @@ $csetup Check the project tools and model assignments. Show me the dashboard lin
 
 ## What to expect
 
-**Code changes** · Preview 0.0.9 supports up to two independent proposals on existing files with no overlap. After cross-review, tests run on a temporary copy, followed by a final review of the combined result. This workflow cannot create files or apply changes automatically. Only test trusted projects. The temporary copy does not isolate running code.
+**Code changes** · Preview 0.0.10 supports up to eight assigned code tasks, with up to two running in parallel on separate files. After cross-review, tests run on a temporary copy, followed by a final review of the combined result. This workflow cannot create files or apply changes automatically. Only test trusted projects. The temporary copy does not isolate running code.
 
 **Research** · Workers analyze evidence gathered by Codex. Codex reviews routine findings. For comparisons, the other provider checks disputed or important claims. You can also request review of every claim. Finding new sources requires web access in the host.
 
@@ -35,7 +35,9 @@ $ccc Compare the memory requirements of two object detectors using official docs
 
 ## Dashboard controls, project tools and CLI troubleshooting
 
-## What’s new in 0.0.9
+## What’s new in 0.0.10
+
+- Preview small task groups before assignment. Interrupted runs wait for remaining workers before replanning. Use **Update server** next to **Live**. Storage previews never delete records automatically.
 
 - Select a block to see its assigned model, reviewer, elapsed time and correction history. **Plan target** describes planned scope. Only common names are shown. Other file names are summarized by language and count.
 - **Plan check** compares assignments, call order and review records for code tasks. **Clear** means the orchestrator finished its review. Check separately whether changes were applied to the original files.
