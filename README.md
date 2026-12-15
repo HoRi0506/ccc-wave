@@ -4,7 +4,7 @@
 
 **Plan in Codex. Delegate to Codex and Claude. Review each change across providers.**
 
-[한국어](README.ko.md) · [0.0.1 preview](https://github.com/HoRi0506/ccc-wave/releases/tag/wave-cli-0.0.1) · [Homebrew](https://github.com/HoRi0506/homebrew-tap) · [License](LICENSE)
+[한국어](README.ko.md) · [0.0.1 preview](https://github.com/HoRi0506/ccc-wave/releases/tag/wave-cli-0.0.1) · [Homebrew](#homebrew) · [License](LICENSE)
 
 CCC Wave coordinates small Rust changes from a Codex conversation. Follow the work in a local dashboard and inspect the reviewed proposal before applying it.
 
@@ -31,7 +31,20 @@ ccc-wave setup
 ccc-wave doctor
 ```
 
-Homebrew alternative with an up-to-date toolchain: `brew install --formula HoRi0506/tap/ccc-wave`. Then run setup and doctor as above. Choose one installation method. The command is `ccc-wave`. The crate `ccc` belongs to another project.
+### Homebrew
+
+Use this repository directly with an up-to-date toolchain. Choose either Cargo or Homebrew. The command is `ccc-wave`. The crate `ccc` belongs to another project.
+
+```sh
+brew tap HoRi0506/ccc-wave https://github.com/HoRi0506/ccc-wave.git
+brew install --formula HoRi0506/ccc-wave/ccc-wave
+ccc-wave setup
+ccc-wave doctor
+```
+
+If you installed from the old tap, finish active work, run `brew uninstall --formula HoRi0506/tap/ccc-wave` and then `brew untap HoRi0506/tap` before following the steps above. Keep the managed runtime and project settings during migration. To update later, run `brew update`, `brew upgrade HoRi0506/ccc-wave/ccc-wave` and `ccc-wave setup`.
+
+### Provider setup
 
 Sign in to both CLIs separately. Put `~/.local/bin` first on PATH. The adapters expect `codex` and `claude` there, resolving to official installations under `~/.codex/packages/standalone/releases` and `~/.local/share/claude/versions`. Doctor checks paths. Account access to GPT-6.1 Sol and Claude Opus 5.5 is required for live execution.
 

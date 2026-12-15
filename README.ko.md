@@ -16,7 +16,22 @@ ccc-wave setup --logging on
 ccc-wave doctor
 ```
 
-진단 기록은 기본으로 꺼져 있습니다. 위 명령은 시험용으로 기록을 켭니다. 기록이 필요 없으면 `ccc-wave setup`만 실행하세요. Homebrew를 사용한다면 첫 줄만 `brew install --formula HoRi0506/tap/ccc-wave`로 교체하세요.
+진단 기록은 기본으로 꺼져 있습니다. 위 명령은 시험용으로 기록을 켭니다. 기록이 필요 없으면 `ccc-wave setup`만 실행하세요.
+
+### Homebrew로 설치하기
+
+Cargo와 Homebrew 중 한 가지를 선택하세요. Homebrew도 이 저장소를 직접 사용합니다.
+
+```sh
+brew tap HoRi0506/ccc-wave https://github.com/HoRi0506/ccc-wave.git
+brew install --formula HoRi0506/ccc-wave/ccc-wave
+ccc-wave setup --logging on
+ccc-wave doctor
+```
+
+기존 탭으로 설치했다면 작업을 마치고 `brew uninstall --formula HoRi0506/tap/ccc-wave`와 `brew untap HoRi0506/tap`을 순서대로 실행한 후 위 명령을 사용하세요. 전환 중에는 `ccc-wave uninstall`을 실행할 필요가 없습니다. 이후 업데이트는 `brew update`, `brew upgrade HoRi0506/ccc-wave/ccc-wave`, `ccc-wave setup` 순서로 진행하세요.
+
+### 모델 연결
 
 두 CLI에 각각 로그인한 뒤 PATH 맨 앞에 `~/.local/bin`을 두세요. 이곳의 codex와 claude가 각각 `~/.codex/packages/standalone/releases`와 `~/.local/share/claude/versions` 아래의 공식 설치본을 가리켜야 합니다. doctor는 경로를 확인합니다. 실제 작업에는 GPT-6.1 Sol과 Claude Opus 5.5 사용 권한이 필요합니다.
 
