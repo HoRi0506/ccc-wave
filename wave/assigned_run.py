@@ -43,6 +43,9 @@ def packet(record, stage, lane, role, data):
         context['reuse'] = record['carry']
         context['retry'] = ('Reuse the prior peer-approved candidate for that 1-based lane only. '
                             'Run the other lane, merged tests and fresh final reviews for both.')
+        if 'lanes' in record['carry']:
+            context['retry'] = ('Reuse only the listed 1-based peer-approved lanes. Run all '
+                                'others, merged tests and fresh final reviews for every lane.')
     if len(table['nodes']) > 2:
         context['execution'] = ('Groups are dependency depths, not barriers. At most two uncollected '
             'jobs. Each job starts after all direct predecessors pass peer review. Only their '

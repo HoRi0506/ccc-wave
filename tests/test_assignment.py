@@ -50,6 +50,21 @@ class AssignmentTests(unittest.TestCase):
             self.assertEqual(b['candidates'][0]['reviewer']['id'],'codex-verifier')
             self.assertEqual(b['candidates'][0]['worker']['id'],'test-writer')
 
+    def test_brief_is_public_metadata_only(self):
+        from assignment import compile_plan
+        from public_labels import public_briefs
+        baseline = draft(self.plan)['sha256']
+        self.left['brief'] = '중복된 주문은 한 번만 기록'
+        table, plan, _, _ = compile_plan(self.plan)
+        self.assertNotEqual(baseline,table['sha256'])
+        self.assertNotIn('brief',plan['tasks'][0])
+        self.assertEqual(public_briefs({'source':self.plan}),[self.left['brief'],None])
+        for bad in [None, True, 'private/path', 'name@domain', 'token12345678901', '가'*49]:
+            self.left['brief'] = bad
+            with self.assertRaises(ValueError):
+                draft(self.plan)
+            self.assertEqual(public_briefs({'source':self.plan}),[None,None])
+
     def test_graph(self):
         self.left['depends_on'] = ['cases']
         self.assertEqual(draft(self.plan)['table']['groups'],[['cases'],['logic']])

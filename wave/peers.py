@@ -57,7 +57,18 @@ class Peers:
             if 'carry' in self.assignment:
                 prior_lane = self.assignment['carry']
                 # 1/2 = original approval, 3/4 = corrected approval for lane 1/2.
-                self.live.data['pulse']['reuse'] = prior_lane['lane'] + (2 if prior_lane.get('repaired') else 0)
+                if 'lanes' in prior_lane:
+                    self.live.data['pulse']['carried'] = [
+                        2 if i in prior_lane['repaired_lanes'] else int(i in prior_lane['lanes'])
+                        for i in range(1,len(self.planned)+1)]
+                else:
+                    self.live.data['pulse']['reuse'] = prior_lane['lane'] + (2 if prior_lane.get('repaired') else 0)
+            from public_labels import public_briefs
+            briefs = public_briefs(self.assignment)
+            if any(briefs):
+                self.live.data['pulse']['briefs'] = briefs
+            else:
+                self.live.data['pulse'].pop('briefs', None)
             from lane_order import order_code
             table = self.assignment['draft']['table']
             if len(table['nodes']) > 2:

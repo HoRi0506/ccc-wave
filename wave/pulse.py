@@ -10,7 +10,7 @@ from plan import load
 from usage_totals import totals
 
 
-def supported(endpoint):
+def supported(endpoint, live=None):
     if not endpoint:
         return False
     from dashboard import shared_viewer
@@ -27,6 +27,10 @@ def supported(endpoint):
                 if reply.getheader('X-CCC-Reuse') != '1':
                     return 3
                 if reply.getheader('X-CCC-Graph') == '1':
+                    if live is not None:
+                        live.supports_tests = reply.getheader('X-CCC-Tests') == '1'
+                        live.supports_carried = reply.getheader('X-CCC-Carried') == '1'
+                        live.supports_briefs = reply.getheader('X-CCC-Briefs') == '1'
                     return 6
                 return 5 if reply.getheader('X-CCC-Orchestrator') == '1' else 4
             return 2 if reply.getheader('X-CCC-Targets') == '1' else 1
@@ -43,12 +47,24 @@ def wire(live):
     pulse = live.data.get('pulse')
     level = getattr(live,'supports_pulse',0)
     if level == 6:
-        yield
+        try:
+            if pulse:
+                fields = {'carried':'supports_carried', 'briefs':'supports_briefs',
+                          'tests_passed':'supports_tests'}
+                public = {k:v for k,v in pulse.items()
+                          if k not in fields or getattr(live,fields[k],False)}
+                live.data['pulse'] = public
+                if 'briefs' in public and len(live._encode()) > 8192:
+                    del public['briefs']
+            yield
+        finally:
+            if pulse:
+                live.data['pulse'] = pulse
         return
     if pulse and level == 5:
-        live.data['pulse'] = {k:v for k,v in pulse.items() if k not in ('locale','deps')}
+        live.data['pulse'] = {k:v for k,v in pulse.items() if k not in ('locale','deps','briefs','carried','tests_passed')}
     if pulse and level != 5:
-        omit = {'orchestrator','locale','deps'}
+        omit = {'orchestrator','locale','deps','briefs','carried','tests_passed'}
         if level != 4:
             omit.add('reuse')
         if level not in (3,4):
@@ -84,7 +100,8 @@ def update(frame, reason=None):
 
 
 def initialize(live, prior, plan):
-    live.supports_pulse = supported(live.socket)
+    live.supports_briefs = False
+    live.supports_pulse = supported(live.socket, live)
     live.data['pulse'] = prior.get('pulse') or dict(
         usage=[None]*3, audit='pending' if plan['mode']=='code' else 'na',
         reason='none', timings=[])
@@ -122,3 +139,11 @@ def measure(peers, stage, role):
                 counts = totals(samples)
                 pulse['usage'] = [counts[k] for k in ('input','output','cached')]
                 peers.measured += 1
+
+
+def test_total(report):
+    if report.get('state')!='verified':
+        return 0
+    return sum(item['tests_passed'] for item in report.get('checks',[])
+               if item.get('state')=='verified' and type(item.get('tests_passed')) is int
+               and item['tests_passed']>0)

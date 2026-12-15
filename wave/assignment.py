@@ -8,7 +8,7 @@ from plan import require, digest, load, prepare, text, encode
 from role_catalog import catalog, describe, instructions
 from session_scope import active, allowed, session
 
-META = {'id','kind','size','done','depends_on'}
+META = {'id','kind','size','done','depends_on','brief'}
 
 
 def order(tasks):
@@ -42,6 +42,9 @@ def pair(item,policy):
 
 
 def lane(task, scope, policy):
+    if 'brief' in task:
+        from public_labels import valid_brief
+        require(valid_brief(task['brief']), 'invalid public task brief')
     kind,size = task.get('kind'),task.get('size')
     preferred = task.get('provider')
     require('provider' not in task or preferred is not None,'invalid provider')

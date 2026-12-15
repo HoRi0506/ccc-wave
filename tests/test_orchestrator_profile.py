@@ -62,6 +62,20 @@ class ProfileTests(unittest.TestCase):
                     self.assertEqual('orchestrator' in live.data['pulse'],level==5)
                 self.assertEqual(pulse['orchestrator'],['gpt-6.3-astra','medium'])
 
+    def test_display_briefs_only_on_compatible_viewer(self):
+        pulse = dict(briefs=['test coverage'], audit='pass')
+        live = SimpleNamespace(data=dict(pulse=pulse),_encode=lambda:b'frame')
+        with patch.dict(sys.modules, cgo_live=SimpleNamespace(MAX_BYTES=2048)):
+            for level, capable in [(4,False), (5,False), (6,False), (6,True)]:
+                live.supports_pulse, live.supports_briefs = level, capable
+                with wire(live):
+                    self.assertEqual('briefs' in live.data['pulse'], capable)
+                self.assertIs(live.data['pulse'], pulse)
+            live._encode = lambda: bytes(8193)
+            with wire(live):
+                self.assertNotIn('briefs',live.data['pulse'])
+            self.assertIs(live.data['pulse'], pulse)
+
     def test_size_pressure_keeps_original_statistics(self):
         data = dict(pulse=dict(orchestrator=['gpt-6.3-astra','medium'],reuse=1))
         live = SimpleNamespace(data=data,supports_pulse=5,_encode=lambda:json.dumps(data))

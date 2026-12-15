@@ -72,8 +72,8 @@ def ready(plan, folder, *, revised=False, assignment=None):
     approval = dict(state='ready', head=head, roles=roles)
     if revised:
         approval['run'] = str(folder)
-    if snapshot.get('assignment',{}).get('carry'):
-        approval['reused_lane'] = snapshot['assignment']['carry']['lane']
+    from reuse import report
+    approval.update(report(snapshot.get('assignment')))
     return approval
 
 
@@ -147,7 +147,7 @@ def go(folder, head):
         try:
             peers.approve('confirm', brief(plan, roles, head))
             bound(folder, head)
-            from reuse import carried
+            from reuse import carried, report
             peers.carried = carried(folder,snap)
             result = collect(peers, plan, roles, originals, snap.get('assignment'))
             bound(folder, head)
@@ -157,7 +157,7 @@ def go(folder, head):
             peers.event('result', 'running')
             return dict(state=result['state'], path=str(folder/'result.json'),
                         result_hash=digest(result), calls=peers.calls,
-                        **({'reused_lane':next(iter(peers.carried))} if peers.carried else {}))
+                        **report(snap.get('assignment')))
         except BaseException:
             peers.event('result','anchor')
             raise
@@ -219,6 +219,10 @@ def integrate(folder, head, result_hash):
                 report = checks.run(plan['root'], list(originals), result['files'])
             save(folder/'checks.json', report)
             require(report['state'] == 'verified', 'checks incomplete, inspect checks.json')
+            from pulse import test_total
+            total = test_total(report)
+            if 0 < total <= 4294967295:
+                peers.live.data['pulse']['tests_passed'] = total
             peers.event('checks','verified')
             for lane, (_, reviewer) in enumerate(roles, 1):
                 peers.approve('final', dict(tasks=plan['tasks'], originals=originals,

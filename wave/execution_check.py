@@ -33,6 +33,10 @@ def check(folder, snap, originals, result, calls, preflight=False, *, only=None)
     reuse = carried(folder,snap)
     require(len(groups)==1 or snap.get('execution_order'), 'missing dependency order')
 
+    subset = {only} if type(only) is int else only
+    replayed = {}
+    repaired = []
+
     def receipt(stage, lane, turn, role, packet):
         suffix = '-repair' if turn else ''
         path = folder/f'{stage}-{lane}{suffix}.json'
@@ -74,7 +78,7 @@ def check(folder, snap, originals, result, calls, preflight=False, *, only=None)
         require(all(type(row[1]) is int and 1 <= row[1] <= len(snap['roles'])
                     for row in rows if row[0] in ('work','review')), 'invalid attempt lane')
     for lane in (i for group in groups for i in group):
-        if only is not None and lane!=only:
+        if subset is not None and lane not in subset:
             continue
         worker,reviewer = snap['roles'][lane-1]
         if lane in reuse:
@@ -133,7 +137,12 @@ def check(folder, snap, originals, result, calls, preflight=False, *, only=None)
             require(all(path in used for stage in ('work','review')
                         for path in folder.glob(f'{stage}-{lane}*.json')),
                     'unexpected prior receipt')
-            return candidate, evidence, turn
+            if type(only) is int:
+                return candidate, evidence, turn
+            replayed[lane] = candidate
+            if turn:
+                repaired.append(lane)
+            continue
         if preflight:
             continue
         require(receipt('final',lane,0,reviewer,full)==PASS,'missing final')
@@ -147,6 +156,9 @@ def check(folder, snap, originals, result, calls, preflight=False, *, only=None)
             expected[:0] = [('work',0,*profile(worker),'verified'),
                             ('review',0,*profile(reviewer),'revise')]
         require(audit(expected,observed,assigned='assignment' in snap),'invalid lane')
+    if subset is not None:
+        require(replayed and set(replayed)==set(subset), 'incomplete replay')
+        return replayed, evidence, sorted(repaired)
     require(merged==result['files'] and len(seen)==calls
             and set(p.name for p in (folder/'sessions').iterdir())==seen
             and all(p in used for stage in ('bench','explore','work','review','final','confirm','odyssey')

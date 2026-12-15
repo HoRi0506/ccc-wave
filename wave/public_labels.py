@@ -57,6 +57,18 @@ def captions(titles, research=False, parallel=False):
     return labels
 
 
+def valid_brief(value):
+    return (isinstance(value, str) and value.strip() == value
+            and re.fullmatch(r'[가-힣ぁ-ゖァ-ヺー一-鿿A-Za-z0-9 ]{1,48}', value) is not None
+            and HAS_LETTER.search(value) is not None and LONG_TOKEN.search(value) is None)
+
+
+def public_briefs(assignment):
+    # Never infer display content from model instructions or provider responses.
+    tasks = assignment.get('source', {}).get('tasks', [])
+    return [t.get('brief') if valid_brief(t.get('brief')) else None for t in tasks]
+
+
 def for_plan(plan):
     if 'titles' in plan:
         supplied = plan.get('titles')
