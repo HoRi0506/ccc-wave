@@ -10,7 +10,26 @@ Codex가 작업을 나누고 Claude가 계획을 검토합니다. 각 작업이 
 
 ### Homebrew
 
-[0.0.2 릴리스](https://github.com/HoRi0506/ccc-wave/releases/tag/wave-cli-0.0.2)에서 Apple Silicon macOS 15 이상용 경량 설치 안내를 확인하세요. 0.0.1에서 업데이트할 경우 실행 중인 작업을 먼저 마치세요. 기존 설정과 로그를 보존하려면 업데이트 중 `ccc-wave uninstall`을 실행하지 마세요.
+Apple Silicon과 macOS 15 이상에서는 미리 빌드한 패키지를 사용합니다. 아래 저장소 등록은 처음 한 번만 필요합니다.
+
+```sh
+brew tap HoRi0506/ccc-wave https://github.com/HoRi0506/ccc-wave.git
+brew install --formula HoRi0506/ccc-wave/ccc-wave
+ccc-wave setup
+```
+
+### 업데이트
+
+진행 중인 작업을 마친 뒤 실행하세요. 기존 설정과 진단 기록 선택은 유지됩니다.
+
+```sh
+brew upgrade ccc-wave
+ccc-wave setup
+```
+
+Codex 앱이나 CLI를 완전히 다시 열고 **CCC Wave**를 선택하세요. 저장소 등록 없이 파일로 설치했다면 위의 저장소 등록을 한 번 실행하세요. 새 버전이 보이지 않으면 `brew update` 후 다시 시도하세요. `ccc-wave --version`과 `ccc-wave doctor`로 확인할 수 있습니다.
+
+Homebrew는 저장소에서 제공하는 최신 패키지를 선택합니다. Codex와 Claude의 특정 패치 버전은 요구하지 않습니다. 진단 성공은 모든 버전의 기능 호환성을 보장하지 않습니다. 실행 중 CLI가 교체되면 새 계획으로 다시 확인하세요.
 
 ### Cargo 소스 설치
 

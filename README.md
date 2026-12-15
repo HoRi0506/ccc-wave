@@ -25,7 +25,26 @@ flowchart LR
 
 ### Homebrew
 
-See the [0.0.2 release](https://github.com/HoRi0506/ccc-wave/releases/tag/wave-cli-0.0.2) for lightweight installation on macOS 15+ with Apple Silicon. Finish active jobs before upgrading. Leave the runtime in place until the new launcher runs setup.
+Apple Silicon Macs on macOS 15+ use a prebuilt package. Register the tap once.
+
+```sh
+brew tap HoRi0506/ccc-wave https://github.com/HoRi0506/ccc-wave.git
+brew install --formula HoRi0506/ccc-wave/ccc-wave
+ccc-wave setup
+```
+
+### Updates
+
+Finish active jobs first. Your settings and logging preference carry over.
+
+```sh
+brew upgrade ccc-wave
+ccc-wave setup
+```
+
+Restart Codex and select **CCC Wave**. If you installed a standalone bottle without the tap, run the tap command above once. If a release is missing, run `brew update` and retry. Check with `ccc-wave --version` and `ccc-wave doctor`.
+
+Homebrew selects the version published in the tap. Discovery accepts multiple Codex and Claude versions. Doctor alone cannot guarantee feature compatibility. Refresh the plan if a provider executable changes during a run.
 
 ### Cargo source install
 
