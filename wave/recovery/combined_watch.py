@@ -29,7 +29,7 @@ def status(folder):
     return 'unknown'
 
 
-def recover(folder, head, pin):
+def recover(folder, head=None, pin=None):
     from combined_checks import scope
     from flow import finish
     # This path never runs integration, a test command or a provider.
@@ -37,6 +37,10 @@ def recover(folder, head, pin):
     if phase not in ('checked', 'finished'):
         return dict(state='anchor', combined=phase, model_calls=0,
                     reason='no confirmed combined check; inspect before retry')
+    require(not busy(folder) and not remaining(folder), 'execution still active')
+    if head is None and pin is None:
+        head = load(folder/'approved.json')
+        pin = load(folder/'combined.json')['scope']
     require(load(folder/'combined.json') == dict(scope=pin), 'combined approval changed')
     _, _, _, current, key = scope(folder, head)
     require(pin == current, 'combined inputs changed')

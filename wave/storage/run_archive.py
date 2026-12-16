@@ -45,12 +45,13 @@ def preview(folder, days):
                     snapshot=digest(hashes(files)))
 
 
-def backup(folder, days, expected, target):
+def backup(folder, days, expected, target, *, max_bytes=None):
     private_dir(target.parent)
     require(not target.is_relative_to(folder), 'choose a separate archive directory')
     with snapshot(folder, days) as files:
         require(digest(hashes(files)) == expected, 'preview changed')
         raw = pack(files)
+        require(max_bytes is None or len(raw) <= max_bytes, 'archive limit reached')
         checksum = hashlib.sha256(raw).hexdigest()
         with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
             path = Path(tmp)/'records'
@@ -83,6 +84,9 @@ def restore(source, expected, target):
 
 def command(args):
     action, *tail = args
+    if action == 'archive-batch' and 2 <= len(tail) <= 33:
+        from archive_batch import maintain
+        return maintain(Path(tail[0]), tail[1:])
     if action == 'archive-list':
         from storage_preview import batch
         return batch(tail)

@@ -82,3 +82,5 @@ def sent():
     if tracked is not None:
         from call_counts import mark
         mark(*tracked, 'sent')
+        from run_resources import sample
+        sample()

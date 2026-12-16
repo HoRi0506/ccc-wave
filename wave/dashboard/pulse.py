@@ -67,6 +67,7 @@ def _project(live):
     if pulse:
         pulse = dict(pulse)
         pulse.pop('measured_cost_calls',None)
+        pulse.pop('rss_sample', None)
         if not getattr(live, 'supports_counts', False):
             pulse.pop('call_counts', None)
         if not getattr(live, 'supports_recovery', False):
@@ -159,7 +160,8 @@ def measure(peers, stage, role, lane):
     from call_cost import estimate, accumulate
     key = (stage,lane,peers.turn(stage,lane))
     from cgo_usage import record
-    with TemporaryDirectory(dir=peers.folder) as tmp:
+    from run_resources import observing
+    with observing(peers), TemporaryDirectory(dir=peers.folder) as tmp:
         path = Path(tmp)/'sample'
         try:
             with record(path, 'plan' if stage=='odyssey' else stage, None, role):

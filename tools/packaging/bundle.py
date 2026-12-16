@@ -63,6 +63,17 @@ def contents(dashboard=None):
         if body.count(boundary) != 1:
             raise ValueError('unexpected stdin boundary')
         items[key] = body.replace(boundary, boundary + sent), mode
+    body, mode = items[key]
+    stdout = b"                                    output.extend(chunk)"
+    observe = b"""                                    if not output:
+                                        monitor = __import__('sys').modules.get('run_resources')
+                                        if monitor is not None:
+                                            monitor.sample()
+"""
+    if observe not in body:
+        if body.count(stdout) != 1:
+            raise ValueError('unexpected stdout boundary')
+        items[key] = body.replace(stdout, observe + stdout), mode
     # Decode only the final answer after the existing envelope and session checks.
     # Other bundled entry points do not load the wave context.
     for name, expression in (

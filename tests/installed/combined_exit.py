@@ -11,6 +11,10 @@ def child(scripts, phase, args):
     assert args[:2] == ['wave', 'finish-additions-trusted']
 
     def interrupt(*a, **kw):
+        if 'TEST_WATCHER_PID' in os.environ:
+            watcher = int(os.environ['TEST_WATCHER_PID'])
+            assert watcher == os.getppid() == os.getpgrp() and watcher > 1
+            os.kill(watcher, signal.SIGKILL)
         os.kill(os.getpid(), signal.SIGKILL)
         signal.pause()
 
@@ -49,10 +53,15 @@ def exercise(home, root, args, first, reject):
     parent = Path(args[1])
     runner = home/'combined_exit_runner.py'
     harness(runner, root/'scripts', 'during')
+    from double_exit import lose_both
+    if os.environ.get('TEST_DOUBLE_EXIT'):
+        held = lose_both(runner, root/'scripts', args)
+        assert held['state'] == 'anchor' and held['combined'] == 'interrupted', held
     # Use the real installed check path in a fresh process, without model calls.
-    with patch.object(ccc_preview, '__file__', str(runner)), redirect_stdout(io.StringIO()) as output:
-        assert controller.main(['watch-finish-additions-trusted', *args[1:]]) == 1
-        assert json.loads(output.getvalue())['combined'] == 'interrupted'
+    else:
+        with patch.object(ccc_preview, '__file__', str(runner)), redirect_stdout(io.StringIO()) as output:
+            assert controller.main(['watch-finish-additions-trusted', *args[1:]]) == 1
+            assert json.loads(output.getvalue())['combined'] == 'interrupted'
     assert not (parent/'finished.json').exists()
     with lease(parent):
         assert status(parent) == 'checking'
@@ -79,6 +88,16 @@ def exercise(home, root, args, first, reject):
         (parent/'STOP').unlink()
     assert not (parent/'finished.json').exists()
     harness(runner, root/'scripts', 'after')
+    if os.environ.get('TEST_DOUBLE_EXIT'):
+        done = lose_both(runner, root/'scripts', args)
+        # The fresh process has only the custom event socket. Restore the
+        # test viewer's authenticated URL in the connected client and sync.
+        assert done['recovered'] and done['delivery'] == 'pending', done
+        with patch('checks.run', side_effect=AssertionError('duplicate checks')), \
+                patch('cgo_peer.invoke', side_effect=AssertionError('duplicate provider')):
+            delivered = controller.dispatch(['sync', str(parent)])
+            assert delivered['replayed'] and delivered['delivery'] == 'confirmed', delivered
+        return
     with patch.object(ccc_preview, '__file__', str(runner)), redirect_stdout(io.StringIO()) as output:
         assert controller.main(['watch-finish-additions-trusted', *args[1:]]) == 0
         result = json.loads(output.getvalue())

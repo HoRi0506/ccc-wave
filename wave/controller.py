@@ -56,6 +56,12 @@ def dispatch(args, *, watch_id=None):
         return result
     folder = Path(tail[0])
     private(folder)
+    if action == 'resources' and len(tail)==1:
+        from run_resources import report
+        return report(folder)
+    if action == 'recover-combined' and len(tail) in (1, 3):
+        from combined_watch import recover
+        return recover(folder, *tail[1:])
     if action == 'review-addition' and len(tail) == 3:
         from review_gap import review
         return review(folder, tail[1], tail[2])
@@ -133,7 +139,7 @@ def main(args):
         print('wave commit-subject TYPE SUMMARY | check-commit SUBJECT | extend-assigned/watch-assigned/queue-assigned/resume-assigned PLAN TABLE SHA PARENT_RUN | withdraw RUN TICKET | await-runner RUN')
         print('wave resolve-docs OWNER/REPO | preview-graph JSON | preview-grouping PLAN | policy | ready-assigned/run-assigned PLAN TABLE SHA RUN | roles [ID] | assign PLAN | check-assign PLAN TABLE SHA | scan ROOT | query ROOT FILE OP LINE COLUMN | checks ROOT FILE... | '
               'merge LEVEL JSON... | ready/run PLAN NEW_RUN | go RUN HEAD | '
-              'archive-list RUN... | archive-preview RUN DAYS | archive-copy RUN DAYS SNAPSHOT NEW_FILE | archive-restore FILE SHA256 NEW_DIR | '
+              'resources RUN | recover-combined RUN [HEAD SHA] | archive-batch DIR RUN... | archive-list RUN... | archive-preview RUN DAYS | archive-copy RUN DAYS SNAPSHOT NEW_FILE | archive-restore FILE SHA256 NEW_DIR | '
               'watch-go RUN HEAD | next-assigned RUN HEAD | resume-addition RUN HEAD | review-addition RUN HEAD CANDIDATE_HASH | recover-assigned RUN HEAD | queue-clean-preview RUN | queue-clean RUN SHA | status RUN | await-change RUN SEQ | sync RUN | await-children RUN | recover RUN | replan-ready/replan PLAN PREVIOUS_RUN | '
               'finish-trusted RUN HEAD RESULT_HASH | test-trusted RUN HEAD RESULT_HASH | preview-additions RUN HEAD | test-additions-trusted RUN HEAD SHA | finish-additions-trusted RUN HEAD SHA | watch-finish-additions-trusted RUN HEAD SHA | finish RUN HEAD RESULT_HASH clear/anchor')
         return 0
@@ -177,7 +183,7 @@ def main(args):
             from assignment import command
             print(json.dumps(command(args),ensure_ascii=False))
             return 0
-        if args[0] in ('status','await-change','await-runner'):
+        if args[0] in ('status','await-change','await-runner','resources'):
             print(json.dumps(dispatch(args)))
             return 0
         if args[0] == 'watch-finish-additions-trusted':
@@ -194,7 +200,7 @@ def main(args):
         watch_id = os.environ.pop('CCC_QUEUE_WATCH', None) if args[0]=='queue-assigned' else None
         result = dispatch(args, watch_id=watch_id)
         print(json.dumps(result, ensure_ascii=False))
-        if args[0] in ('recover-assigned', 'finish-additions-trusted', 'test-additions-trusted') and result.get('state') in ('anchor', 'sinking'):
+        if args[0] in ('recover-assigned', 'recover-combined', 'finish-additions-trusted', 'test-additions-trusted') and result.get('state') in ('anchor', 'sinking'):
             return 1
         return 0
     except BlockingIOError:
