@@ -24,8 +24,36 @@ class AdmissionTests(TestCase):
                     expected = 'start' if active < capacity and rank == 0 else 'wait'
                     self.assertEqual(decision(rank, active, capacity, False), expected)
                     self.assertEqual(decision(rank, active, capacity, True), 'stop')
-        for invalid in (True, -1, 8, 2.0, None):
+        for invalid in (2.0, None):
             self.assertEqual(decision(invalid, 0, 2, False), 'stop')
+
+    def test_only_rank_zero_starts_with_free_capacity(self):
+        self.assertEqual(decision(0, 0, 2, False), "start")
+        for rank in range(1, 8):
+            with self.subTest(rank=rank):
+                self.assertEqual(decision(rank, 0, 2, False), "wait")
+
+    def test_admission_limit(self):
+        for capacity in range(1, 3):
+            for active in range(3):
+                expected = "start" if active < capacity else "wait"
+                self.assertEqual(decision(0, active, capacity, False), expected)
+        self.assertEqual(decision(0, 0, 2, True), "stop")
+
+    def test_invalid_or_out_of_range_inputs_stop(self):
+        cases = (
+            (True, 0, 2, False),
+            (0, False, 2, False),
+            (0, 0, True, False),
+            (0, 0, 2, 1),
+            (8, 0, 2, False),
+            (0, 3, 2, False),
+            (0, 0, 0, False),
+            (-1, 0, 2, False),
+        )
+        for args in cases:
+            with self.subTest(args=args):
+                self.assertEqual(decision(*args), "stop")
 
     def test_multiple_tasks_reserve_both_slots_until_collection(self):
         plan = dict(tasks=[{}, {}])

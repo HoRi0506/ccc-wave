@@ -149,7 +149,7 @@ def exercise(home,binary):
         assert resumed['children_remaining'] and not resumed['active']
         assert resumed['reason'] == 'runner_exit' and resumed['result'] == 'anchor'
         notice = json.loads(watcher.communicate()[0])
-        assert watcher.returncode == 0 and notice['runner'] == 'interrupted'
+        assert watcher.returncode == 0 and notice['runner'] == 'interrupted', (watcher.returncode, notice)
         assert notice['result'] == 'anchor' and not notice['active']
     finally:
         if child.poll() is None:

@@ -7,6 +7,7 @@ from contextlib import ExitStack
 from completion import locked, persist
 from plan import digest, load, require
 from queue_policy import decision
+from queue_display import publish
 
 
 def index(parent):
@@ -44,6 +45,7 @@ def cancel(parent, ticket):
         require(ticket in pending, 'not queued')
         pending.remove(ticket)
         store(parent, number, pending)
+        publish(parent, pending)
     return dict(state='withdrawn', ticket=ticket)
 
 
@@ -90,11 +92,13 @@ def attach(parent, child, enqueue):
                             'queued assignment changed')
                     target = reserve(parent, child, head, plan)
                     store(parent, count+1, pending[1:])
+                    publish(parent, pending[1:])
                     return target
                 require(enqueue and state == 'wait', 'extension busy or stopped')
                 if not registered:
                     if ticket not in waiting(parent):
                         store(parent, count, pending)
+                    publish(parent, pending, ticket, child['titles'][2])
                     print('queued', ticket, 'position', rank + 1, file=sys.stderr, flush=True)
                     registered = True
             wait()

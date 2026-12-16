@@ -13,14 +13,22 @@ from urllib.parse import urlsplit
 from uuid import uuid4
 
 
-def frames(url):
+def frames(url, expected=None):
     address = urlsplit(url)
     client = HTTPConnection('127.0.0.1', address.port, timeout=5)
     try:
         client.request('GET', '/events', headers={'Authorization':'Bearer '+address.fragment})
         with client.getresponse() as response:
-            data = next(json.loads(s[6:]) for s in response if s.startswith(b'data: '))
-            return [item['frame'] for item in data['entries']]
+            for line in response:
+                if not line.startswith(b'data: '):
+                    continue
+                entries = json.loads(line[6:])['entries']
+                if expected is None:
+                    return [item['frame'] for item in entries]
+                if any(item.get('queue',{}).get('labels') == expected
+                       and 'parent' not in item['frame']['pulse'] for item in entries):
+                    return True
+            raise AssertionError('missing queue update')
     finally:
         client.close()
 
@@ -42,7 +50,8 @@ def exercise(home, root, url):
     def submit(name, initial=False, queued=False):
         task = dict(id=name, kind='implement', size='small', files=[name+'.py'],
                     question='Change x to two', done='x equals two')
-        plan = dict(root=str(project), mode='code', level='full', tasks=[task])
+        plan = dict(root=str(project), mode='code', level='full', tasks=[task],
+                    titles=['Test Session','Parallel Test','Task '+name,''])
         table = assignment.draft(plan)
         src, draft = home/(name+'.json'), home/(name+'.table')
         src.write_text(json.dumps(plan))
@@ -122,18 +131,22 @@ def exercise(home, root, url):
             third, ticket = enqueue('third', 1)
             fourth, _ = enqueue('fourth', 2)
             fifth, cancel = enqueue('fifth', 3)
+            assert frames(url,['Task third','Task fourth','Task fifth'])
             other = subprocess.run([sys.executable, '-B', str(root/'scripts/ccc_preview.py'),
                                     'wave','withdraw',str(parent),cancel],
                                    env=dict(os.environ,CODEX_THREAD_ID='another'),capture_output=True)
             assert other.returncode and b'queue session changed' in other.stdout, other
             controller.dispatch(['withdraw', str(parent),cancel])
             reject(fifth.result)
+            assert frames(url,['Task third','Task fourth'])
             assert not third.done() and not fourth.done()
             assert integrate(additional)()['delivery']=='confirmed'
             next_result = third.result()
             assert next_result['run'].endswith('/addition-2') and not fourth.done()
+            assert frames(url,['Task fourth'])
             assert integrate(next_result)()['delivery']=='confirmed'
             final = fourth.result()
+            assert frames(url,[])
             assert final['run'].endswith('/addition-3')
             assert integrate(final)()['delivery']=='confirmed'
         state = controller.dispatch(['status',str(parent)])
