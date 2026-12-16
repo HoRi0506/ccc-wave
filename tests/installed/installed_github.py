@@ -25,6 +25,10 @@ def test(binary, folder):
     title = result['subject']
     assert title == 'fix: '+summary and result['model_calls'] == 0
     assert json.loads(run(binary, 'wave', 'check-commit', title)) == result
+    for text in ('Refresh device status', '送信前に状態を更新', '恢复会话', 'استئناف الجلسة'):
+        localized = json.loads(run(binary, 'wave', 'commit-subject', 'fix', text))
+        assert localized == dict(subject='fix: '+text, model_calls=0)
+        assert json.loads(run(binary, 'wave', 'check-commit', localized['subject'])) == localized
     assert not (folder/'.git').exists()
     run('git', 'init', '-q')
     (folder/'sample.txt').write_text('demo')

@@ -101,7 +101,7 @@ def main(args):
         if args[0] in ('commit-subject', 'check-commit'):
             from commit_subject import compose, validate
             if args[0] == 'commit-subject':
-                require(len(args) == 3, 'expected type and Korean summary')
+                require(len(args) == 3, 'expected type and summary')
                 subject = compose(args[1], args[2])
             else:
                 require(len(args) == 2, 'expected one commit subject')

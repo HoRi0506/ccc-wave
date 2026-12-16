@@ -1,8 +1,8 @@
-"""Korean commit subjects.
+"""Commit subjects.
 
 Pure helpers to compose and validate commit subject lines of the form
-``kind: summary`` where the summary contains at least one precomposed
-Hangul syllable.
+``kind: summary``. The summary may be in any language; this module does
+no language detection, translation or normalization.
 """
 
 __all__ = ["KINDS", "compose", "validate"]
@@ -31,13 +31,6 @@ def _require_str(value, name):
         raise ValueError("%s must be str" % name)
 
 
-def _has_hangul_syllable(text):
-    for ch in text:
-        if "\uac00" <= ch <= "\ud7a3":
-            return True
-    return False
-
-
 def _check_kind(kind):
     _require_str(kind, "kind")
     if kind not in KINDS:
@@ -52,8 +45,6 @@ def _check_summary(summary):
         raise ValueError("summary must be printable")
     if summary.strip() != summary:
         raise ValueError("summary must not have surrounding whitespace")
-    if not _has_hangul_syllable(summary):
-        raise ValueError("summary must contain a Hangul syllable")
 
 
 def compose(kind, summary):

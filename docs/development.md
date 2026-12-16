@@ -9,7 +9,7 @@
 | `wave/research/`, `wave/languages/` | 출처 수집과 검증, 언어 도구 |
 | `wave/dashboard/`, `wave/sessions/` | 상황판 전달, 세션과 프로젝트 구분 |
 | `wave/storage/`, `wave/usage/` | 보관 정책, 토큰과 비용 계산 |
-| `wave/github/` | 한국어 커밋 제목 작성과 검사 |
+| `wave/github/` | 다국어 커밋 제목 작성과 형식 검사 |
 | `wave/skills/` | 설치되는 스킬 안내 원본 |
 | `tests/unit/`, `tests/installed/` | 기능별 단위 시험과 설치본 동작 시험 |
 | `tools/` | 패키징, 상황판 개발, 저장 공간과 캐시 분석 |
@@ -28,7 +28,7 @@ cargo test --locked
 
 ## 에이전트의 커밋 제목 작성
 
-CCC는 커밋을 요청받을 때만 [GitHub 지침](../wave/skills/github/SKILL.md)을 읽는다. 에이전트가 변경을 요약하고 로컬 명령이 형식을 확인한다. 두 명령은 Git 상태를 변경하거나 모델을 호출하지 않는다.
+CCC는 커밋을 요청받을 때만 [GitHub 지침](../wave/skills/github/SKILL.md)을 읽는다. 유형은 영문 소문자로 유지한다. 에이전트가 사용자 지정 언어 또는 요청 언어로 변경을 요약하고 로컬 명령이 형식을 확인한다. 두 명령은 Git 상태를 변경하거나 모델을 호출하지 않는다.
 
 ```sh
 ccc-wave wave commit-subject fix 'health device 전송 전 최신 상태를 받아올 수 있도록 수정'
