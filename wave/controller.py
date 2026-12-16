@@ -56,6 +56,9 @@ def dispatch(args, *, watch_id=None):
         return result
     folder = Path(tail[0])
     private(folder)
+    if action == 'next-assigned' and len(tail) == 2:
+        from queue_handoff import dispatch_next
+        return dispatch_next(folder, tail[1])
     if action == 'recover-assigned' and len(tail) == 2:
         from auto_recovery import resume
         return resume(folder, tail[1])
@@ -115,7 +118,7 @@ def main(args):
         print('wave resolve-docs OWNER/REPO | preview-graph JSON | preview-grouping PLAN | policy | ready-assigned/run-assigned PLAN TABLE SHA RUN | roles [ID] | assign PLAN | check-assign PLAN TABLE SHA | scan ROOT | query ROOT FILE OP LINE COLUMN | checks ROOT FILE... | '
               'merge LEVEL JSON... | ready/run PLAN NEW_RUN | go RUN HEAD | '
               'archive-list RUN... | archive-preview RUN DAYS | archive-copy RUN DAYS SNAPSHOT NEW_FILE | archive-restore FILE SHA256 NEW_DIR | '
-              'watch-go RUN HEAD | recover-assigned RUN HEAD | queue-clean-preview RUN | queue-clean RUN SHA | status RUN | await-change RUN SEQ | sync RUN | await-children RUN | recover RUN | replan-ready/replan PLAN PREVIOUS_RUN | '
+              'watch-go RUN HEAD | next-assigned RUN HEAD | recover-assigned RUN HEAD | queue-clean-preview RUN | queue-clean RUN SHA | status RUN | await-change RUN SEQ | sync RUN | await-children RUN | recover RUN | replan-ready/replan PLAN PREVIOUS_RUN | '
               'test-trusted RUN HEAD RESULT_HASH | test-additions-trusted RUN HEAD | finish RUN HEAD RESULT_HASH clear/anchor')
         return 0
     direct = {'scan':'language','query':'language','checks':'checks','merge':'research'}

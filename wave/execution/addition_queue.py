@@ -3,7 +3,7 @@ import os
 import re
 import sys
 
-from completion import locked, persist
+from completion import current, locked, persist
 from plan import digest, load, require, save
 from queue_policy import decision
 from queue_display import publish
@@ -38,6 +38,7 @@ def cancel(parent, ticket):
     from session_scope import binding
     with locked(parent):
         snap = load(parent/'plan.json')
+        current(parent, snap)
         require(binding(snap['plan'], parent) == snap['scope'] and snap['scope']['session'],
                 'queue session changed')
         number, pending = index(parent)
@@ -55,7 +56,7 @@ def can_start(parent, plan, active, rank):
     return decision(rank, 1 + int(active), capacity, (parent/'STOP').exists())
 
 
-def attach(parent, child, enqueue, resume=False, watch_id=None):
+def attach(parent, child, enqueue, resume=False, watch_id=None, inherited=None):
     from queue_lease import lease
     from extensions import admission
     ticket = digest(child)
@@ -63,12 +64,18 @@ def attach(parent, child, enqueue, resume=False, watch_id=None):
         head, _ = admission(parent, child)
         count, pending = index(parent)
         require(resume or count + len(pending) < 8, 'extension limit')
+        if inherited:
+            from queue_cleanup import candidate
+            require(pending[:1] == [ticket] and inherited == (
+                ticket, candidate(parent, ticket, head, pending)), 'stale queue handoff')
         guard = lease(parent, ticket, head, pending, resume, watch_id)
     try:
         if resume:
             with locked(parent):
+                from queue_handoff import remember
                 pending = waiting(parent)
                 require(ticket in pending, 'assignment withdrawn during recovery')
+                remember(parent, ticket, child)
                 publish(parent, pending, ticket, child['titles'][2], recovered=True)
             print('queue owner restored', file=sys.stderr, flush=True)
         return _attach(parent, child, enqueue, ticket, head, resume)
@@ -110,6 +117,8 @@ def _attach(parent, child, enqueue, ticket, expected_head, registered):
             require(enqueue and state == 'wait', 'extension busy or stopped')
             if not registered:
                 if ticket not in waiting(parent):
+                    from queue_handoff import remember
+                    remember(parent, ticket, child)
                     store(parent, count, pending)
                 publish(parent, pending, ticket, child['titles'][2])
                 print('queued', ticket, 'position', rank + 1, file=sys.stderr, flush=True)

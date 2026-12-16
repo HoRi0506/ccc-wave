@@ -40,17 +40,33 @@ def resume(folder, head, owner_pid=None):
                     ('STOP','result.json','testing.json','finished.json','revision-2')),
             'stopped, already advanced or already retried')
     held = await_children(folder)
-    if 'addition_hold' in held:
+    transfer = False
+    if 'addition_hold' in held and not held['addition_hold']['admitted']:
+        from queue_handoff import eligible_queue
+        from completion import locked
+        with locked(folder):
+            try:
+                transfer = bool(eligible_queue(folder, head))
+            except (OSError, ValueError, KeyError, TypeError):
+                pass
+    if 'addition_hold' in held and not transfer:
         return dict(state='anchor', reason='additional_assignments',
                     addition_hold=held['addition_hold'])
     require(held.get('reason') == 'runner_exit' and held.get('children_remaining') is False
-            and 'next_run' in held, 'provider still running or exit not confirmed')
+            and ('next_run' in held or transfer), 'provider still running or exit not confirmed')
     table = record['draft']
     approval = ready(record['source'], folder, revised=True,
                      assignment=(table, table['sha256']), recovery_head=head)
     target = Path(approval['run'])
-    return dict(go(target, approval['head']), head=approval['head'], run=str(target),
-                recovered_from=1)
+    result = dict(go(target, approval['head']), head=approval['head'], run=str(target),
+                  recovered_from=1, restored_queue=len(load(target/'plan.json').get('queue_order', [])))
+    if result['restored_queue']:
+        from queue_handoff import dispatch_next
+        try:
+            result['addition'] = dispatch_next(target, approval['head'])
+        except (ValueError, OSError, KeyError, TypeError):
+            result.update(state='anchor', reason='inspect_recovered_queue')
+    return result
 
 
 def supervise(args):

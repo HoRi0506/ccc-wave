@@ -47,14 +47,10 @@ def interrupt(home, blocked, phase):
                 started.set()
                 passed.wait()
                 if os.environ.get('TEST_AUTO_RECOVERY'):
-                    if os.environ.get('TEST_QUEUE_HOLD'):
-                        from addition_queue import store
-                        from completion import locked
-                        from queue_lease import lease
-                        key = 'a'*64
-                        with locked(folder):
-                            with lease(folder, key, load(folder/'reserved.json'), [], False):
-                                store(folder, 0, [key])
+                    from queue_transfer import register, orphan
+                    if os.environ.get('TEST_QUEUE_TRANSFER'):
+                        register(folder)
+                    orphan(folder)
                     import signal
                     os.kill(os.getpid(), signal.SIGKILL)
                     signal.pause()
@@ -155,6 +151,8 @@ def exercise(home, binary, count, blocked, phase):
     folder = home/'run'
     root = home/'project'
     plan = plan_for(root, count)
+    from queue_transfer import fixture
+    fixture(root, count)
     completed = 3-blocked
     calls = []
 
@@ -167,6 +165,9 @@ def exercise(home, binary, count, blocked, phase):
 
     def invoke(bundle, role, prompt, stop):
         stage, lane = role['role'], int(role['task_id'])
+        if os.environ.get('TEST_QUEUE_TRANSFER') and stage == 'work':
+            if 'zulu.py' in json.loads(prompt)['input']['sources']:
+                return uuid4().hex, dict(files={'zulu.py':'value = 1\n'})
         calls.append((stage, lane))
         if stage == 'work' and lane > 2:
             inputs = json.loads(prompt)['input']['task']['reviewed_inputs']
@@ -202,6 +203,10 @@ def exercise(home, binary, count, blocked, phase):
         else:
             assert revised.get('reused_lanes') == [completed], revised
         result = revised if auto else flow.go(current, revised['head'])
+        parent_calls = calls[:]
+        if revised.get('restored_queue'):
+            assert calls[-3:] == [('odyssey',0),('confirm',0),('review',1)]
+            parent_calls = calls[:-3]
         # Display rows for carried work must not be new provider calls.
         for stage, raw in previous.items():
             name = f'{stage}-{completed}.json'
@@ -212,10 +217,14 @@ def exercise(home, binary, count, blocked, phase):
         assert load(current/'frame.json')['id'] == load(folder/'frame.json')['id']
         args = current, revised['head'], result['result_hash']
         assert flow.integrate(*args)['state'] == 'verified_integration'
+        if os.environ.get('TEST_QUEUE_TRANSFER'):
+            from queue_transfer import verify
+            assert revised['restored_queue'] == 2
+            verify(current, revised['head'], revised['addition'])
         assert flow.finish(*args, 'clear')['state'] == 'verified'
         assert flow.finish(*args, 'clear')['replayed']
         for stage in ('work', 'review'):
-            assert [i for s, i in calls if s == stage] == [blocked, *range(3, count+1)], calls
+            assert [i for s, i in parent_calls if s == stage] == [blocked, *range(3, count+1)], calls
         assert calls[:2] == [('odyssey', 0), ('confirm', 0)], calls
         assert [i for s, i in calls if s == 'final'] == list(range(1, count+1))
         assert load(current/'frame.json')['pulse']['audit'] == 'pass'

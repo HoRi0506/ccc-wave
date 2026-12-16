@@ -40,7 +40,8 @@ def brief(plan, roles, head):
 
 
 def ready(plan, folder, *, revised=False, assignment=None,
-          extend=False, enqueue=False, resume_queue=False, watch_id=None, recovery_head=None):
+          extend=False, enqueue=False, resume_queue=False, watch_id=None, recovery_head=None,
+          inherited=None):
     source = plan
     labels = for_plan(plan)
     plan = {k:v for k,v in plan.items() if k != "titles"}
@@ -56,7 +57,7 @@ def ready(plan, folder, *, revised=False, assignment=None,
         snapshot['assignment'] = record
         if extend:
             from addition_queue import attach
-            folder = attach(folder, snapshot, enqueue, resume_queue, watch_id)
+            folder = attach(folder, snapshot, enqueue, resume_queue, watch_id, inherited)
         elif not revised and eligible(snapshot):
             snapshot['single_review'] = True
     if revised:
@@ -72,6 +73,9 @@ def ready(plan, folder, *, revised=False, assignment=None,
             peers.event('result','anchor')
             raise
         save(folder/'approved.json', head)
+        if snapshot.get('queue_order'):
+            from queue_handoff import show_queue
+            show_queue(folder)
     approval = dict(state='ready', head=head, roles=roles)
     if revised or extend:
         approval['run'] = str(folder)

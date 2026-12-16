@@ -55,7 +55,9 @@ def cleanup(parent, expected=None):
         require(snap['scope']['session'] and binding(snap['plan'], parent) == snap['scope']
                 and head == load(parent/'reserved.json'), 'queue scope changed')
         count, pending = index(parent)
-        generations = [candidate(parent, key, head, pending) for key in pending]
+        inherited = snap.get('queue_order', [])
+        generations = [None if key in inherited else candidate(parent, key, head, pending)
+                       for key in pending]
         ranks = [i for i, item in enumerate(generations, 1) if item]
         sha = digest([str(parent), head, count, pending, generations])
         if expected is None:
