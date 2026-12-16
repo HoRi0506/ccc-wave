@@ -77,6 +77,9 @@ def dispatch(args, *, watch_id=None):
     if action == 'status' and len(tail)==1:
         from run_events import snapshot
         result = snapshot(folder)
+        if os.path.lexists(folder/'combined.json'):
+            from combined_watch import status as combined_status
+            result['combined'] = combined_status(folder)
         if os.path.lexists(folder/'extensions.json'):
             from extensions import status
             from queue_lease import overview
@@ -132,7 +135,7 @@ def main(args):
               'merge LEVEL JSON... | ready/run PLAN NEW_RUN | go RUN HEAD | '
               'archive-list RUN... | archive-preview RUN DAYS | archive-copy RUN DAYS SNAPSHOT NEW_FILE | archive-restore FILE SHA256 NEW_DIR | '
               'watch-go RUN HEAD | next-assigned RUN HEAD | resume-addition RUN HEAD | review-addition RUN HEAD CANDIDATE_HASH | recover-assigned RUN HEAD | queue-clean-preview RUN | queue-clean RUN SHA | status RUN | await-change RUN SEQ | sync RUN | await-children RUN | recover RUN | replan-ready/replan PLAN PREVIOUS_RUN | '
-              'finish-trusted RUN HEAD RESULT_HASH | test-trusted RUN HEAD RESULT_HASH | preview-additions RUN HEAD | test-additions-trusted RUN HEAD SHA | finish-additions-trusted RUN HEAD SHA | finish RUN HEAD RESULT_HASH clear/anchor')
+              'finish-trusted RUN HEAD RESULT_HASH | test-trusted RUN HEAD RESULT_HASH | preview-additions RUN HEAD | test-additions-trusted RUN HEAD SHA | finish-additions-trusted RUN HEAD SHA | watch-finish-additions-trusted RUN HEAD SHA | finish RUN HEAD RESULT_HASH clear/anchor')
         return 0
     direct = {'scan':'language','query':'language','checks':'checks','merge':'research'}
     if args[0] in direct:
@@ -177,6 +180,9 @@ def main(args):
         if args[0] in ('status','await-change','await-runner'):
             print(json.dumps(dispatch(args)))
             return 0
+        if args[0] == 'watch-finish-additions-trusted':
+            from combined_watch import supervise
+            return supervise(args[1:])
         if args[0] == 'watch-go':
             from auto_recovery import supervise
             return supervise(args[1:])
@@ -188,7 +194,7 @@ def main(args):
         watch_id = os.environ.pop('CCC_QUEUE_WATCH', None) if args[0]=='queue-assigned' else None
         result = dispatch(args, watch_id=watch_id)
         print(json.dumps(result, ensure_ascii=False))
-        if args[0] == 'recover-assigned' and result.get('state') == 'anchor':
+        if args[0] in ('recover-assigned', 'finish-additions-trusted', 'test-additions-trusted') and result.get('state') in ('anchor', 'sinking'):
             return 1
         return 0
     except BlockingIOError:

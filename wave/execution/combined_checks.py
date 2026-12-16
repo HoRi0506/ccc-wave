@@ -1,4 +1,5 @@
 """Bind explicit trust to the parent, ordered child receipts and staged project."""
+from child_hold import lease, remaining
 from addition_queue import waiting
 from combined_scope import inspect_tree
 from completion import current, locked, persist
@@ -54,17 +55,28 @@ def verify(folder, head):
         require(receipt == dict(scope=scope(folder, head)[3]), 'combined scope changed')
 
 
-def run(folder, head, expected):
+def run(folder, head, expected, *, automatic=False):
     import checks
     with exclusive(folder), locked(folder):
         require(not (folder/'finished.json').exists(), 'already finished')
         root, files, tree, pin, _ = scope(folder, head)
         require(expected == pin, 'combined scope changed; review again')
-        persist(folder/'combined.json', None)
-        report = checks.run(root, list(files), files, expected_tree=tree)
+        require(not remaining(folder), 'previous process still active')
+        if automatic and (folder/'combined.json').exists():
+            previous = load(folder/'combined.json')
+            if previous == dict(scope=pin):
+                return dict(state='verified', reused=True)
+            require(isinstance(previous, dict) and set(previous) == {'scope'},
+                    'inspect previous combined check before test-additions-trusted')
+        persist(folder/'combined.json', dict(phase='checking', scope=pin))
+        with lease(folder) as fd:
+            report = checks.run(root, list(files), files, expected_tree=tree, lease_fd=fd)
+        require(not remaining(folder), 'check descendants still active')
         require(scope(folder, head)[3] == pin, 'combined inputs changed')
         if report['state'] == 'verified':
             persist(folder/'combined.json', dict(scope=pin))
+        else:
+            persist(folder/'combined.json', dict(phase='failed', scope=pin))
         return report
 
 
@@ -78,8 +90,7 @@ def finish_set(folder, head, expected):
         require(not os.path.lexists(folder/'testing.json'), 'inspect previous integration')
         integrate(folder, head, key, expected_tree=tree)
     if not path.exists() or load(path) != dict(scope=pin):
-        require(not path.exists() or load(path) is not None, 'inspect previous combined check')
-        report = run(folder, head, pin)
+        report = run(folder, head, pin, automatic=True)
         if report['state'] != 'verified':
             return report
     return finish(folder, head, key, 'clear', expected_scope=pin)

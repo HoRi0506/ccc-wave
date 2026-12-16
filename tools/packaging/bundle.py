@@ -28,6 +28,22 @@ HOOK = """    if arguments[:1] == ['wave']:
 def contents(dashboard=None):
     with tarfile.open(ARCHIVE) as archive:
         items = {f.name: (archive.extractfile(f).read(), f.mode) for f in archive if f.isfile()}
+    key = 'payload/scripts/odyssey_host.py'
+    body, mode = items[key]
+    stream = b"""def image_digest(exe):
+    h = hashlib.sha256()
+    with exe.open('rb') as f:
+        for chunk in iter(lambda: f.read(1048576), b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+"""
+    if stream not in body:
+        if body.count(b'digest(exe.read_bytes())') != 1 or body.count(b'def pinned_image(') != 1:
+            raise ValueError('unexpected image validation boundary')
+        body = body.replace(b'def pinned_image(', stream + b'def pinned_image(')
+        items[key] = body.replace(b'digest(exe.read_bytes())', b'image_digest(exe)'), mode
     key = 'payload/examples/managed_repair/transport.py'
     body, mode = items[key]
     if b'child_watch' not in body:

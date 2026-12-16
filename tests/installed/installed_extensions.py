@@ -191,11 +191,8 @@ def exercise(home, root, url):
         with patch('checks.run', side_effect=AssertionError('unapproved tests ran')):
             reject(lambda: controller.dispatch(args))
         test.write_bytes(original)
-        assert controller.dispatch(args)['state']=='verified'
-        with patch('checks.run',return_value=dict(state='sinking')):
-            assert controller.dispatch(args)['state']=='sinking'
-        reject(first)
-        assert controller.dispatch(args)['state']=='verified'
+        from combined_exit import exercise as interrupt_checks
+        interrupt_checks(home, root, args, first, reject)
         close = ['finish-additions-trusted', *args[1:]]
         assert controller.dispatch(close)['delivery']=='confirmed'
         assert controller.dispatch(close)['replayed']

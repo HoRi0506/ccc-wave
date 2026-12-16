@@ -60,6 +60,16 @@ def exercise(home, binary, phase):
     subprocess.run([binary,'setup'],check=True,stdout=subprocess.DEVNULL)
     import assignment, controller, ccc_preview, cgo_peer, flow
     from plan import load
+    if phase == 'work':
+        import hashlib
+        from odyssey_host import image_digest
+        fixture = home/'multi-block.bin'
+        data = b'x' * (2 * 1024 * 1024) + b'last byte'
+        fixture.write_bytes(data)
+        with patch.object(Path, 'read_bytes', side_effect=AssertionError('whole image read')):
+            assert image_digest(fixture) == hashlib.sha256(data).hexdigest()
+            fixture.write_bytes(data[:-1])
+            assert image_digest(fixture) != hashlib.sha256(data).hexdigest()
     project = home/'project'
     project.mkdir()
     parent = home/'run'

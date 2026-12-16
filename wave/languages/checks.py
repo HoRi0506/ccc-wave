@@ -146,7 +146,7 @@ def environment(root, source):
                 PYTHONNOUSERSITE="1", PYTEST_DISABLE_PLUGIN_AUTOLOAD="1", LC_ALL="C")
 
 
-def check_group(root, env, group, files, checks):
+def check_group(root, env, group, files, checks, *, lease_fd=None):
     for args, detector in commands(group, files, root):
         tool = args[3] if group == "python" else Path(args[0]).name
         item = dict(name=group + "/" + tool, state="anchor", exit_code=None)
@@ -154,7 +154,8 @@ def check_group(root, env, group, files, checks):
         try:
             with tempfile.TemporaryFile() as log:
                 done = subprocess.run(args, stdin=subprocess.DEVNULL, stdout=log,
-                                      stderr=subprocess.STDOUT, cwd=root, env=env)
+                                      stderr=subprocess.STDOUT, cwd=root, env=env,
+                                      pass_fds=() if lease_fd is None else (lease_fd,))
                 log.seek(max(0, log.tell() - 1024 * 1024))
                 output = log.read().decode("utf-8", "replace")
         except FileNotFoundError:
@@ -202,7 +203,7 @@ def replace_candidates(dest, files, overrides):
         target.write_bytes(data)
 
 
-def run(root, files, overrides=None, *, expected_tree=None):
+def run(root, files, overrides=None, *, expected_tree=None, lease_fd=None):
     checks = []
     try:
         files = list(files)
@@ -222,7 +223,8 @@ def run(root, files, overrides=None, *, expected_tree=None):
                         raise ValueError('candidate bytes changed')
             env = environment(dest, source)
             for group, sources in groups.items():
-                check_group(dest, env, group, sources, checks)
+                options = {} if lease_fd is None else dict(lease_fd=lease_fd)
+                check_group(dest, env, group, sources, checks, **options)
     except (OSError, TypeError, ValueError, RuntimeError, ET.ParseError) as exc:
         return dict(state="anchor", checks=checks, detail=type(exc).__name__)
     states = {item["state"] for item in checks}
