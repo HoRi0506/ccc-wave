@@ -9,8 +9,18 @@ class PeerReferences(unittest.TestCase):
         data = dict(task={'files':['a.py','b.py']}, originals=dict.fromkeys(['a.py','b.py'],'가'*300),
                     candidate=dict(files=dict.fromkeys(['a.py','b.py'],'x'*300)))
         before = json.dumps(data)
-        for provider in (None,'codex'):
-            self.assertEqual(json.loads(prompt_bytes('review',data,review_provider=provider))['input'],data)
+        baseline = prompt_bytes('review',data)
+        encoded = prompt_bytes('review',data,review_provider='codex')
+        self.assertLess(len(encoded),len(baseline))
+        self.assertEqual(encoded.split(b'"candidate":')[0],baseline.split(b'"candidate":')[0])
+        result = json.loads(encoded)
+        self.assertIn('review_note',result)
+        codex = result['input']
+        self.assertEqual(codex['originals'],data['originals'])
+        files = codex['candidate']['files']
+        for name, original in codex.pop('candidate_copy_of').items():
+            files[name] = files[original]
+        self.assertEqual(codex,data)
         body = json.loads(prompt_bytes('review',data,review_provider='claude'))['input']
         self.assertEqual(json.dumps(data),before)
         for field, files in [('original_copy_of',body['originals']),

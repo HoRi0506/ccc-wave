@@ -13,3 +13,15 @@ def reduce_review(body, contract, size):
             body = reduced
             contract += note
     return body, contract
+
+
+def reduce_candidate(envelope, size):
+    """Leave all bytes before the edits stable, including the review contract."""
+    body = envelope['input']
+    reduced = candidates(body)
+    if reduced is body:
+        return envelope
+    trial = dict(envelope, input=reduced,
+                 review_note='candidate_copy_of maps omitted edits to identical candidate.files '
+                             'content. Review each path separately.')
+    return trial if size(trial) < size(envelope) else envelope

@@ -1,6 +1,6 @@
 """Inventory only. Never load build scripts or infer a passing test from a filename."""
 from pathlib import Path
-import re
+from ctest_discovery import discover
 
 from checks import GROUPS
 from test_readiness import gaps
@@ -14,17 +14,17 @@ def inventory(root, groups, python_hint=None):
                  if not (root/name).is_symlink() and (root/name).is_file()]
     missing = gaps(groups, manifests)
     hints = []
+    details = {}
     if 'native' in groups and 'CMakeLists.txt' in manifests:
-        try:
-            with (root/'CMakeLists.txt').open('rb') as stream:
-                data = stream.read(65536)
-        except OSError:
-            data = b''
-        if not re.search(rb'(?im)^\s*add_test\s*\(', data):
+        native = discover(root)
+        details['ctest'] = native
+        if native['limited'] or not {'direct','dynamic'}.intersection(native['hints']):
             hints.append('Check CTest registration including subdirectories')
+        if 'dynamic' in native['hints']:
+            hints.append('Verify generated CTest cases after building')
     if 'python' in groups and python_hint is False:
         hints.append('Check Python test discovery')
-    return dict(groups=sorted(groups), missing=missing, confirm=hints, tests_run=False)
+    return dict(groups=sorted(groups), missing=missing, confirm=hints, tests_run=False, **details)
 
 
 def planned(plan):

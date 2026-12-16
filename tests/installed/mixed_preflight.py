@@ -50,8 +50,26 @@ def exercise(home, binary):
         assert not calls
         (project/'CMakeLists.txt').write_text('cmake_minimum_required(VERSION 3.16)\n'
             'project(Check C)\nenable_testing()\nadd_executable(check_api api.c main.c)\n'
-            'add_test(NAME api_test COMMAND check_api)\n')
-        (project/'main.c').write_text('int x(void); int main(void){ return x()!=2; }\n')
+            'add_subdirectory(native_tests)\n')
+        (project/'native_tests').mkdir()
+        (project/'native_tests/CMakeLists.txt').write_text(
+            'add_test(NAME api_test COMMAND check_api)\n'
+            'include(GoogleTest)\ngtest_discover_tests(check_api DISCOVERY_MODE PRE_TEST)\n')
+        hints = language.scan(project)['test_readiness']['ctest']
+        assert hints['directories'] == 2 and 'direct' in hints['hints']
+        assert 'dynamic' in hints['hints']
+        # Real CMake GoogleTest discovery with a minimal listing protocol fixture.
+        (project/'main.c').write_text(r'''#include <stdio.h>
+#include <string.h>
+int x(void);
+int main(int argc, char **argv) {
+    if (argc > 1 && !strcmp(argv[1], "--gtest_list_tests")) {
+        puts("Demo.\n  ChecksValue");
+        return 0;
+    }
+    return x()!=2;
+}
+''')
         assert not assignment.command(['check-assign',*args])['test_readiness']['missing']
         prepared = controller.dispatch(['ready-assigned',*args,str(folder)])
         result = controller.dispatch(['go',str(folder),prepared['head']])
@@ -60,6 +78,7 @@ def exercise(home, binary):
         assert checks['state'] == 'verified'
         assert {c['name'] for c in checks['checks'] if c.get('tests_passed')} == {
             'native/ctest', 'python/unittest'}
+        assert any(c['name']=='native/ctest' and c['tests_passed']==2 for c in checks['checks'])
         print('PASS preflight zero model calls, corrected unittest and CTest passed')
 
 

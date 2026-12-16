@@ -52,9 +52,10 @@ def exercise(home, binary, requests=64, sessions=1):
         tasks=[dict(provider='codex', question='change x', files=['source.py'])])))
     spool = home/'requests'
     spool.mkdir()
-    consumed = []
+    consumed = 0
 
     def approve(peer, *args):
+        nonlocal consumed
         peer.event('odyssey', 'running', 0, dict(provider='claude', effort='high'))
         if not consumed:
             current = install()
@@ -64,7 +65,7 @@ def exercise(home, binary, requests=64, sessions=1):
                 assert result.returncode and 'still using' in result.stderr, result.stderr
                 assert active.resolve(strict=True) == current
                 assert (scripts/'ccc_preview.py').is_file()
-        consumed.append(True)
+        consumed += 1
         peer.event('odyssey', 'verified', 0, dict(provider='claude', effort='high'))
 
     server = old/'target/ccc-shared/ccc_dashboard'
@@ -93,9 +94,12 @@ def exercise(home, binary, requests=64, sessions=1):
                     rss = int(subprocess.check_output(['ps', '-p', str(viewer.pid), '-o', 'rss=']))
                     runners.append(1024 * int(subprocess.check_output(
                         ['ps', '-p', str(os.getpid()), '-o', 'rss='])))
-                    size = sum(p.stat().st_size for p in spool.rglob('*') if p.is_file())
+                    # Python 3.9 recursive glob retains the entire set of visited
+                    # paths. Keep the measurement overhead bounded by directory size.
+                    size = sum(os.stat(os.path.join(base,name)).st_size
+                               for base, _, names in os.walk(spool) for name in names)
                     samples.append((rss * 1024, size))
-            assert len(consumed) == requests
+            assert consumed == requests
         finally:
             viewer.terminate()
     install()

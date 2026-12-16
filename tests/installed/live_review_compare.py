@@ -26,17 +26,19 @@ def packet(encode, defect):
 def main(args):
     from prompt_bytes import prompt_bytes
     from functools import partial
-    # Probe the experimental encoding even when disabled for the selected provider.
-    optimized = partial(prompt_bytes, review_provider='claude')
+    provider = 'codex' if args.candidate_only else 'claude'
+    optimized = partial(prompt_bytes, review_provider=provider)
     old = runpy.run_path(str(args.previous/'wave/prompt_bytes.py'))['prompt_bytes']
     pairs = {key:[packet(fn, flag) for flag in (False,True)]
              for key,fn in [('A',old),('B',optimized)]}
     for a,b in zip(*pairs.values()):
         assert len(b) < len(a)
+        if args.candidate_only:
+            assert a.split(b'"candidate":',1)[0] == b.split(b'"candidate":',1)[0]
         data = json.loads(b)['input']
         for field,files in [('original_copy_of',data['originals']),
                             ('candidate_copy_of',data['candidate']['files'])]:
-            for name,source in data.pop(field).items():
+            for name,source in data.pop(field,{}).items():
                 files[name] = files[source]
         assert data == json.loads(a)['input']
     if not args.live:
@@ -57,6 +59,7 @@ if __name__ == '__main__':
     parser.add_argument('scripts', type=Path)
     parser.add_argument('previous', type=Path)
     parser.add_argument('--order', choices=['ABBA','BAAB'], default='ABBA')
+    parser.add_argument('--candidate-only', action='store_true')
     parser.add_argument('--live', choices=['codex','claude'])
     args = parser.parse_args()
     sys.path[:0] = [str(args.scripts/'wave'), str(args.scripts), str(Path(__file__).resolve().parents[1])]
