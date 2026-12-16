@@ -1,5 +1,7 @@
 """Observe combined and split plan checks without calling external models."""
 import json
+import io
+from contextlib import redirect_stdout
 import os
 from pathlib import Path
 import subprocess
@@ -32,7 +34,7 @@ def exercise(home, binary):
 
 def compare(home, project, src, plan, size):
     import assignment, cgo_peer, controller, flow
-    approvals = ['odyssey'] if size == 'small' else ['odyssey', 'confirm']
+    approvals = ['odyssey']
     source, table = home/'input', home/'table'
     source.write_text(json.dumps(plan))
     draft = assignment.draft(plan)
@@ -67,6 +69,9 @@ def compare(home, project, src, plan, size):
                     result = controller.dispatch(args)
                     if split:
                         assert calls == ['odyssey']
+                        assert result['odyssey']['next_action']=='go'
+                        assert sum(result['odyssey']['assignments']['workers'].values())==1
+                        assert json.loads((folder/'frame.json').read_text())['pulse']['handoff']=='ready'
                         result = controller.dispatch(['go', str(folder), result['head']])
                 except ValueError as exc:
                     assert reject and f'revision required: {approvals[-1]}' in str(exc), exc
@@ -82,6 +87,31 @@ def compare(home, project, src, plan, size):
             assert (folder/'work-1.json').exists() == (not reject)
             assert src.read_text() == 'value = 0\n'
             print('PASS', size, cmd, 'rejected' if reject else 'verified')
+
+    folder = home/f'revise-{size}'
+    calls.clear()
+    with patch.object(flow, 'images', return_value=[]), patch.object(cgo_peer, 'invoke', invoke):
+        output = io.StringIO()
+        with redirect_stdout(output):
+            assert controller.main(['ready-assigned', str(source), str(table),
+                                    draft['sha256'], str(folder)]) == 1
+        result = json.loads(output.getvalue())
+        assert result['state']=='revise' and not (folder/'approved.json').exists()
+        assert result['odyssey']['findings']==['clarify inclusive bound']
+        assert result['odyssey']['next_action']=='replan-ready-assigned'
+        assert json.loads((folder/'frame.json').read_text())['pulse']['handoff']=='revise'
+        reject = False
+        plan['tasks'][0]['question'] += ' Include the bound.'
+        source.write_text(json.dumps(plan))
+        draft = assignment.draft(plan)
+        table.write_text(json.dumps(draft))
+        result = controller.dispatch(['replan-ready-assigned',str(source),str(table),
+                                      draft['sha256'],str(folder)])
+        assert result['odyssey']['revision']==2 and result['odyssey']['verdict']=='pass'
+        assert calls==['odyssey','odyssey']
+        controller.dispatch(['go',result['run'],result['head']])
+        assert calls==['odyssey','odyssey','work','review']
+        print('PASS revision',size)
 
     if size != 'small':
         return

@@ -138,11 +138,9 @@ class Peers:
                   file=sys.stderr, flush=True)
             event(stage, status, self.live.data['id'], self.live.data['revision'])
             model = {'codex':'sol','claude':'opus'}.get(role.get('provider'),'none')
+            from plan_feedback import project
+            project(self, stage, status)
             self.live._update(stage, lane, self.turn(stage,lane), status, model, role.get('effort','none'))
-            if stage == 'odyssey' and status == 'verified':
-                for index, (worker, _) in enumerate(self.planned, 1):
-                    owner = {'codex': 'sol', 'claude': 'opus'}[worker['provider']]
-                    self.live._update('work', index, 0, 'pending', owner, worker['effort'])
             self.live.data['calls'] = self.calls
             if stage in ('checks','final'):
                 self.live.data['integrate'] = True
@@ -243,6 +241,9 @@ class Peers:
                            'On pass findings must be empty.', data)
         if result != dict(verdict='pass', findings=[]):
             self.event(stage,'revise',lane,role)
+            if stage == 'odyssey' and self.assignment and can_correct(result):
+                from plan_feedback import PlanRevision
+                raise PlanRevision(self.folder, result['findings'])
             if stage=='review' and can_correct(result):
                 raise RevisionRequired(result['findings'])
             raise ValueError('revision required: '+stage)

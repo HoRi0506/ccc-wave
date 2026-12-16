@@ -164,8 +164,8 @@ def exercise(home, binary, phase):
             raise AssertionError('untrusted hash accepted')
         assert controller.dispatch(command)['state']=='verified'
         assert controller.dispatch(command)['replayed']
-        assert load(folder/'frame.json')['calls']==5
-        assert len(list((folder/'sessions').iterdir()))==5
+        assert load(folder/'frame.json')['calls']==4
+        assert len(list((folder/'sessions').iterdir()))==4
 
 
 if __name__=='__main__':

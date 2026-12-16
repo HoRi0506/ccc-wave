@@ -98,7 +98,7 @@ def verify(parent, head, first):
             assert flow.integrate(*args)['state'] == 'verified_integration'
             assert flow.finish(*args,'clear')['state'] == 'verified'
         assert controller.dispatch(command)['state'] == 'drained'
-        assert calls == ['final','odyssey','confirm','work','review','final'], calls
+        assert calls == ['final','odyssey','work','review','final'], calls
         pin = controller.dispatch(['preview-additions',str(parent),head])['sha256']
         assert controller.dispatch(['test-additions-trusted',str(parent),head,pin])['state']=='verified'
 

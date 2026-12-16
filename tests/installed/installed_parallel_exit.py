@@ -205,8 +205,8 @@ def exercise(home, binary, count, blocked, phase):
         result = revised if auto else flow.go(current, revised['head'])
         parent_calls = calls[:]
         if revised.get('restored_queue'):
-            assert calls[-3:] == [('odyssey',0),('confirm',0),('review',1)]
-            parent_calls = calls[:-3]
+            assert calls[-2:] == [('odyssey',0),('review',1)]
+            parent_calls = calls[:-2]
         # Display rows for carried work must not be new provider calls.
         for stage, raw in previous.items():
             name = f'{stage}-{completed}.json'
@@ -225,7 +225,7 @@ def exercise(home, binary, count, blocked, phase):
         assert flow.finish(*args, 'clear')['replayed']
         for stage in ('work', 'review'):
             assert [i for s, i in parent_calls if s == stage] == [blocked, *range(3, count+1)], calls
-        assert calls[:2] == [('odyssey', 0), ('confirm', 0)], calls
+        assert calls[:1] == [('odyssey', 0)], calls
         assert [i for s, i in calls if s == 'final'] == list(range(1, count+1))
         assert load(current/'frame.json')['pulse']['audit'] == 'pass'
         assert not (folder/'result.json').exists()

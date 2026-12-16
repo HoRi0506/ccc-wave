@@ -40,7 +40,7 @@ class AssignmentTests(unittest.TestCase):
             table = draft(self.plan)['table']
             self.assertFalse(table['dispatchable'])
             self.assertEqual(table['model_calls'],0)
-            self.assertEqual(table['max_calls'],12)
+            self.assertEqual(table['max_calls'],11)
             self.assertEqual(table['groups'],[['logic','cases']])
             a,b = table['nodes']
             self.assertNotEqual(a['scope_key'],b['scope_key'])

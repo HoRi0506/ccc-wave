@@ -55,12 +55,15 @@ def ready(plan, folder, *, revised=False, assignment=None,
     snapshot = dict(execution_order=True, titles=labels, scope=scope, plan=plan, roles=roles, originals=digest(originals), images=pins)
     if assignment:
         snapshot['assignment'] = record
+        from plan_feedback import routed
+        if routed(record):
+            snapshot['single_review'] = True
         if extend:
             from addition_queue import attach
             folder = attach(folder, snapshot, enqueue, resume_queue, watch_id, inherited)
             if watch_id:
                 save(folder/'queue-watch.json', dict(watch=watch_id, head=digest(snapshot)))
-        elif not revised and eligible(snapshot):
+        elif not revised and not routed(record) and eligible(snapshot):
             snapshot['single_review'] = True
     if revised:
         from recovery import reserve
@@ -79,6 +82,9 @@ def ready(plan, folder, *, revised=False, assignment=None,
             from queue_handoff import show_queue
             show_queue(folder)
     approval = dict(state='ready', head=head, roles=roles)
+    if assignment and routed(record):
+        from plan_feedback import feedback
+        approval['odyssey'] = feedback(folder, 'pass', [])
     if revised or extend:
         approval['run'] = str(folder)
     from reuse import report

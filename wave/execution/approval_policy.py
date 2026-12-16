@@ -1,10 +1,13 @@
-"""A new, explicitly pinned single-file assignment can reuse Odyssey approval."""
+"""Reuse one Odyssey decision per pinned v3 plan. Preserve earlier receipts."""
 import re
 from plan import load, require
 
 
 def eligible(snap):
     record = snap.get('assignment')
+    from plan_feedback import routed
+    if routed(record):
+        return True
     plan = snap['plan']
     if (not record or 'carry' in record or 'revision' in snap or 'previous_head' in snap
             or plan['mode'] != 'code' or plan.get('workbench') or len(plan['tasks']) != 1):

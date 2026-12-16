@@ -45,5 +45,5 @@ def preview(plan):
     from flow import budget
     return dict(state='consider_grouping' if pairs else 'keep_split', pairs=pairs,
                 max_calls=table['max_calls'], hypothetical_max_calls=budget(
-                    clean, roles[:len(roles) - len(pairs)]),
+                    clean, roles[:len(roles) - len(pairs)]) - 1,
                 model_calls=0, dispatchable=False)

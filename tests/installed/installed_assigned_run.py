@@ -46,7 +46,7 @@ def exercise(home,binary):
         if role['role']=='work':
             assert role['provider']=='claude'
             result = dict(files={src.name:original+f'# candidate {len(calls)}\n'})
-        if role['role']=='review' and len(calls)==4:
+        if role['role']=='review' and len(calls)==3:
             result = dict(verdict='revise',findings=['repair'])
         return uuid4().hex,result
     with patch.object(flow,'images',return_value=[]),patch.object(cgo_peer,'invoke',invoke):
@@ -71,7 +71,7 @@ def exercise(home,binary):
             sha = flow.go(folder,head)['result_hash']
             flow.integrate(folder,head,sha)
             flow.finish(folder,head,sha,'clear')
-            assert calls==[('odyssey','claude-odyssey','high'),('confirm','claude-odyssey','high'),
+            assert calls==[('odyssey','claude-odyssey','high'),
                            ('work','test-writer','high'),('review','codex-verifier','xhigh'),
                            ('work','test-writer','high'),('review','codex-verifier','xhigh'),
                            ('final','codex-verifier','xhigh')]

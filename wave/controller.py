@@ -134,6 +134,7 @@ def dispatch(args, *, watch_id=None):
 
 
 def main(args):
+    from plan_feedback import PlanRevision
     os.umask(0o077)
     if not args or args[0] in ('--help','help'):
         print('wave commit-subject TYPE SUMMARY | check-commit SUBJECT | extend-assigned/watch-assigned/queue-assigned/resume-assigned PLAN TABLE SHA PARENT_RUN | withdraw RUN TICKET | await-runner RUN')
@@ -203,6 +204,9 @@ def main(args):
         if args[0] in ('recover-assigned', 'recover-combined', 'finish-additions-trusted', 'test-additions-trusted') and result.get('state') in ('anchor', 'sinking'):
             return 1
         return 0
+    except PlanRevision as exc:
+        print(json.dumps(exc.response, ensure_ascii=False))
+        return 1
     except BlockingIOError:
         print(json.dumps(dict(state='anchor', reason='runner busy; inspect status')))
         return 1

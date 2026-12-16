@@ -5,7 +5,8 @@ from role_catalog import instructions
 
 
 def resolve(source, supplied, expected):
-    draft,plan,roles,originals = compile_plan(source)
+    legacy = isinstance(supplied, dict) and supplied.get('table', {}).get('schema') == 'wave.assignment.v2'
+    draft,plan,roles,originals = compile_plan(source, legacy=legacy)
     require(expected==draft['sha256'] and encode(supplied)==encode(draft),
             'assignment changed, prepare again')
     table = draft['table']
@@ -37,6 +38,8 @@ def packet(record, stage, lane, role, data):
     else:
         agent = table['odyssey']
         context = {k:table[k] for k in ('nodes','planner','odyssey','groups','policy','max_calls')}
+        if table.get('schema') == 'wave.assignment.v3':
+            data = dict(data, max_calls=table['max_calls'])
         context['purpose'] = ('Review proposed assignments before authorization. Worker eligibility '
                               'is declared only. No runtime substitution. The host validates receipts.')
     if not lane and 'carry' in record:
