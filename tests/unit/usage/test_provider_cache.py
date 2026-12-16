@@ -40,3 +40,15 @@ class ProviderCacheTests(TestCase):
             with wire(live):
                 self.assertNotIn('provider_cache',live.data['pulse'])
             self.assertIs(live.data['pulse'],p)
+
+    def test_hour_writes_on_legacy_server(self):
+        p = dict(provider_cache=[None,[100,0,-4000]], costs=[8000])
+        live = SimpleNamespace(data=dict(pulse=p), supports_pulse=6,
+                               supports_cache=True, supports_costs=True, _encode=lambda:b'x')
+        with patch.dict(sys.modules,cgo_live=SimpleNamespace(MAX_BYTES=2048)):
+            with wire(live):
+                self.assertEqual(live.data['pulse']['provider_cache'][1],[100,0,None])
+                self.assertEqual(live.data['pulse']['costs'], [8000])
+            live.supports_hour = True
+            with wire(live):
+                self.assertEqual(live.data['pulse']['provider_cache'][1],[100,0,-4000])

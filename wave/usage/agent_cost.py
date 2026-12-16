@@ -1,0 +1,69 @@
+"""Standard API reference prices in 1e-7 USD per token. Never subscription charges.
+
+https://developers.openai.com/api/docs/models/gpt-6.1-sol
+https://platform.claude.com/docs/en/about-claude/pricing
+"""
+from dataclasses import dataclass
+import json
+
+
+@dataclass(frozen=True)
+class Rates:
+    input: int
+    read: int
+    output: int
+    write: int
+    hour: int = 0
+    require_writes: bool = False
+
+    def calculate(self, total, cached, output, written=0, hour=0):
+        for count in (total, cached, output, written, hour):
+            if type(count) is not int or not 0 <= count <= 1_000_000_000:
+                return None
+        if cached + written > total or hour > written or (hour and not self.hour):
+            return None
+        return (self.input * (total - cached - written) + self.read * cached
+                + self.write * (written - hour) + self.hour * hour + self.output * output)
+
+
+# Last tier whose minimum inclusive input count is met wins.
+PRICES = {
+    ('codex', 'gpt-6.1-sol'): ((0, Rates(20, 1, 100, 25)), (272001, Rates(40, 2, 150, 50))),
+    ('claude', 'claude-opus-5-5'): ((0, Rates(40, 2, 200, 50, 80, require_writes=True)),),
+}
+
+
+def estimate(role, usage):
+    if not isinstance(role, dict) or not isinstance(usage, dict):
+        return None
+    identity = role.get('provider'), role.get('model')
+    total = usage.get('input')
+    if type(total) is not int or not all(isinstance(x, str) for x in identity):
+        return None
+    for minimum, rates in reversed(PRICES.get(identity, ())):
+        if total >= minimum:
+            written = usage.get('cache_write')
+            if written is None and not rates.require_writes:
+                written = 0
+            return rates.calculate(total, usage.get('cached'), usage.get('output'),
+                                   written, usage.get('cache_hour', 0))
+    return None
+
+
+def extend(provider, raw, counts):
+    """Retain only validated TTL counts. Older responses lack a split."""
+    if provider != 'claude':
+        return
+    try:
+        detail = json.loads(raw)['usage'].get('cache_creation')
+        if detail is None:
+            return
+        short = detail.get('ephemeral_5m_input_tokens', 0)
+        hour = detail.get('ephemeral_1h_input_tokens', 0)
+        if (all(type(n) is int and n >= 0 for n in (short, hour))
+                and short + hour == counts['cache_write']):
+            counts['cache_hour'] = hour
+            return
+    except (AttributeError, KeyError, TypeError, ValueError, RecursionError):
+        pass
+    counts['cache_hour'] = None

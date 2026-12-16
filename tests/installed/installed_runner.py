@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import select
+import signal
 import subprocess
 import sys
 import tempfile
@@ -84,7 +85,7 @@ def exercise(home,binary):
     child = subprocess.Popen([sys.executable,'-B',__file__,'child',str(home)],
                              pass_fds=(gate,),env=dict(os.environ,GATE_FD=str(gate)),
                              stdin=subprocess.PIPE,stdout=subprocess.PIPE,text=True)
-    watcher = None
+    watcher = paused = None
     try:
         os.close(gate)
         provider = int(child.stdout.readline())
@@ -93,6 +94,12 @@ def exercise(home,binary):
         watcher = subprocess.Popen(
             [binary, 'wave', 'await-change', str(folder), str(running['seq'])],
             stdout=subprocess.PIPE)
+        # Only suspend our second observer. The worker and computer stay awake.
+        paused = subprocess.Popen([binary, 'wave', 'await-runner', str(folder)],
+                                  stdout=subprocess.PIPE)
+        paused.send_signal(signal.SIGSTOP)
+        _, status = os.waitpid(paused.pid, os.WUNTRACED)
+        assert os.WIFSTOPPED(status)
         checkpoint('active', started)
         assert watcher.poll() is None
         assert run_events.snapshot(folder) == running
@@ -136,14 +143,22 @@ def exercise(home,binary):
                 child.stdin.write('exit\n')
                 child.stdin.close()
         assert child.wait()==37
+        paused.send_signal(signal.SIGCONT)
+        resumed = json.loads(paused.communicate()[0])
+        assert paused.returncode == 0 and resumed['runner'] == 'interrupted'
+        assert resumed['children_remaining'] and not resumed['active']
+        assert resumed['reason'] == 'runner_exit' and resumed['result'] == 'anchor'
         notice = json.loads(watcher.communicate()[0])
-        assert watcher.returncode == 0 and notice['runner'] == 'interrupted'
+        assert watcher.returncode == 0 and notice['runner'] == 'interrupted', (watcher.returncode, notice)
         assert notice['result'] == 'anchor' and not notice['active']
     finally:
         if child.poll() is None:
             child.kill()
             child.wait()
         child.stdout.close()
+        if paused and paused.poll() is None:
+            paused.kill()
+            paused.wait()
         if watcher and watcher.poll() is None:
             watcher.kill()
             watcher.wait()

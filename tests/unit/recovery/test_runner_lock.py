@@ -88,6 +88,14 @@ class RunnerLockContractTests(unittest.TestCase):
                          (original.st_dev, original.st_ino))
         self.assertEqual(self.matching_fds(), set())
 
+    def test_concurrent_observer_does_not_masquerade_as_executor(self):
+        fd = os.open(str(self.lock), os.O_CREAT | os.O_RDWR, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            self.assertFalse(busy(self.folder))
+        finally:
+            os.close(fd)
+
     def test_external_contention_and_recovery(self):
         fd = os.open(str(self.lock), os.O_CREAT | os.O_RDWR, 0o600)
         try:

@@ -45,12 +45,14 @@ class ProfileTests(unittest.TestCase):
         other.symlink_to(target)
         self.assertIsNone(current())
 
-    def test_preserve_initial_turn_and_old_server(self):
+    def test_refresh_turn_without_mutating_history_and_old_server(self):
         self.turn('gpt-6.3-astra','medium')
         live = SimpleNamespace(socket=None,data={},_encode=lambda:b'')
         initialize(live, {}, {'mode':'research'})
         self.turn('gpt-6.1-sol','high')
-        initialize(live, dict(live.data), {'mode':'research'})
+        previous = dict(live.data)
+        initialize(live, previous, {'mode':'research'})
+        self.assertEqual(previous['pulse']['orchestrator'],['gpt-6.3-astra','medium'])
         pulse = live.data['pulse']
         pulse['reuse'] = 1
         with patch.dict(sys.modules,cgo_live=SimpleNamespace(MAX_BYTES=1024)):
@@ -59,7 +61,7 @@ class ProfileTests(unittest.TestCase):
                 with wire(live):
                     self.assertEqual('reuse' in live.data['pulse'],level>=4)
                     self.assertEqual('orchestrator' in live.data['pulse'],level==5)
-                self.assertEqual(pulse['orchestrator'],['gpt-6.3-astra','medium'])
+                self.assertEqual(pulse['orchestrator'],['gpt-6.1-sol','high'])
 
     def test_display_briefs_only_on_compatible_viewer(self):
         pulse = dict(briefs=['test coverage'], audit='pass')

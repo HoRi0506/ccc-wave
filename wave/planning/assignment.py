@@ -68,7 +68,7 @@ def lane(task, scope, policy):
     return node,executable
 
 
-def compile_plan(plan):
+def compile_plan(plan, *, legacy=False):
     from flow import budget
     require(isinstance(plan,dict) and plan.get('mode')=='code','code plan required')
     tasks = plan.get('tasks')
@@ -97,11 +97,11 @@ def compile_plan(plan):
             selected.add(primary[key]['id'])
     for name in selected:
         instructions(name)
-    table = dict(schema='wave.assignment.v2',policy=policy,state='prepared_only',dispatchable=False,
+    table = dict(schema='wave.assignment.v2' if legacy else 'wave.assignment.v3',policy=policy,state='prepared_only',dispatchable=False,
                  model_calls=0,availability='user-declared, not probed',odyssey_review='pending',
                  planner=main,odyssey=odyssey,catalog_hash=digest(catalog()),
                  scope_hash=scope,sources_hash=digest(originals),groups=groups,
-                 max_calls=budget(clean,roles),max_parallel=min(2,max(map(len,groups))),
+                 max_calls=budget(clean,roles) - int(not legacy),max_parallel=min(2,max(map(len,groups))),
                  repair_limit=int(clean.get('repair',False)),nodes=list(nodes))
     return dict(table=table,sha256=digest(table)),clean,roles,originals
 

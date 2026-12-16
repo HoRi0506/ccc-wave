@@ -30,10 +30,15 @@ def supported(endpoint, live=None):
                     if live is not None:
                         live.extended_targets = reply.getheader('X-CCC-UsageNames') == '1'
                         live.supports_target_names = reply.getheader('X-CCC-TargetNames') == '1'
+                        live.supports_extensions = reply.getheader('X-CCC-Extensions') == '1'
+                        live.supports_hour = reply.getheader('X-CCC-CacheHour') == '1'
                         live.supports_cache = reply.getheader('X-CCC-ProviderCache') == '1'
                         live.supports_prior = reply.getheader('X-CCC-Prior') == '1'
                         live.supports_costs = reply.getheader('X-CCC-Costs') == '1'
                         live.supports_tests = reply.getheader('X-CCC-Tests') == '1'
+                        live.supports_handoff = reply.getheader('X-CCC-Handoff') == '1'
+                        live.supports_counts = reply.getheader('X-CCC-Counts') == '1'
+                        live.supports_recovery = reply.getheader('X-CCC-Recovery') == '1'
                         live.supports_carried = reply.getheader('X-CCC-Carried') == '1'
                         live.supports_briefs = reply.getheader('X-CCC-Briefs') == '1'
                     return 6
@@ -63,8 +68,21 @@ def _project(live):
     if pulse:
         pulse = dict(pulse)
         pulse.pop('measured_cost_calls',None)
+        pulse.pop('rss_sample', None)
+        if not getattr(live, 'supports_handoff', False):
+            pulse.pop('handoff', None)
+        if not getattr(live, 'supports_counts', False):
+            pulse.pop('call_counts', None)
+        if not getattr(live, 'supports_recovery', False):
+            pulse.pop('automatic_recovery', None)
+        if not getattr(live,'supports_extensions',False):
+            pulse.pop('parent',None)
         if not getattr(live,'supports_cache',False) or getattr(live,'supports_pulse',0)!=6:
             pulse.pop('provider_cache',None)
+        elif 'provider_cache' in pulse and not getattr(live, 'supports_hour', False):
+            codex, claude = pulse['provider_cache']
+            if claude and claude[2] is not None and claude[2] < -10 * claude[0]:
+                pulse['provider_cache'] = [codex, [*claude[:2], None]]
         if not getattr(live,'supports_prior',False):
             pulse.pop('prior_cost',None)
         if 'targets' in pulse:
@@ -123,16 +141,18 @@ def update(frame, reason=None):
 def initialize(live, prior, plan):
     live.supports_briefs = False
     live.supports_pulse = supported(live.socket, live)
-    live.data['pulse'] = prior.get('pulse') or dict(
+    live.data['pulse'] = dict(prior.get('pulse') or {}) or dict(
         usage=[None]*3, audit='pending' if plan['mode']=='code' else 'na',
         reason='none', timings=[])
+    if not prior:
+        live.data['pulse']['call_counts'] = [0, 0, 0]
     if 'locale' in plan:
         live.data['pulse']['locale'] = plan['locale']
-    if not prior:
-        from orchestrator_profile import current
-        profile = current()
-        if profile:
-            live.data['pulse']['orchestrator'] = profile
+    # Each live command may start in a new turn with a different chat model.
+    from orchestrator_profile import current
+    profile = current()
+    if profile:
+        live.data['pulse']['orchestrator'] = profile
     if plan['mode']=='code':
         from target_scope import describe
         live.data['pulse']['targets'] = [describe(t['files'],names=getattr(live,'supports_target_names',False)) for t in plan['tasks']]
@@ -143,7 +163,8 @@ def measure(peers, stage, role, lane):
     from call_cost import estimate, accumulate
     key = (stage,lane,peers.turn(stage,lane))
     from cgo_usage import record
-    with TemporaryDirectory(dir=peers.folder) as tmp:
+    from run_resources import observing
+    with observing(peers), TemporaryDirectory(dir=peers.folder) as tmp:
         path = Path(tmp)/'sample'
         try:
             with record(path, 'plan' if stage=='odyssey' else stage, None, role):

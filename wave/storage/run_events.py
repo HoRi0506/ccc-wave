@@ -37,16 +37,32 @@ def snapshot(folder):
             item['outcome'] = 'held'
         else:
             item['outcome'] = item['status']
+    if runner == 'interrupted':
+        for item in lanes:
+            if item['stage'] == 'review' and item['status'] in ('anchor', 'running'):
+                suffix = '-repair' if item['turn'] else ''
+                if not (folder / f"review-{item['lane']}{suffix}.json").exists():
+                    item.update(review_outcome='unknown', automatic_retry=False)
     from child_watch import outstanding
     children = outstanding(folder) if runner=='interrupted' else None
-    return dict(children_remaining=children,seq=frame['seq'],revision=frame['revision'],result=result,
+    from call_counts import counts
+    return dict(call_counts=counts(folder, frame), children_remaining=children,seq=frame['seq'],revision=frame['revision'],result=result,
                 lanes=lanes,active=active,runner=runner,
                 reason='runner_exit' if runner=='interrupted' else reason)
 
 
 def change(folder, after):
-    require(hasattr(select,'kqueue'), 'macOS notifications required')
     require(after >= 0, 'invalid sequence')
+    return _wait(folder, after)
+
+
+def await_runner(folder):
+    """Wait for the current runner to leave, never infer success from idle."""
+    return _wait(folder, None)
+
+
+def _wait(folder, after):
+    require(hasattr(select,'kqueue'), 'macOS notifications required')
     fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         with closing(select.kqueue()) as queue:
@@ -59,9 +75,13 @@ def change(folder, after):
             while True:
                 observe(folder,queue)
                 current = snapshot(folder)
-                require(after <= current['seq'], 'sequence from another run')
-                if current['seq'] > after or current['result'] in ('verified','anchor'):
-                    return current
+                if after is None:
+                    if current['runner'] != 'running':
+                        return current
+                else:
+                    require(after <= current['seq'], 'sequence from another run')
+                    if current['seq'] > after or current['result'] in ('verified','anchor'):
+                        return current
                 events = queue.control(None, 1, None)
                 require(not any(e.filter==select.KQ_FILTER_VNODE and e.fflags & removed for e in events), 'run directory removed')
     finally:

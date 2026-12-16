@@ -119,8 +119,8 @@ class CacheSaving(TestCase):
         self.check(SOL,dict(input=300000,cached=1000,output=7),38000)
         self.check(SOL,dict(input=300000,cached=0,output=7),0)
 
-    def test_sol_writes_ignored(self):
-        self.check(SOL,dict(input=1000,cached=400,output=5,cache_write=300),7600)
+    def test_sol_reported_writes(self):
+        self.check(SOL,dict(input=1000,cached=400,output=5,cache_write=300),6100)
         self.check(SOL,dict(input=1000,cached=400,output=5,cache_write=0),7600)
 
     def test_sol_extra_keys_ignored(self):
@@ -170,7 +170,7 @@ class CacheSaving(TestCase):
         role = dict(SOL,extra=[1])
         usage = dict(input=300000,cached=1000,output=7,cache_write=5,extra=[2])
         extra = usage['extra']
-        self.check(role,usage,38000)
+        self.check(role,usage,37950)
         self.assertIs(usage['extra'],extra)
         usage = dict(input=1000,cached=400,output=10,cache_write=100)
         self.check(OPUS,usage,14200)

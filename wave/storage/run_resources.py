@@ -1,0 +1,78 @@
+"""Event samples only. Never store process names, command lines or raw PID lists."""
+from contextvars import ContextVar
+from contextlib import contextmanager
+import os
+import stat
+import subprocess
+
+from plan import load, require
+from rss_tree import tree_rss
+from usage_totals import totals
+
+_observer = ContextVar('resource_observer', default=None)
+
+
+@contextmanager
+def observing(peers):
+    token = _observer.set(peers)
+    try:
+        yield
+    finally:
+        _observer.reset(token)
+
+
+def sample():
+    peers = _observer.get()
+    if peers is None:
+        return
+    try:
+        proc = subprocess.Popen(['/bin/ps', '-axo', 'pid=,ppid=,rss='],
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
+        data, _ = proc.communicate()
+        if proc.returncode:
+            return
+        rows = [tuple(map(int, row.split())) for row in data.splitlines() if row.strip()]
+        size = tree_rss([r for r in rows if r[0] != proc.pid], os.getpid())
+        if size is not None:
+            with peers.lock:
+                pulse = peers.live.data['pulse']
+                peak, count = pulse.get('rss_sample', [0, 0])
+                pulse['rss_sample'] = [max(peak, size), count + 1]
+    except (OSError, ValueError, TypeError, IndexError, subprocess.SubprocessError):
+        return
+
+
+def report(folder):
+    from run_snapshot import private_dir
+    private_dir(folder)
+    require((folder/'plan.json').is_file() and (folder/'frame.json').is_file(), 'expected run')
+    usage, peaks = [], []
+    count = size = allocated = samples = 0
+    pending = [folder]
+    visited = 0
+    while pending:
+        path = pending.pop()
+        private_dir(path)
+        if path == folder or (path.name.startswith(('revision-', 'addition-'))
+                              and (path/'plan.json').is_file()):
+            if (path/'frame.json').is_file():
+                pulse = load(path/'frame.json').get('pulse', {})
+                usage.append(dict(zip(('input','output','cached'), pulse.get('usage', []))))
+                if 'rss_sample' in pulse:
+                    peak, n = pulse['rss_sample']
+                    require(all(type(x) is int and x >= 0 for x in (peak,n)), 'invalid measurement')
+                    peaks.append(peak)
+                    samples += n
+        for child in path.iterdir():
+            visited += 1
+            require(visited <= 32768, 'run too large for resource summary')
+            info = child.lstat()
+            if stat.S_ISDIR(info.st_mode):
+                pending.append(child)
+            elif stat.S_ISREG(info.st_mode):
+                count += 1
+                size += info.st_size
+                allocated += info.st_blocks * 512
+    return dict(state='observed', runs=len(usage), tokens=totals(usage),
+                sampled_max_tree_rss_bytes=max(peaks,default=None), samples=samples,
+                files=count, bytes=size, allocated_bytes=allocated, model_calls=0)

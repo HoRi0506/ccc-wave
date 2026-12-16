@@ -27,7 +27,7 @@ def probe(port=49364):
 def compatibility_titles(values,endpoint):
     if not endpoint or not any(re.search('[a-zA-Z0-9]',v) for v in values):
         return values
-    if endpoint != os.getenv('CCC_AUTO_VIEW_ENDPOINT') or probe() in ('0.0.7', '0.0.8', '0.0.9', '0.0.10', '0.0.11'):
+    if endpoint != os.getenv('CCC_AUTO_VIEW_ENDPOINT') or probe() in ('0.0.7', '0.0.8', '0.0.9', '0.0.10', '0.0.11', '0.0.12'):
         return values
     # Older servers reject the entire frame on one unsupported label.
     from public_labels import captions
@@ -40,7 +40,7 @@ def diagnose():
     from dashboard import shared_viewer
     viewer = shared_viewer()
     version = probe() if viewer else 'offline'
-    if version in ('0.0.9','0.0.10', '0.0.11'):
+    if version in ('0.0.9','0.0.10', '0.0.11', '0.0.12'):
         print(f'Live Flow: {version} (HTTP and local socket available)')
     elif version=='offline':
         print('Live Flow: offline or not configured. Run ccc-wave dashboard.')

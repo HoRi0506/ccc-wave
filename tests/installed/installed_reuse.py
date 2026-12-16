@@ -119,7 +119,10 @@ def exercise(home,binary):
             result = flow.go(current,head)
             flow.integrate(current,head,result['result_hash'])
             flow.finish(current,head,result['result_hash'],'clear')
-            assert len(calls)==(8 if case=='changed' else 6),calls
+            expected = [1,2] if case=='changed' else [1]
+            assert calls[0]==('odyssey',0)
+            assert sorted(calls[1:-2])==sorted((stage,i) for i in expected
+                                               for stage in ('work','review')),calls
             assert ('work',1) in calls and (('work',2) in calls)==(case=='changed')
             assert calls[-2:]==[('final',1),('final',2)]
             assert load(current/'frame.json')['pulse']['audit']=='pass'

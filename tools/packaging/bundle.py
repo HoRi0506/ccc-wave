@@ -12,7 +12,7 @@ ARCHIVE = ROOT / 'runtime/runtime.tar.gz'
 SKILLS = 'payload/.agents/skills/'
 GUIDE = '$HOME/Library/Application Support/CCC/wave/current/.agents/skills/ccc/portable.md'
 ROUTE = f"""
-## 0.0.11 우선 분기
+## 0.0.12 우선 분기
 조사·비교·분석, Rust 전용 통합 조건 밖의 개발, Python, C, C++, Java, JS/TS, Go, 혼합 프로젝트와 LSP 탐색은 아래 파일을 먼저 읽고 해당 스킬의 wave 절차만 수행한다.
 `{GUIDE}`
 조사에는 프로젝트 초기화가 필요 없다. 새 경로의 계획, 실행 및 설정에는 아래의 Rust 전용 절차를 적용하지 않는다. 같은 요청을 중복 실행하지 않는다. 단일 무의존 Rust 라이브러리 변경은 아래 절차를 유지한다.
@@ -28,6 +28,22 @@ HOOK = """    if arguments[:1] == ['wave']:
 def contents(dashboard=None):
     with tarfile.open(ARCHIVE) as archive:
         items = {f.name: (archive.extractfile(f).read(), f.mode) for f in archive if f.isfile()}
+    key = 'payload/scripts/odyssey_host.py'
+    body, mode = items[key]
+    stream = b"""def image_digest(exe):
+    h = hashlib.sha256()
+    with exe.open('rb') as f:
+        for chunk in iter(lambda: f.read(1048576), b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+"""
+    if stream not in body:
+        if body.count(b'digest(exe.read_bytes())') != 1 or body.count(b'def pinned_image(') != 1:
+            raise ValueError('unexpected image validation boundary')
+        body = body.replace(b'def pinned_image(', stream + b'def pinned_image(')
+        items[key] = body.replace(b'digest(exe.read_bytes())', b'image_digest(exe)'), mode
     key = 'payload/examples/managed_repair/transport.py'
     body, mode = items[key]
     if b'child_watch' not in body:
@@ -37,6 +53,27 @@ def contents(dashboard=None):
     launch = getattr(sys.modules.get('child_watch'), 'launch', subprocess.Popen)
     with launch(argv, cwd=cwd, env=env, stdin=subprocess.PIPE,""")
         items[key] = body, mode
+    body, mode = items[key]
+    boundary = b"                            if data:\n                                continue"
+    sent = b"""
+                            observer = __import__('sys').modules.get('child_watch')
+                            if observer is not None:
+                                observer.sent()"""
+    if sent not in body:
+        if body.count(boundary) != 1:
+            raise ValueError('unexpected stdin boundary')
+        items[key] = body.replace(boundary, boundary + sent), mode
+    body, mode = items[key]
+    stdout = b"                                    output.extend(chunk)"
+    observe = b"""                                    if not output:
+                                        monitor = __import__('sys').modules.get('run_resources')
+                                        if monitor is not None:
+                                            monitor.sample()
+"""
+    if observe not in body:
+        if body.count(stdout) != 1:
+            raise ValueError('unexpected stdout boundary')
+        items[key] = body.replace(stdout, observe + stdout), mode
     # Decode only the final answer after the existing envelope and session checks.
     # Other bundled entry points do not load the wave context.
     for name, expression in (
@@ -51,6 +88,17 @@ def contents(dashboard=None):
             if body.count(before) != 1:
                 raise ValueError('unexpected provider answer boundary: ' + name)
             items[name] = body.replace(before, after), mode
+    key = 'payload/scripts/cgo_usage.py'
+    body, mode = items[key]
+    needle = b"        call['usage'] = {key: counts.get(key) for key in _COUNTERS}"
+    hook = b"""
+        pricing = sys.modules.get('agent_cost')
+        if pricing is not None:
+            pricing.extend(provider, raw, call['usage'])"""
+    if hook not in body:
+        if body.count(needle) != 1:
+            raise ValueError('unexpected usage boundary')
+        items[key] = body.replace(needle, needle + hook), mode
     # Removed source modules and role cards must not survive via the seed archive.
     prefix = 'payload/scripts/wave/'
     for key in list(items):
@@ -61,17 +109,19 @@ def contents(dashboard=None):
         items['payload/scripts/wave/'+path.name] = path.read_bytes(), 0o600
     for path in (ROOT/'wave/planning/roles').glob('*.md'):
         items['payload/scripts/wave/roles/'+path.name] = path.read_bytes(), 0o600
+    github = 'github/SKILL.md'
+    items[SKILLS+'ccc/'+github] = (ROOT/'wave/skills'/github).read_bytes(), 0o600
     items[SKILLS+'ccc/portable.md'] = (ROOT/'wave/skills/portable.md').read_bytes(), 0o600
     for name in ('ccc','csetup','cready','crdy','cgo'):
         key = SKILLS+name+'/SKILL.md'
         meta, body = items[key][0].decode().split('\n---\n',1)
         if name == 'ccc':
             meta = '---\nname: ccc\ndescription: CCC Wave. Explicit research, comparison or multi-language development with Codex and Claude.'
-        for old in ('0.0.7', '0.0.8', '0.0.9', '0.0.10'):
-            body = body.replace('## '+old+' 우선 분기', '## 0.0.11 우선 분기')
-        if '## 0.0.11 우선 분기' not in body:
+        for old in ('0.0.7', '0.0.8', '0.0.9', '0.0.10', '0.0.11'):
+            body = body.replace('## '+old+' 우선 분기', '## 0.0.12 우선 분기')
+        if '## 0.0.12 우선 분기' not in body:
             body = ROUTE+body
-        marker = '## 0.0.11 우선 분기'
+        marker = '## 0.0.12 우선 분기'
         start = body.index(marker)+len(marker)
         if body[start:].startswith('\n## 세션별 하위 폴더'):
             end = body.index('\n조사·비교·분석,',start)
@@ -82,8 +132,8 @@ def contents(dashboard=None):
     key = SKILLS+'csetup/SKILL.md'
     data = items[key][0].decode()
     header, body = data.split('\n---\n',1)
-    body = body.replace('## 0.0.10 우선 분기', '## 0.0.11 우선 분기')
-    body = body[body.index('## 0.0.11 우선 분기'):]
+    body = body.replace('## 0.0.10 우선 분기', '## 0.0.12 우선 분기')
+    body = body[body.index('## 0.0.12 우선 분기'):]
     data = header+'\n---\n'+(ROOT/'wave/skills/setup.md').read_text()+'\n'+body
     items[key] = data.encode(), 0o600
     key = SKILLS+'ccc/agents/openai.yaml'
@@ -147,7 +197,7 @@ def contents(dashboard=None):
             print('Dashboard sync unavailable.', file=sys.stderr)
 """)
     items[key] = script.encode(), 0o600
-    manager = items['manage.py'][0].replace(b'ccc-wave 0.0.10', b'ccc-wave 0.0.11')
+    manager = items['manage.py'][0].replace(b'ccc-wave 0.0.11', b'ccc-wave 0.0.12')
     manager = manager.replace(b"'crdy', 'cgo')", b"'crdy', 'cgo', 'cclose')")
     hook = b"    if previous and previous != dest and previous != current:"
     if b'viewer_upgrade.py' not in manager:

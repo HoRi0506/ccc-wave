@@ -37,7 +37,7 @@ class GroupingTests(unittest.TestCase):
         assignment = draft(self.plan)
         result = preview(self.plan)
         self.assertEqual(result, dict(state='consider_grouping', pairs=[['left','right']],
-                                      max_calls=12, hypothetical_max_calls=7,
+                                      max_calls=11, hypothetical_max_calls=6,
                                       model_calls=0, dispatchable=False))
         self.assertNotIn('private', json.dumps(result))
         self.assertEqual(self.plan, before)
@@ -61,7 +61,7 @@ class GroupingTests(unittest.TestCase):
         self.plan['repair'] = False
         for name in ('third', 'fourth'):
             self.add_task(name)
-        self.assertEqual(preview(self.plan)['hypothetical_max_calls'], 8)
+        self.assertEqual(preview(self.plan)['hypothetical_max_calls'], 7)
         self.assertEqual(preview(self.plan)['pairs'], [['left','right'],['third','fourth']])
         (self.root / 'right.py').write_text('한' * 3000)
         self.assertEqual(preview(self.plan)['pairs'], [['left','third']])

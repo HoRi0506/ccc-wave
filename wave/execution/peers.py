@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 import threading
+from call_counts import mark, refresh
 from candidate import RevisionRequired, can_correct
 from plan import selection, encode, digest, require, save
 
@@ -36,7 +37,8 @@ class Peers:
         from recovery import identity
         history, revision = identity(folder, snapshot)
         self.live = Live(history, revision, execution=execution)
-        self.live.data['limit'] = limit
+        from approval_policy import stages
+        self.live.data['limit'] = limit - (2 - len(stages(snapshot)))
         self.frame = folder / 'frame.json'
         prior = {}
         if self.frame.exists():
@@ -54,6 +56,13 @@ class Peers:
                 self.turns[lane]=turn
         from pulse import initialize
         initialize(self.live, prior, snapshot['plan'])
+        if snapshot.get('automatic_recovery'):
+            self.live.data['pulse']['automatic_recovery'] = True
+        if 'extension' in snapshot:
+            from extensions import check_parent
+            from cgo_live import request_id
+            parent, number = check_parent(folder, snapshot)
+            self.live.data['pulse']['parent'] = [request_id(parent, self.live.socket), number]
         if revision > 1 and not prior:
             from call_cost import prior_cost
             self.live.data['pulse']['prior_cost'] = prior_cost(history,self.live.data)
@@ -129,11 +138,9 @@ class Peers:
                   file=sys.stderr, flush=True)
             event(stage, status, self.live.data['id'], self.live.data['revision'])
             model = {'codex':'sol','claude':'opus'}.get(role.get('provider'),'none')
+            from plan_feedback import project
+            project(self, stage, status)
             self.live._update(stage, lane, self.turn(stage,lane), status, model, role.get('effort','none'))
-            if stage == 'odyssey' and status == 'verified':
-                for index, (worker, _) in enumerate(self.planned, 1):
-                    owner = {'codex': 'sol', 'claude': 'opus'}[worker['provider']]
-                    self.live._update('work', index, 0, 'pending', owner, worker['effort'])
             self.live.data['calls'] = self.calls
             if stage in ('checks','final'):
                 self.live.data['integrate'] = True
@@ -153,6 +160,7 @@ class Peers:
                     self.reason = 'format'
                 elif not self.reason:
                     self.reason = 'unknown'
+            refresh(self.folder, self.live.data)
             update(self.live.data, self.reason)
             if self.live.socket:
                 try:
@@ -197,7 +205,7 @@ class Peers:
         from child_watch import tracking
         from answer_format import worker_answers
         first_attempt = stage == 'work' and self.repair_answers and not self.turn(stage,lane)
-        with measure(self, display, role, lane), tracking(self.folder), worker_answers(first_attempt):
+        with measure(self, display, role, lane), tracking(self.folder, ordinal), worker_answers(first_attempt):
             try:
                 session, reply = invoke(dict(images=self.pins), dict(role, task_id=str(lane), role=display),
                                         prompt, stopped)
@@ -210,6 +218,7 @@ class Peers:
         suffix = '-repair' if self.turn(stage,lane) and stage in ('work','review') else ''
         save(self.folder / f'{stage}-{lane}{suffix}.json', dict(role=role, ordinal=ordinal, session=digest(session),
              request=digest(data), reply=reply))
+        mark(self.folder, ordinal, "saved")
         return reply
 
     def approve(self, stage, data, lane=0, reviewer=None):
@@ -232,6 +241,9 @@ class Peers:
                            'On pass findings must be empty.', data)
         if result != dict(verdict='pass', findings=[]):
             self.event(stage,'revise',lane,role)
+            if stage == 'odyssey' and self.assignment and can_correct(result):
+                from plan_feedback import PlanRevision
+                raise PlanRevision(self.folder, result['findings'])
             if stage=='review' and can_correct(result):
                 raise RevisionRequired(result['findings'])
             raise ValueError('revision required: '+stage)

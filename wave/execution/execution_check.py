@@ -12,9 +12,11 @@ def profile(role):
     return (role['provider'],role['model'],role['effort'])
 
 
-def check(folder, snap, originals, result, calls, preflight=False, *, only=None):
+def check(folder, snap, originals, result, calls, preflight=False, *, only=None, review_gap=None):
     import bench, bench_tests
     from flow import brief
+    from approval_policy import stages
+    approvals = stages(snap)
     plan = snap['plan']
     full = dict(tasks=plan['tasks'], originals=originals, files=result['files'], checks='passed')
     seen = set()
@@ -37,6 +39,11 @@ def check(folder, snap, originals, result, calls, preflight=False, *, only=None)
     replayed = {}
     repaired = []
 
+    if review_gap is not None:
+        require(review_gap in ('unsent','saved') and preflight and only is None
+                and 'extension' in snap and record and len(snap['roles']) == 1
+                and not plan.get('workbench') and not reuse, 'not an addition checkpoint')
+
     def receipt(stage, lane, turn, role, packet):
         suffix = '-repair' if turn else ''
         path = folder/f'{stage}-{lane}{suffix}.json'
@@ -48,7 +55,7 @@ def check(folder, snap, originals, result, calls, preflight=False, *, only=None)
         if snap.get('execution_order'):
             order = item['ordinal']
             require(type(order) is int and 1 <= order <= calls and order not in ordinals
-                    and order > last.get(lane,2 if lane else 0), 'invalid order')
+                    and order > last.get(lane,len(approvals) if lane else 0), 'invalid order')
             if stage=='work' and record:
                 required = tuple(p for p in deps[lane] if p not in reuse)
                 require(after_reviews(required, passed_at, order), 'work before predecessor review')
@@ -69,7 +76,7 @@ def check(folder, snap, originals, result, calls, preflight=False, *, only=None)
             evidence.append(item)
         return item['reply']
 
-    for stage in ('odyssey','confirm'):
+    for stage in approvals:
         reply = receipt(stage,0,0,selection('claude',True),brief(plan,snap['roles'],digest(snap)))
         require(reply==PASS,'missing approval')
     merged = {}
@@ -115,6 +122,10 @@ def check(folder, snap, originals, result, calls, preflight=False, *, only=None)
                     packet.update(previous=candidate,test_report=report)
                     continue
             observed.append(('work',turn,*profile(worker),'verified'))
+            if review_gap == 'unsent':
+                require(not turn and matches_attempts(rows,lane,observed), 'unexpected review')
+                merged.update(candidate['files'])
+                break
             review = receipt('review',lane,turn,reviewer,
                              bench.review(task,sources,candidate,report))
             if review==PASS:
@@ -126,7 +137,13 @@ def check(folder, snap, originals, result, calls, preflight=False, *, only=None)
             require(not turn and plan.get('repair') and can_correct(review),'invalid review')
             observed.append(('review',turn,*profile(reviewer),'revise'))
             packet.update(previous=candidate,findings=review['findings'])
+        if review_gap == 'unsent':
+            require(merged, 'missing work')
+            continue
         require(review==PASS, 'no passing review')
+        if review_gap == 'saved':
+            require(not turn, 'unsupported review turn')
+            observed[-1] = ('review',0,*profile(reviewer),'anchor')
         if plan.get('workbench') or 'assignment' in snap:
             require(matches_attempts(rows,lane,observed), 'attempt history mismatch')
         if only is not None:

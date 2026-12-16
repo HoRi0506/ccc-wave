@@ -52,6 +52,16 @@ $csetup
 $ccc 빈 장바구니에서도 결제 버튼이 활성화되는 문제의 수정안을 만들고 검수해 줘.
 ```
 
+## 작업자 모델 설정
+
+`~/Library/Application Support/CCC/worker-policy.json`에서 작업자 배정을 바꿀 수 있습니다. 파일이 없으면 Codex에서 `$ccc 현재 작업자 기본 설정으로 worker-policy.json을 만들고 설정을 확인해 줘`라고 요청하세요.
+
+- **작업 배정** · 작은 작업도 Codex에 맡기려면 `"small": "claude"`를 `"small": "codex"`로 바꾸세요. 큰 작업은 `large`로 지정합니다.
+- **추론 강도** · `codex.effort`와 `claude.effort`는 각각 `high / medium`(기본) 또는 `xhigh / high` 조합을 사용하세요. 현재 `model` ID는 고정입니다.
+
+> [!WARNING]
+> 기본 설정과 다르게 변경하면 오류가 발생할 수 있습니다. 저장 후 `$ccc 작업자 설정을 확인해 줘`로 검증하고 새 계획을 시작하세요.
+
 ---
 
 CCC는 독립 프로젝트입니다. OpenAI나 Anthropic과 제휴 관계가 없으며 두 회사의 공식 지원을 받지 않습니다.

@@ -68,6 +68,12 @@ def stage(old, binary, upgrade, fd, viewer, pid, prepare):
             raise ValueError('unexpected candidate path')
         shutil.copyfile(binary, candidate)
         candidate.chmod(0o700)
+        # The Update button loads its admission checks from this build.
+        helper = dest/'scripts/wave/viewer_upgrade.py'
+        if helper.exists():
+            if helper.resolve() != helper or not helper.is_file():
+                raise ValueError('unexpected upgrade helper path')
+            shutil.copyfile(ROOT/'wave/dashboard/viewer_upgrade.py', helper)
         if prepare:
             record = {'from':old.name, 'build':dest.name,
                       'sha256':hashlib.sha256(candidate.read_bytes()).hexdigest()}
@@ -109,7 +115,7 @@ def main():
     binary = args.binary.resolve(strict=True)
     if not binary.is_file() or not os.access(binary, os.X_OK) or binary.stat().st_uid != os.getuid():
         raise ValueError('expected a local executable')
-    sys.path[:0] = [str(ROOT/'wave'), str(old/'scripts')]
+    sys.path[:0] = [str(ROOT/'wave/dashboard'), str(old/'scripts')]
     import viewer_upgrade
     with os.fdopen(os.open(base/'.lock', os.O_RDWR | os.O_NOFOLLOW), 'r+b') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)

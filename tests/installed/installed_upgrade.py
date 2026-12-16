@@ -1,4 +1,4 @@
-"""Exercise an offline Wave 0.0.8/0.0.9/0.0.10 -> 0.0.11 upgrade in a fresh macOS home."""
+"""Exercise an offline Wave 0.0.8/0.0.9/0.0.10/0.0.11 -> 0.0.12 upgrade in a fresh macOS home."""
 import os
 from pathlib import Path
 import subprocess
@@ -18,15 +18,18 @@ def exercise(home, old_binary, new_binary):
 
     old = install(old_binary)
     version = subprocess.check_output([old_binary, '--version'], text=True).strip()
-    assert version in ('ccc-wave 0.0.8', 'ccc-wave 0.0.9', 'ccc-wave 0.0.10')
+    assert version in ('ccc-wave 0.0.8', 'ccc-wave 0.0.9', 'ccc-wave 0.0.10', 'ccc-wave 0.0.11')
     assert (old/'scripts/wave/pulse.py').is_file() == (version != 'ccc-wave 0.0.8')
-    assert (old/'scripts/wave/grouping.py').exists() == (version == 'ccc-wave 0.0.10')
+    assert (old/'scripts/wave/grouping.py').exists() == (version in ('ccc-wave 0.0.10', 'ccc-wave 0.0.11'))
     key = (base/'dashboard/key').read_bytes()
     config = (base/'dashboard/viewer').read_bytes()
+    policy = base/'worker-policy.json'
+    policy.write_text('{}\n')
     new = install(new_binary)
+    assert policy.read_text() == '{}\n'
     assert old != new and (new/'scripts/wave/pulse.py').is_file()
     assert (new/'scripts/wave/grouping.py').is_file()
-    assert (new/'.ccc-owned').read_text().strip() == 'ccc-wave 0.0.11'
+    assert (new/'.ccc-owned').read_text().strip() == 'ccc-wave 0.0.12'
     assert (base/'dashboard/key').read_bytes() == key
     assert (base/'dashboard/viewer').read_bytes() == config
     server = 'target/ccc-shared/ccc_dashboard'

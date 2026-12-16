@@ -23,7 +23,7 @@ $csetup Check the project tools and model assignments. Show me the dashboard lin
 
 ## What to expect
 
-**Code changes** · Preview 0.0.11 supports up to eight assigned code tasks, with up to two running in parallel on separate files. After cross-review, tests run on a temporary copy, followed by a final review of the combined result. This workflow cannot create files or apply changes automatically. Only test trusted projects. The temporary copy does not isolate running code.
+**Code changes** · Preview 0.0.12 supports up to eight assigned code tasks, with up to two running in parallel on separate files. After cross-review, tests run on a temporary copy, followed by a final review of the combined result. This workflow cannot create files or apply changes automatically. Only test trusted projects. The temporary copy does not isolate running code.
 
 **Research** · Workers can analyze supplied evidence or select an approved query for a public GitHub document pinned to a commit, a Wikipedia introduction or a Crossref bibliographic record. Codex reviews routine findings. For comparisons, the other provider checks disputed or important claims. You can also request review of every claim. Finding new sources requires web access in the host.
 
@@ -37,7 +37,11 @@ $ccc Compare the memory requirements of two object detectors using official docs
 
 ## Dashboard controls, project tools and CLI troubleshooting
 
-## What’s new in 0.0.11
+## What’s new in 0.0.12
+
+Odyssey reviews each new assigned code plan once per revision. The orchestrator receives the decision and dispatches approved tasks or revises the plan. Live Flow shows the handoff and highlights neighboring tasks on hover. Queued work and recovery after interruptions have also been improved.
+
+## Earlier features
 
 - Preview small task groups before assignment. Interrupted runs wait for remaining workers before replanning. Use **Update server** next to **Live**. Storage previews never delete records automatically.
 

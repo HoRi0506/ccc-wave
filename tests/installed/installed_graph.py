@@ -77,13 +77,13 @@ def exercise(home, binary, viewer=None):
         if viewer:
             assert outcome['delivery']=='confirmed',outcome
         frame=load(folder/'frame.json')
-        assert len(calls)==42 and len(frame['rows'])==44 and frame['pulse']['deps']==deps
-        # 20 Codex calls, 20 Claude calls plus the two planning reviews.
-        assert frame['pulse']['provider_cache']==[[2000,1000,19000],[2200,0,-19800]]
-        assert frame['pulse']['usage']==[4200,210,1000]
+        assert len(calls)==41 and len(frame['rows'])==43 and frame['pulse']['deps']==deps
+        # 20 Codex calls, 20 Claude calls plus one Odyssey review.
+        assert frame['pulse']['provider_cache']==[[2000,1000,19000],[2100,0,-18900]]
+        assert frame['pulse']['usage']==[4100,205,1000]
         assert frame['pulse']['audit']=='pass' and frame['pulse']['locale']=='ko'
         assert len([c for c in calls if c[0]=='final'])==8
-        print('PASS eight tasks, all repaired, two joins, 42 calls, 44 rows')
+        print('PASS eight tasks, all repaired, two joins, 41 calls, 43 rows')
 
 
 if __name__=='__main__':

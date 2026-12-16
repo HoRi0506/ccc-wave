@@ -39,9 +39,30 @@ def owner(server, endpoint, port):
 
 
 def busy(snapshot):
-    return any(row[3] in ('running','reserved','saved')
-               for entry in snapshot['entries'] if not entry['frame']['demo']
-               for row in entry['frame']['rows'])
+    # Only a verified later revision of this exact request can supersede
+    # a missing terminal event. Never infer completion from elapsed time.
+    frames = [e['frame'] for e in snapshot['entries'] if not e['frame']['demo']]
+    completed = {}
+    for frame in frames:
+        if frame.get('session') and any(r[0] == 'result' and r[3] == 'verified'
+                                        for r in frame['rows']):
+            key = frame['session'], frame['id']
+            completed[key] = max(completed.get(key, 0), frame['revision'])
+    for frame in frames:
+        key = frame.get('session'), frame.get('id')
+        if completed.get(key, 0) > frame.get('revision', 0):
+            continue
+        rows = frame['rows']
+        if any(r[3] in ('running', 'reserved', 'saved') for r in rows):
+            return True
+        # Worker completion and the next review are different events. The
+        # absence of a running row between them is not a terminal receipt.
+        started = any(r[0] in ('work', 'review', 'checks', 'final', 'confirm') for r in rows)
+        terminal = any(r[3] in ('anchor', 'failed', 'revise') or
+                       (r[0] == 'result' and r[3] == 'verified') for r in rows)
+        if started and not terminal:
+            return True
+    return False
 
 
 def idle(url, wait):

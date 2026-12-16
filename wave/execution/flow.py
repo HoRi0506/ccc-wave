@@ -6,6 +6,7 @@ from peers import Peers, images
 from session_scope import binding
 from public_labels import for_plan
 from runner_state import owner
+from approval_policy import eligible, stages
 
 PROPOSE = """Return {"files":{"relative path":"entire updated UTF-8 content"}}.
 Escape embedded newlines, backslashes and double quotes in every JSON string.
@@ -38,7 +39,9 @@ def brief(plan, roles, head):
                     'Trusted integration uses a copy and a second opposite-provider review. No apply.')))
 
 
-def ready(plan, folder, *, revised=False, assignment=None):
+def ready(plan, folder, *, revised=False, assignment=None,
+          extend=False, enqueue=False, resume_queue=False, watch_id=None, recovery_head=None,
+          inherited=None):
     source = plan
     labels = for_plan(plan)
     plan = {k:v for k,v in plan.items() if k != "titles"}
@@ -52,9 +55,19 @@ def ready(plan, folder, *, revised=False, assignment=None):
     snapshot = dict(execution_order=True, titles=labels, scope=scope, plan=plan, roles=roles, originals=digest(originals), images=pins)
     if assignment:
         snapshot['assignment'] = record
+        from plan_feedback import routed
+        if routed(record):
+            snapshot['single_review'] = True
+        if extend:
+            from addition_queue import attach
+            folder = attach(folder, snapshot, enqueue, resume_queue, watch_id, inherited)
+            if watch_id:
+                save(folder/'queue-watch.json', dict(watch=watch_id, head=digest(snapshot)))
+        elif not revised and not routed(record) and eligible(snapshot):
+            snapshot['single_review'] = True
     if revised:
         from recovery import reserve
-        folder = reserve(folder, snapshot)
+        folder = reserve(folder, snapshot, recovery_head)
     head = digest(snapshot)
     save(folder/'plan.json', snapshot)
     with owner(folder, snapshot, 'ready'):
@@ -65,8 +78,14 @@ def ready(plan, folder, *, revised=False, assignment=None):
             peers.event('result','anchor')
             raise
         save(folder/'approved.json', head)
+        if snapshot.get('queue_order'):
+            from queue_handoff import show_queue
+            show_queue(folder)
     approval = dict(state='ready', head=head, roles=roles)
-    if revised:
+    if assignment and routed(record):
+        from plan_feedback import feedback
+        approval['odyssey'] = feedback(folder, 'pass', [])
+    if revised or extend:
         approval['run'] = str(folder)
     from reuse import report
     approval.update(report(snapshot.get('assignment')))
@@ -93,6 +112,9 @@ def bound(folder, head):
     snap = load(folder/'plan.json')
     require(digest(snap) == head == load(folder/'approved.json'), 'head mismatch')
     require(snap.get('scope') == binding(snap['plan'],folder), 'session or selection changed; replan')
+    if 'extension' in snap:
+        from extensions import check_parent
+        check_parent(folder, snap)
     if 'assignment' in snap:
         from assigned_run import recheck, approved
         roles, originals = recheck(snap)
@@ -112,7 +134,9 @@ def go(folder, head):
         peers = Peers(folder, snap['images'], budget(snap['plan'], snap['roles']), True)
         plan, roles = snap['plan'], snap['roles']
         try:
-            peers.approve('confirm', brief(plan, roles, head))
+            require(not (folder/'STOP').exists(), 'stopped')
+            if 'confirm' in stages(snap):
+                peers.approve('confirm', brief(plan, roles, head))
             bound(folder, head)
             from reuse import carried, report
             peers.carried = carried(folder,snap)
@@ -130,7 +154,7 @@ def go(folder, head):
             raise
 
 
-def finish(folder, head, result_hash, status):
+def finish(folder, head, result_hash, status, *, expected_scope=None):
     # Clear is the final display label. Keep the verified wire receipt compatible.
     if status == 'clear':
         status = 'verified'
@@ -148,6 +172,11 @@ def finish(folder, head, result_hash, status):
         if status == 'verified' and result['state'] == 'reviewed_candidates':
             require(load(folder/'integrated.json') == result_hash, 'integration missing')
         require(status == 'anchor' or not (folder/'STOP').exists(), 'stopped')
+        if status == 'verified':
+            from combined_checks import verify
+            if expected_scope is not None:
+                require(load(folder/'combined.json') == dict(scope=expected_scope), 'approval changed')
+            verify(folder, head)
         receipt = dict(head=head, result=result_hash, status=status)
         peers = Peers(folder, snap['images'], budget(snap['plan'], snap['roles']), True)
         if status == 'verified' and snap['plan']['mode']=='code':
@@ -163,7 +192,7 @@ def finish(folder, head, result_hash, status):
         return dict(state=status, delivery=delivery, replayed=not fresh)
 
 
-def integrate(folder, head, result_hash):
+def integrate(folder, head, result_hash, *, expected_tree=None):
     import checks
     snap, originals = bound(folder, head)
     plan, roles = snap['plan'], snap['roles']
@@ -181,7 +210,8 @@ def integrate(folder, head, result_hash):
                 import bench, bench_tests
                 report = bench_tests.integrate(plan,originals,result['files'],lambda: bench.stopped(peers))
             else:
-                report = checks.run(plan['root'], list(originals), result['files'])
+                options = {} if expected_tree is None else dict(expected_tree=expected_tree)
+                report = checks.run(plan['root'], list(originals), result['files'], **options)
             save(folder/'checks.json', report)
             require(report['state'] == 'verified', 'checks incomplete, inspect checks.json')
             from pulse import test_total

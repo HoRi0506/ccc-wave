@@ -57,7 +57,7 @@ def exclusive(folder):
 
 
 def busy(folder):
-    """Return True only if the lock is currently held; False if absent or free.
+    """Only the exclusive executor counts as busy. Observers can overlap.
 
     Never creates the lock file. Invalid lock files raise OSError.
     """
@@ -68,7 +68,7 @@ def busy(folder):
         return False
     try:
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
         except BlockingIOError:
             return True
         fcntl.flock(fd, fcntl.LOCK_UN)

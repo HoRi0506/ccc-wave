@@ -13,6 +13,8 @@ from research import unique_keys
 
 LIMIT = 16 * 1024 * 1024
 LOCK = re.compile(r'\.child-[a-f0-9]{32}\.lock')
+# Empty observation markers are transient. Aggregate counts live in frame.json.
+CALL = re.compile(r'\.call-[1-9][0-9]?-(?:started|sent|saved)')
 RECORD = re.compile(r'(?:plan|approved|reserved|result|testing|checks|integrated|finished|'
                     r'frame|delivery|odyssey-0|confirm-0|(?:work|review|final)-[1-8](?:-repair)?)\.json')
 
@@ -73,6 +75,10 @@ def validate(files):
     lanes = len(plan['plan']['tasks'])
     require(1 <= lanes <= 8, 'invalid lane count')
     expected = {('odyssey', 0), ('confirm', 0), ('checks', 0), ('result', 0)}
+    from approval_policy import stages
+    if 'confirm' not in stages(plan):
+        require('confirm-0.json' not in files, 'unexpected confirmation')
+        expected.remove(('confirm', 0))
     expected.update((stage, lane) for lane in range(1, lanes+1)
                     for stage in ('work', 'review', 'final'))
     require(len(rows) == len(expected) and {(r[0], r[1]) for r in rows} == expected,
@@ -115,7 +121,7 @@ def snapshot(folder, days):
         for entry in folder.iterdir():
             if entry.name == '.runner.lock':
                 continue
-            if LOCK.fullmatch(entry.name):
+            if LOCK.fullmatch(entry.name) or CALL.fullmatch(entry.name):
                 lock(entry)
             elif entry.name == 'sessions':
                 private_dir(entry)
