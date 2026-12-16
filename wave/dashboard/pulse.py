@@ -36,6 +36,7 @@ def supported(endpoint, live=None):
                         live.supports_prior = reply.getheader('X-CCC-Prior') == '1'
                         live.supports_costs = reply.getheader('X-CCC-Costs') == '1'
                         live.supports_tests = reply.getheader('X-CCC-Tests') == '1'
+                        live.supports_counts = reply.getheader('X-CCC-Counts') == '1'
                         live.supports_recovery = reply.getheader('X-CCC-Recovery') == '1'
                         live.supports_carried = reply.getheader('X-CCC-Carried') == '1'
                         live.supports_briefs = reply.getheader('X-CCC-Briefs') == '1'
@@ -66,6 +67,8 @@ def _project(live):
     if pulse:
         pulse = dict(pulse)
         pulse.pop('measured_cost_calls',None)
+        if not getattr(live, 'supports_counts', False):
+            pulse.pop('call_counts', None)
         if not getattr(live, 'supports_recovery', False):
             pulse.pop('automatic_recovery', None)
         if not getattr(live,'supports_extensions',False):
@@ -137,6 +140,8 @@ def initialize(live, prior, plan):
     live.data['pulse'] = dict(prior.get('pulse') or {}) or dict(
         usage=[None]*3, audit='pending' if plan['mode']=='code' else 'na',
         reason='none', timings=[])
+    if not prior:
+        live.data['pulse']['call_counts'] = [0, 0, 0]
     if 'locale' in plan:
         live.data['pulse']['locale'] = plan['locale']
     # Each live command may start in a new turn with a different chat model.

@@ -143,8 +143,15 @@ def exercise(home, binary, phase):
             assert result['next_action']=='finish'
         else:
             assert result['next_action']=='test-trusted'
-            flow.integrate(*params)
-        assert flow.finish(*params,'clear')['state']=='verified'
+        command = ['finish-trusted', str(folder), *params[1:]]
+        try:
+            controller.dispatch(command[:-1] + ['0'*64])
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('untrusted hash accepted')
+        assert controller.dispatch(command)['state']=='verified'
+        assert controller.dispatch(command)['replayed']
         assert load(folder/'frame.json')['calls']==5
         assert len(list((folder/'sessions').iterdir()))==5
 

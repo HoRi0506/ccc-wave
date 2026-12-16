@@ -112,6 +112,9 @@ def dispatch(args, *, watch_id=None):
         return run(folder,tail[1])
     if action == 'test-trusted' and len(tail) == 3:
         return flow.integrate(folder, *tail[1:])
+    if action == 'finish-trusted' and len(tail) == 3:
+        from trusted_finish import run
+        return run(folder, *tail[1:])
     if action == 'finish' and len(tail) == 4:
         return flow.finish(folder, *tail[1:])
     raise ValueError('invalid arguments')
@@ -125,7 +128,7 @@ def main(args):
               'merge LEVEL JSON... | ready/run PLAN NEW_RUN | go RUN HEAD | '
               'archive-list RUN... | archive-preview RUN DAYS | archive-copy RUN DAYS SNAPSHOT NEW_FILE | archive-restore FILE SHA256 NEW_DIR | '
               'watch-go RUN HEAD | next-assigned RUN HEAD | resume-addition RUN HEAD | review-addition RUN HEAD CANDIDATE_HASH | recover-assigned RUN HEAD | queue-clean-preview RUN | queue-clean RUN SHA | status RUN | await-change RUN SEQ | sync RUN | await-children RUN | recover RUN | replan-ready/replan PLAN PREVIOUS_RUN | '
-              'test-trusted RUN HEAD RESULT_HASH | test-additions-trusted RUN HEAD | finish RUN HEAD RESULT_HASH clear/anchor')
+              'finish-trusted RUN HEAD RESULT_HASH | test-trusted RUN HEAD RESULT_HASH | test-additions-trusted RUN HEAD | finish RUN HEAD RESULT_HASH clear/anchor')
         return 0
     direct = {'scan':'language','query':'language','checks':'checks','merge':'research'}
     if args[0] in direct:

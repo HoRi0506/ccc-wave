@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import sys
 import threading
+from call_counts import mark, refresh
 from candidate import RevisionRequired, can_correct
 from plan import selection, encode, digest, require, save
 
@@ -161,6 +162,7 @@ class Peers:
                     self.reason = 'format'
                 elif not self.reason:
                     self.reason = 'unknown'
+            refresh(self.folder, self.live.data)
             update(self.live.data, self.reason)
             if self.live.socket:
                 try:
@@ -205,7 +207,7 @@ class Peers:
         from child_watch import tracking
         from answer_format import worker_answers
         first_attempt = stage == 'work' and self.repair_answers and not self.turn(stage,lane)
-        with measure(self, display, role, lane), tracking(self.folder), worker_answers(first_attempt):
+        with measure(self, display, role, lane), tracking(self.folder, ordinal), worker_answers(first_attempt):
             try:
                 session, reply = invoke(dict(images=self.pins), dict(role, task_id=str(lane), role=display),
                                         prompt, stopped)
@@ -218,6 +220,7 @@ class Peers:
         suffix = '-repair' if self.turn(stage,lane) and stage in ('work','review') else ''
         save(self.folder / f'{stage}-{lane}{suffix}.json', dict(role=role, ordinal=ordinal, session=digest(session),
              request=digest(data), reply=reply))
+        mark(self.folder, ordinal, "saved")
         return reply
 
     def approve(self, stage, data, lane=0, reviewer=None):

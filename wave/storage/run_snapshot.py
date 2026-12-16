@@ -13,6 +13,8 @@ from research import unique_keys
 
 LIMIT = 16 * 1024 * 1024
 LOCK = re.compile(r'\.child-[a-f0-9]{32}\.lock')
+# Empty observation markers are transient. Aggregate counts live in frame.json.
+CALL = re.compile(r'\.call-[1-9][0-9]?-(?:started|sent|saved)')
 RECORD = re.compile(r'(?:plan|approved|reserved|result|testing|checks|integrated|finished|'
                     r'frame|delivery|odyssey-0|confirm-0|(?:work|review|final)-[1-8](?:-repair)?)\.json')
 
@@ -119,7 +121,7 @@ def snapshot(folder, days):
         for entry in folder.iterdir():
             if entry.name == '.runner.lock':
                 continue
-            if LOCK.fullmatch(entry.name):
+            if LOCK.fullmatch(entry.name) or CALL.fullmatch(entry.name):
                 lock(entry)
             elif entry.name == 'sessions':
                 private_dir(entry)

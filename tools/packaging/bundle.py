@@ -37,6 +37,16 @@ def contents(dashboard=None):
     launch = getattr(sys.modules.get('child_watch'), 'launch', subprocess.Popen)
     with launch(argv, cwd=cwd, env=env, stdin=subprocess.PIPE,""")
         items[key] = body, mode
+    body, mode = items[key]
+    boundary = b"                            if data:\n                                continue"
+    sent = b"""
+                            observer = __import__('sys').modules.get('child_watch')
+                            if observer is not None:
+                                observer.sent()"""
+    if sent not in body:
+        if body.count(boundary) != 1:
+            raise ValueError('unexpected stdin boundary')
+        items[key] = body.replace(boundary, boundary + sent), mode
     # Decode only the final answer after the existing envelope and session checks.
     # Other bundled entry points do not load the wave context.
     for name, expression in (

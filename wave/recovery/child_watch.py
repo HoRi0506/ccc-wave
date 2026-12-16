@@ -11,8 +11,8 @@ _run = ContextVar('wave_child_run', default=None)
 
 
 @contextmanager
-def tracking(folder):
-    token = _run.set(folder)
+def tracking(folder, ordinal=None):
+    token = _run.set((folder, ordinal))
     try:
         yield
     finally:
@@ -27,11 +27,14 @@ def launch(*args, **kwargs):
             yield proc
         return
     require(kwargs.get('start_new_session') is True,'isolated process group required')
+    folder, ordinal = folder
     with lease(folder) as fd:
         with subprocess.Popen(*args,pass_fds=(fd,),**kwargs) as proc:
             path = folder/f'.provider-{proc.pid}.json'
             save(path, dict(group=proc.pid))
             try:
+                from call_counts import mark
+                mark(folder, ordinal, "started")
                 yield proc
             finally:
                 if proc.returncode is not None and not group_exists(proc.pid):
@@ -72,3 +75,10 @@ def await_children(folder):
     wait_exit(leaders,lambda: outstanding(folder))
     # Descendants may still hold a lease after their process group leader exits.
     return recover(folder)
+
+
+def sent():
+    tracked = _run.get()
+    if tracked is not None:
+        from call_counts import mark
+        mark(*tracked, 'sent')

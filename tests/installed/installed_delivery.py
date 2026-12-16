@@ -166,6 +166,7 @@ def exercise(home, binary):
         frames=[entry['frame'] for entry in snapshot['entries']]
         for f in frames:
             pulse=f['pulse']
+            assert pulse['call_counts']==[0,0,0], pulse  # mocked invoke never spawns a CLI
             assert pulse['targets']==[[0,20,1]],pulse
             assert pulse['audit']=='pass' and pulse['reason']=='none'
             assert pulse['usage']==[500,40,200],pulse
