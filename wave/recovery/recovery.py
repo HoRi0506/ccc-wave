@@ -27,6 +27,26 @@ def inspect_run(folder):
     return previous, frame, target
 
 
+def addition_hold(folder):
+    """Explain a blocked revision without deleting or reassigning extra work."""
+    from addition_queue import index
+    from completion import locked
+    with locked(folder):
+        count, pending = index(folder)
+        if not count and not pending:
+            return None
+        action = 'queue-clean-preview'
+        if count:
+            from extensions import branches, latest
+            # Presence only selects guidance. Replanning still validates each receipt.
+            closed = all((latest(base)/'finished.json').is_file() for base in branches(folder))
+            if not closed:
+                action = 'collect_additions'
+            elif not pending:
+                action = 'verify_additions'
+        return dict(admitted=count, queued=len(pending), next_action=action)
+
+
 def recover(folder):
     from runner_state import reclaim
     reclaim(folder)
@@ -51,6 +71,11 @@ def recover(folder):
             result.pop('next_run')
         elif frame.get('pulse',{}).get('interruption')==2:
             refresh_interruption(folder,previous)
+        if not remaining:
+            hold = addition_hold(folder)
+            if hold:
+                result.pop('next_run', None)
+                result['addition_hold'] = hold
     return result
 
 

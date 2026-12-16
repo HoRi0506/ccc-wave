@@ -40,6 +40,9 @@ def resume(folder, head, owner_pid=None):
                     ('STOP','result.json','testing.json','finished.json','revision-2')),
             'stopped, already advanced or already retried')
     held = await_children(folder)
+    if 'addition_hold' in held:
+        return dict(state='anchor', reason='additional_assignments',
+                    addition_hold=held['addition_hold'])
     require(held.get('reason') == 'runner_exit' and held.get('children_remaining') is False
             and 'next_run' in held, 'provider still running or exit not confirmed')
     table = record['draft']
@@ -62,5 +65,6 @@ def supervise(args):
     if status != -signal.SIGKILL:
         return status if status >= 0 else 128-status
     ccc_preview.connect_viewer()
-    print(json.dumps(resume(folder, args[1], owner.pid), ensure_ascii=False))
-    return 0
+    result = resume(folder, args[1], owner.pid)
+    print(json.dumps(result, ensure_ascii=False))
+    return int(result.get('state') == 'anchor')

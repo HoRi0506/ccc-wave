@@ -72,6 +72,11 @@ def dispatch(args, *, watch_id=None):
             from extensions import status
             from queue_lease import overview
             result.update(additions=status(folder), **overview(folder))
+            if result['runner'] == 'interrupted' and not result['children_remaining']:
+                from recovery import addition_hold
+                hold = addition_hold(folder)
+                if hold:
+                    result['addition_hold'] = hold
         return result
     if action == 'withdraw' and len(tail)==2:
         from addition_queue import cancel
@@ -165,7 +170,10 @@ def main(args):
         from ccc_preview import connect_viewer
         connect_viewer()
         watch_id = os.environ.pop('CCC_QUEUE_WATCH', None) if args[0]=='queue-assigned' else None
-        print(json.dumps(dispatch(args, watch_id=watch_id), ensure_ascii=False))
+        result = dispatch(args, watch_id=watch_id)
+        print(json.dumps(result, ensure_ascii=False))
+        if args[0] == 'recover-assigned' and result.get('state') == 'anchor':
+            return 1
         return 0
     except BlockingIOError:
         print(json.dumps(dict(state='anchor', reason='runner busy; inspect status')))

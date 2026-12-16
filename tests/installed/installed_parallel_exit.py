@@ -47,6 +47,14 @@ def interrupt(home, blocked, phase):
                 started.set()
                 passed.wait()
                 if os.environ.get('TEST_AUTO_RECOVERY'):
+                    if os.environ.get('TEST_QUEUE_HOLD'):
+                        from addition_queue import store
+                        from completion import locked
+                        from queue_lease import lease
+                        key = 'a'*64
+                        with locked(folder):
+                            with lease(folder, key, load(folder/'reserved.json'), [], False):
+                                store(folder, 0, [key])
                     import signal
                     os.kill(os.getpid(), signal.SIGKILL)
                     signal.pause()
@@ -121,8 +129,20 @@ def supervise_exit(home, blocked, phase, head):
     out = io.StringIO()
     with patch.object(ccc_preview, '__file__', str(fixture)), contextlib.redirect_stdout(out):
         code = controller.main(['watch-go',str(home/'run'),head])
-    assert code == 0, (code, out.getvalue())
     result = json.loads(out.getvalue())
+    if os.environ.get('TEST_QUEUE_HOLD'):
+        folder = str(home/'run')
+        assert code == 1 and result['state'] == 'anchor'
+        hold = dict(queued=1, admitted=0, next_action='queue-clean-preview')
+        assert result['addition_hold'] == controller.dispatch(['status',folder])['addition_hold'] == hold
+        assert not (home/'run/revision-2').exists()
+        assert 'next_run' not in controller.dispatch(['recover',folder])
+        preview = controller.dispatch(['queue-clean-preview',folder])
+        assert preview['positions'] == [1]
+        assert controller.dispatch(['queue-clean',folder,preview['sha256']])['waiting'] == 0
+        result = controller.dispatch(['recover-assigned',folder,head])
+    else:
+        assert code == 0, (code, result)
     assert result['recovered_from'] == 1
     return result
 

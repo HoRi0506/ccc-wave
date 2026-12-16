@@ -177,6 +177,8 @@ def exercise(home, root, url):
             reject(lambda: controller.dispatch(['queue-assigned', *fourth_args]))
         state = controller.dispatch(['status',str(parent)])
         assert len(state['additions'])==3 and not state['waiting']
+        from recovery import addition_hold
+        assert addition_hold(parent) == dict(admitted=3, queued=0, next_action='verify_additions')
         reject(first)
         args = ['test-additions-trusted',str(parent),future.result()['head']]
         assert controller.dispatch(args)['state']=='verified'

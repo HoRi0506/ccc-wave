@@ -14,7 +14,7 @@ class CleanupTests(unittest.TestCase):
     def setUp(self):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        self.root = Path(tmp.name).resolve()
         snap = dict(plan={}, scope=dict(session='test'))
         self.head = digest(snap)
         save(self.root/'plan.json', snap)
@@ -54,6 +54,17 @@ class CleanupTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             cleanup(self.root)
         self.assertEqual(waiting(self.root), self.pending)
+
+    def test_admitted_branch_blocks_automatic_handoff(self):
+        from recovery import addition_hold
+        store(self.root, 1, [self.b])
+        self.assertEqual(addition_hold(self.root), dict(
+            admitted=1, queued=1, next_action='collect_additions'))
+        self.assertEqual(waiting(self.root), [self.b])
+        store(self.root, 1, [])
+        self.assertEqual(addition_hold(self.root)['next_action'], 'collect_additions')
+        store(self.root, 0, [])
+        self.assertIsNone(addition_hold(self.root))
 
     def test_watch_and_admitted_excluded(self):
         with patch('queue_lease.os.getppid', return_value=os.getpid()):
