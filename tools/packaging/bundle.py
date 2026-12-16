@@ -10,14 +10,6 @@ import tarfile
 ROOT = Path(__file__).resolve().parents[2]
 ARCHIVE = ROOT / 'runtime/runtime.tar.gz'
 SKILLS = 'payload/.agents/skills/'
-GUIDE = '$HOME/Library/Application Support/CCC/wave/current/.agents/skills/ccc/portable.md'
-ROUTE = f"""
-## 0.0.13 우선 분기
-조사·비교·분석, Rust 전용 통합 조건 밖의 개발, Python, C, C++, Java, JS/TS, Go, 혼합 프로젝트와 LSP 탐색은 아래 파일을 먼저 읽고 해당 스킬의 wave 절차만 수행한다.
-`{GUIDE}`
-조사에는 프로젝트 초기화가 필요 없다. 새 경로의 계획, 실행 및 설정에는 아래의 Rust 전용 절차를 적용하지 않는다. 같은 요청을 중복 실행하지 않는다. 단일 무의존 Rust 라이브러리 변경은 아래 절차를 유지한다.
-
-"""
 HOOK = """    if arguments[:1] == ['wave']:
         sys.path.insert(0, str(Path(__file__).resolve().parent / 'wave'))
         import controller
@@ -111,34 +103,8 @@ def contents(dashboard=None):
         if path.name.startswith('._'):
             continue
         items['payload/scripts/wave/roles/'+path.name] = path.read_bytes(), 0o600
-    github = 'github/SKILL.md'
-    items[SKILLS+'ccc/'+github] = (ROOT/'wave/skills'/github).read_bytes(), 0o600
-    items[SKILLS+'ccc/portable.md'] = (ROOT/'wave/skills/portable.md').read_bytes(), 0o600
-    for name in ('ccc','csetup','cready','crdy','cgo'):
-        key = SKILLS+name+'/SKILL.md'
-        meta, body = items[key][0].decode().split('\n---\n',1)
-        if name == 'ccc':
-            meta = '---\nname: ccc\ndescription: CCC Wave. Explicit research, comparison or multi-language development with Codex and Claude.'
-        for old in ('0.0.7', '0.0.8', '0.0.9', '0.0.10', '0.0.11', '0.0.12'):
-            body = body.replace('## '+old+' 우선 분기', '## 0.0.13 우선 분기')
-        if '## 0.0.13 우선 분기' not in body:
-            body = ROUTE+body
-        marker = '## 0.0.13 우선 분기'
-        start = body.index(marker)+len(marker)
-        if body[start:].startswith('\n## 세션별 하위 폴더'):
-            end = body.index('\n조사·비교·분석,',start)
-            body = body[:start]+body[end:]
-        body = body[:start]+'\n'+(ROOT/'wave/skills/scope.md').read_text().rstrip()+body[start:]
-        items[key] = (meta+'\n---\n'+body).encode(), 0o600
-    items[SKILLS+'cclose/SKILL.md'] = (ROOT/'wave/skills/close.md').read_bytes(), 0o600
-    key = SKILLS+'csetup/SKILL.md'
-    data = items[key][0].decode()
-    header, body = data.split('\n---\n',1)
-    body = body.replace('## 0.0.10 우선 분기', '## 0.0.13 우선 분기')
-    body = body.replace('## 0.0.12 우선 분기', '## 0.0.13 우선 분기')
-    body = body[body.index('## 0.0.13 우선 분기'):]
-    data = header+'\n---\n'+(ROOT/'wave/skills/setup.md').read_text()+'\n'+body
-    items[key] = data.encode(), 0o600
+    from skill_layout import overlay
+    overlay(items, ROOT/'wave/skills')
     key = SKILLS+'ccc/agents/openai.yaml'
     items[key] = items[key][0].replace(b'Plan, cross-review and execute a Rust task',
                                      b'Research and review multilingual code'), 0o600

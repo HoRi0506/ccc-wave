@@ -38,3 +38,11 @@ class MapTests(unittest.TestCase):
         self.assertEqual(command(args)['uncertain'], ['a.py'])
         with self.assertRaises(ValueError):
             command(args+['../b.py'])
+
+    def test_labelled_examples(self):
+        from map_references import benchmark
+        results = benchmark()
+        self.assertEqual(set(results), {'python','java','rust','c','cpp'})
+        for result in results.values():
+            self.assertEqual(result['extra'] + result['missed'], 0)
+            self.assertGreater(result['hits'], 0)

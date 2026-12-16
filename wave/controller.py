@@ -151,8 +151,8 @@ def main(args):
                                *(args[1:] if args[0]=='checks' else args)])
     try:
         if args == ['agent-skills']:
-            from agent_skills import CATALOG
-            print(json.dumps({name: row[0] for name, row in CATALOG.items()}))
+            from agent_skills import catalog
+            print(json.dumps({name: row[0] for name, row in catalog().items()}))
             return 0
         if args[0] == 'preview-map':
             from repo_map import command

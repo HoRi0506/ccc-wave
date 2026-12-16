@@ -88,7 +88,7 @@ Run `ccc-wave csetup` for a read-only inventory and `ccc-wave csetup verify-tool
 ~/.local/ccc-wave/bin/ccc-wave wave query "$PWD" src/example.py definition 3 5
 ```
 
-Replace the example path and one-based line and UTF-16 column. See the [agent workflow](../wave/skills/portable.md).
+Replace the example path and one-based line and UTF-16 column. See the [agent workflow](../wave/skills/ccc/portable.md).
 
 ### Provider setup
 

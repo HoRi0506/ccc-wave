@@ -16,7 +16,7 @@ CONTEXT = ['agent_cost.py', 'cache_diagnosis.py', 'cache_report.py', 'cache_writ
            'source_refs.py', 'usage_totals.py', 'worker_refs.py']
 
 
-def prepare():
+def prepare(*, use_map=False):
     from flow import PROPOSE
     from prompt_bytes import prompt_bytes
 
@@ -29,12 +29,24 @@ def prepare():
     task = dict(files=[TARGET], context=CONTEXT, question=(
         "Refactor only provider_cache.py. Replace the assignment to index with index = "
         "('codex', 'claude').index(provider). Keep all other code unchanged."))
+    if use_map:
+        from repo_map import command
+        report = command([str(base), '2097152', TARGET, '--', *CONTEXT])
+        selected = [name for name in CONTEXT if name in report['selected']]
+        if report['uncertain'] or len(selected) == len(CONTEXT):
+            raise ValueError('need a certain, reduced fixture')
+        print(json.dumps(dict(selected=selected, total=len(sources))))
     pairs = dict(A=[], B=[])
     for version in (1, 2):
         sources[TARGET] = f'# revision {version}\n' + original
         a = prompt_bytes(PROPOSE+' No tools. Only JSON.', dict(task=task, sources=sources))
-        b = experimental_packet(a)
-        if a == b or json.loads(a) != json.loads(b) or len(a) != len(b):
+        if use_map:
+            subset = {k:sources[k] for k in [TARGET, *selected]}
+            b = prompt_bytes(PROPOSE+' No tools. Only JSON.',
+                             dict(task=dict(task, context=selected), sources=subset))
+        else:
+            b = experimental_packet(a)
+        if not use_map and (a == b or json.loads(a) != json.loads(b) or len(a) != len(b)):
             raise ValueError('expected key order change only')
         pairs['A'].append(a)
         pairs['B'].append(b)
@@ -52,11 +64,12 @@ def matches(reply, expected):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('scripts', type=Path)
+    parser.add_argument('--repo-map', action='store_true')
     parser.add_argument('--live', choices=['codex', 'claude'])
     args = parser.parse_args()
     scripts = args.scripts.resolve(strict=True)
     sys.path[:0] = [str(scripts/'wave'), str(scripts), str(ROOT/'tests')]
-    prompts, expected = prepare()
+    prompts, expected = prepare(use_map=args.repo_map)
     print(json.dumps({k: len(os.path.commonprefix(v)) for k, v in prompts.items()}))
     if args.live:
         order = 'ABBA' if args.live == 'codex' else 'BAAB'
