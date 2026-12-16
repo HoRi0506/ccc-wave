@@ -1,4 +1,4 @@
-"""Script provider replies, but use installed CLI modules and real macOS isolation."""
+"""Script provider replies, but use installed CLI modules and real platform isolation."""
 import json
 import os
 from pathlib import Path
@@ -84,5 +84,5 @@ def exercise(home, binary):
 
 if __name__=='__main__':
     os.umask(0o077)
-    with tempfile.TemporaryDirectory(dir='/private/tmp') as tmp:
+    with tempfile.TemporaryDirectory(dir='/tmp' if sys.platform == 'linux' else '/private/tmp') as tmp:
         exercise(Path(tmp),sys.argv[1])

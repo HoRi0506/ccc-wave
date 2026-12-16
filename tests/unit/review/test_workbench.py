@@ -52,6 +52,14 @@ class Workbench(unittest.TestCase):
         self.peers.approve.assert_not_called()
         self.peers.next_turn.assert_called_once_with(1)
 
+    def test_linux_missing_isolation_stops_before_tests(self):
+        with patch.object(sys, 'platform', 'linux'), patch('linux_bench.Path.is_file', return_value=False), \
+                patch.object(bench_tests.subprocess, 'Popen') as start:
+            with self.assertRaisesRegex(ValueError, 'bubblewrap'):
+                bench_tests.preflight()
+            start.assert_not_called()
+
+    @patch.object(sys, 'platform', 'darwin')
     def test_no_unsandboxed_fallback(self):
         with patch.object(bench_tests.subprocess,'Popen',side_effect=FileNotFoundError) as start:
             with self.assertRaises(FileNotFoundError):

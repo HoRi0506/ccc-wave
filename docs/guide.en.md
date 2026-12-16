@@ -15,7 +15,7 @@ curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install.sh |
 
 **Linux** · Ubuntu 22.04 · Python 3.10+
 
-On Ubuntu 22.04 ARM64 and x86-64 we tested installation and parallel execution with simulated providers. Live subscriptions remain unverified on Linux. Use portable development and research. The macOS workbench is unavailable.
+On Ubuntu 22.04 ARM64 and x86-64 we tested installation and parallel execution with simulated providers. Live subscriptions remain unverified on Linux.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install-linux.sh | /bin/sh
@@ -31,7 +31,7 @@ $csetup Check the project tools and model assignments. Show me the dashboard lin
 
 ## What to expect
 
-**Code changes** · Preview 0.0.14 supports up to eight assigned code tasks, with up to two running in parallel on separate files. After cross-review, tests run on a temporary copy, followed by a final review of the combined result. This workflow cannot create files or apply changes automatically. Only test trusted projects. The temporary copy does not isolate running code.
+**Code changes** · Preview 0.0.15 supports up to eight assigned code tasks, with up to two running in parallel on separate files. After cross-review, tests run on a temporary copy, followed by a final review of the combined result. This workflow cannot create files or apply changes automatically. Only test trusted projects. The temporary copy does not isolate running code.
 
 **Research** · Workers can analyze supplied evidence or select an approved query for a public GitHub document pinned to a commit, a Wikipedia introduction or a Crossref bibliographic record. Codex reviews routine findings. For comparisons, the other provider checks disputed or important claims. You can also request review of every claim. Finding new sources requires web access in the host.
 
@@ -109,3 +109,14 @@ Cargo builds the Rust launcher. It embeds the versioned arm64 runtime archive, w
 Local diagnostics are off by default and never uploaded automatically. Run `~/.local/ccc-wave/bin/ccc-wave setup --logging on` to enable them. Use `~/.local/ccc-wave/bin/ccc-wave logs path` to locate the file or `~/.local/ccc-wave/bin/ccc-wave logs off` to stop recording. Check for code and personal data before sharing.
 
 Run `~/.local/ccc-wave/bin/ccc-wave uninstall` and then delete that executable. Project history, dashboard keys and logs remain.
+
+<a id="linux-python-tests"></a>
+## Isolated Python tests on Ubuntu 22.04
+
+This optional feature requires system Python 3.10, Bubblewrap, libseccomp2 and user namespaces. An administrator can install missing packages with the following command.
+
+```sh
+sudo apt install bubblewrap libseccomp2
+```
+
+Use only trusted projects. The workbench runs designated Python unittest modules with read-only project inputs and no network access. If isolation fails, execution stops. Keep system protections enabled. Standard development and research do not require Bubblewrap.

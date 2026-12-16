@@ -11,15 +11,15 @@ install_wave() {
     umask 077
     original_path=$PATH
     export PATH=/usr/bin:/bin:/usr/sbin:/sbin
-    version=0.0.14
+    version=0.0.15
     [ "$(uname -s)" = Linux ] || fail 'Use install.sh for macOS.'
     case "$(uname -m)" in
         aarch64|arm64)
             arch=arm64
-            sha=9fabba46411c7bf3c38b0b004193ed3578a7e287484be76a46f6e184f37ebd02 ;;
+            sha=8cacaf30df60f62c3a239a5bbeaaab3fa5c86b512dd0e64a6bd07e7fa73efce6 ;;
         x86_64)
             arch=x86_64
-            sha=18632835f2739ca1e9d21e6013afe9fabded52d59e55fb4937967c4f0727c69a ;;
+            sha=69bba7c42e2b175df07d48a0a4d62d3a71549b9db61d9f8453e4d1e284eec641 ;;
         *) fail 'Linux ARM64 or x86-64 required.' ;;
     esac
     base=https://github.com/HoRi0506/ccc-wave/releases/download/wave-cli-$version

@@ -46,6 +46,10 @@ def prepare(*, use_map=False):
                              dict(task=dict(task, context=selected), sources=subset))
         else:
             b = experimental_packet(a)
+            for provider in ('codex', 'claude'):
+                actual = prompt_bytes(PROPOSE+' No tools. Only JSON.',
+                                      dict(task=task, sources=sources), worker_provider=provider)
+                assert actual == b, provider
         if not use_map and (a == b or json.loads(a) != json.loads(b) or len(a) != len(b)):
             raise ValueError('expected key order change only')
         pairs['A'].append(a)

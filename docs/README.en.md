@@ -41,19 +41,21 @@ curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install.sh |
 curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install-linux.sh | /bin/sh
 ```
 
-Linux supports standard development and research. The isolated workbench requires macOS.
+Isolated Python tests run on macOS and Ubuntu 22.04. [Linux prerequisites](guide.en.md#linux-python-tests)
 
 ## First run
 
-Restart the Codex app or CLI. In a trusted project, finish setup before sending your task.
+Restart the Codex app or CLI. Open **your project folder** and send these requests one at a time.
 
 ```text
-$csetup Check the development tools for this project and connect the dashboard.
+$csetup Set up this project.
 ```
+<sub>Run setup from the project directory. Starting in your home or a parent folder can include unrelated files and significantly increase usage and costs.</sub>
 
 ```text
-$ccc Propose and review a fix for checkout staying enabled when the cart is empty.
+$ccc Fix the existing temperature converter so it handles below-zero values correctly and run its tests.
 ```
+<sub>Example only. Once setup connects the dashboard, replace this with your own task.</sub>
 
 ## Skills
 

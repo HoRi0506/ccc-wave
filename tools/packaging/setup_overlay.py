@@ -64,7 +64,7 @@ def protect_manager(manager):
 def apply_locked(args, current, previous, owned):""")
     # The installed entry must see its marker during its own smoke test.
     start = b"    subprocess.run([sys.executable,'-E','-s','-B',dest/'scripts/ccc_preview.py','--help'],"
-    marker = b"    (dest/'.ccc-owned').write_text('ccc-wave 0.0.14')\n"
+    marker = b"    (dest/'.ccc-owned').write_text('ccc-wave 0.0.15')\n"
     if marker + start not in manager:
         if manager.count(marker) != 1 or manager.count(start) != 1:
             raise ValueError('Unexpected build smoke test')

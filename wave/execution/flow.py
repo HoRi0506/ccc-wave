@@ -53,6 +53,9 @@ def ready(plan, folder, *, revised=False, assignment=None,
         roles, originals = prepare(plan)
     from check_readiness import require_mixed_tests
     require_mixed_tests(plan)
+    if plan.get('workbench'):
+        import bench_tests
+        bench_tests.preflight()
     pins = images()
     snapshot = dict(execution_order=True, titles=labels, scope=scope, plan=plan, roles=roles, originals=digest(originals), images=pins)
     snapshot['review_once'] = True
