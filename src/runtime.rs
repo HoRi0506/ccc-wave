@@ -5,6 +5,9 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+#[cfg(target_os = "linux")]
+const ARCHIVE: &[u8] = include_bytes!(env!("CCC_LINUX_ARCHIVE"));
+#[cfg(not(target_os = "linux"))]
 const ARCHIVE: &[u8] = include_bytes!("../runtime/runtime.tar.gz");
 
 struct Stage(PathBuf);
@@ -23,7 +26,14 @@ fn python(script: &Path) -> Command {
 pub fn install(args: &[String]) -> io::Result<bool> {
     let dir = Command::new("/usr/bin/mktemp")
         .env_clear()
-        .args(["-d", "/private/tmp/ccc-wave.XXXXXXXX"])
+        .args([
+            "-d",
+            if cfg!(target_os = "linux") {
+                "/tmp/ccc-wave.XXXXXXXX"
+            } else {
+                "/private/tmp/ccc-wave.XXXXXXXX"
+            },
+        ])
         .output()?;
     if !dir.status.success() {
         return Err(io::Error::other("Cannot create private staging directory"));

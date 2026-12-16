@@ -20,6 +20,10 @@ def wait_exit(pids, outstanding):
     if not outstanding():
         return True
 
+    import sys
+    if sys.platform == "linux":
+        from linux_events import wait_exit as linux_exit
+        return linux_exit(pids, outstanding)
     with closing(select.kqueue()) as queue:
         registered = set()
         for pid in pids:

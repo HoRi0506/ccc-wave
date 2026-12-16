@@ -105,5 +105,5 @@ def exercise(home,binary):
 
 
 if __name__=='__main__':
-    with tempfile.TemporaryDirectory(dir='/private/tmp') as tmp:
+    with tempfile.TemporaryDirectory(dir='/tmp' if sys.platform == 'linux' else '/private/tmp') as tmp:
         exercise(Path(tmp),Path(sys.argv[1]).resolve())

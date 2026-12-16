@@ -211,6 +211,6 @@ def exercise(home, binary, restart_viewer=None):
 
 if __name__=='__main__':
     os.umask(0o077)
-    with tempfile.TemporaryDirectory(dir='/private/tmp') as tmp:
+    with tempfile.TemporaryDirectory(dir='/tmp' if sys.platform == 'linux' else '/private/tmp') as tmp:
         exercise(Path(tmp),Path(sys.argv[1]).resolve(),
                  Path(sys.argv[2]).resolve() if len(sys.argv)>2 else None)

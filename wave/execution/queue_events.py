@@ -8,6 +8,12 @@ from contextlib import closing, contextmanager
 @contextmanager
 def watch(paths, owner_pipe=None):
     """Yield a blocking wait callable after registering all directories."""
+    import sys
+    if sys.platform == "linux":
+        from linux_events import watch as linux_watch
+        with linux_watch(paths, owner_pipe) as wait:
+            yield wait
+        return
     fds = []
     failure = None
     try:

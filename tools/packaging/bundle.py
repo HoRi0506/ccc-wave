@@ -12,7 +12,7 @@ ARCHIVE = ROOT / 'runtime/runtime.tar.gz'
 SKILLS = 'payload/.agents/skills/'
 GUIDE = '$HOME/Library/Application Support/CCC/wave/current/.agents/skills/ccc/portable.md'
 ROUTE = f"""
-## 0.0.12 우선 분기
+## 0.0.13 우선 분기
 조사·비교·분석, Rust 전용 통합 조건 밖의 개발, Python, C, C++, Java, JS/TS, Go, 혼합 프로젝트와 LSP 탐색은 아래 파일을 먼저 읽고 해당 스킬의 wave 절차만 수행한다.
 `{GUIDE}`
 조사에는 프로젝트 초기화가 필요 없다. 새 경로의 계획, 실행 및 설정에는 아래의 Rust 전용 절차를 적용하지 않는다. 같은 요청을 중복 실행하지 않는다. 단일 무의존 Rust 라이브러리 변경은 아래 절차를 유지한다.
@@ -117,11 +117,11 @@ def contents(dashboard=None):
         meta, body = items[key][0].decode().split('\n---\n',1)
         if name == 'ccc':
             meta = '---\nname: ccc\ndescription: CCC Wave. Explicit research, comparison or multi-language development with Codex and Claude.'
-        for old in ('0.0.7', '0.0.8', '0.0.9', '0.0.10', '0.0.11'):
-            body = body.replace('## '+old+' 우선 분기', '## 0.0.12 우선 분기')
-        if '## 0.0.12 우선 분기' not in body:
+        for old in ('0.0.7', '0.0.8', '0.0.9', '0.0.10', '0.0.11', '0.0.12'):
+            body = body.replace('## '+old+' 우선 분기', '## 0.0.13 우선 분기')
+        if '## 0.0.13 우선 분기' not in body:
             body = ROUTE+body
-        marker = '## 0.0.12 우선 분기'
+        marker = '## 0.0.13 우선 분기'
         start = body.index(marker)+len(marker)
         if body[start:].startswith('\n## 세션별 하위 폴더'):
             end = body.index('\n조사·비교·분석,',start)
@@ -132,8 +132,9 @@ def contents(dashboard=None):
     key = SKILLS+'csetup/SKILL.md'
     data = items[key][0].decode()
     header, body = data.split('\n---\n',1)
-    body = body.replace('## 0.0.10 우선 분기', '## 0.0.12 우선 분기')
-    body = body[body.index('## 0.0.12 우선 분기'):]
+    body = body.replace('## 0.0.10 우선 분기', '## 0.0.13 우선 분기')
+    body = body.replace('## 0.0.12 우선 분기', '## 0.0.13 우선 분기')
+    body = body[body.index('## 0.0.13 우선 분기'):]
     data = header+'\n---\n'+(ROOT/'wave/skills/setup.md').read_text()+'\n'+body
     items[key] = data.encode(), 0o600
     key = SKILLS+'ccc/agents/openai.yaml'
@@ -197,7 +198,7 @@ def contents(dashboard=None):
             print('Dashboard sync unavailable.', file=sys.stderr)
 """)
     items[key] = script.encode(), 0o600
-    manager = items['manage.py'][0].replace(b'ccc-wave 0.0.11', b'ccc-wave 0.0.12')
+    manager = items['manage.py'][0].replace(b'ccc-wave 0.0.11', b'ccc-wave 0.0.13')
     manager = manager.replace(b"'crdy', 'cgo')", b"'crdy', 'cgo', 'cclose')")
     hook = b"    if previous and previous != dest and previous != current:"
     if b'viewer_upgrade.py' not in manager:
@@ -206,6 +207,7 @@ def contents(dashboard=None):
         subprocess.run([sys.executable, '-EsB', dest/'scripts/wave/viewer_upgrade.py'])
 """ + hook)
     assert b"'cclose'" in manager
+    manager = manager.replace(b'ccc-wave 0.0.12', b'ccc-wave 0.0.13')
     items['manage.py'] = manager, 0o600
     items['manage.py'] = items['manage.py'][0].replace(
         b'open a Rust project and invoke $csetup.', b'use $ccc for research or $csetup in a project.'), 0o600

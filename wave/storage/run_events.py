@@ -71,6 +71,11 @@ def await_runner(folder):
 
 
 def _wait(folder, after):
+    import sys
+    if sys.platform == "linux":
+        from linux_events import wait_run
+        _bound_plan(folder)
+        return wait_run(folder, after, snapshot)
     require(hasattr(select,'kqueue'), 'macOS notifications required')
     _bound_plan(folder)
     fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)

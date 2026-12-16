@@ -39,10 +39,16 @@
 
 ## インストールと更新
 
-Apple Silicon · macOS 15+ · Python 3.9+
+**macOS** · Apple Silicon · macOS 15+ · Python 3.9+
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install.sh | /bin/sh
+```
+
+**Linux** · 0.0.13 公開後に利用可能 · Ubuntu 24.04 ARM64 / x86-64 · システム Python 3.10+。通常の開発と調査に対応。macOS 専用の隔離環境は利用できません。
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install-linux.sh | /bin/sh
 ```
 
 Codex アプリまたは CLI を再起動し、信頼できるプロジェクトのチャットで一行ずつ送信してください。

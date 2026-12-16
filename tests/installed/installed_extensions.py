@@ -203,7 +203,7 @@ def exercise(home, root, url):
 
 if __name__ == '__main__':
     os.umask(0o077)
-    with TemporaryDirectory(dir='/private/tmp') as tmp:
+    with TemporaryDirectory(dir='/tmp' if sys.platform == 'linux' else '/private/tmp') as tmp:
         home = Path(tmp)
         os.environ.update(HOME=tmp,CODEX_HOME=str(home/'.codex'))
         os.environ.pop('CCC_DASHBOARD_KEY_FILE', None)

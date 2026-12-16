@@ -270,7 +270,7 @@ if __name__ == '__main__':
     if sys.argv[1] == 'child':
         interrupt(Path(sys.argv[2]), int(sys.argv[3]), sys.argv[4])
     elif sys.argv[1] == 'case':
-        with tempfile.TemporaryDirectory(dir='/private/tmp') as tmp:
+        with tempfile.TemporaryDirectory(dir='/tmp' if sys.platform == 'linux' else '/private/tmp') as tmp:
             exercise(Path(tmp), sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5])
     else:
         for size in (2, 3):
