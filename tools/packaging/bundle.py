@@ -200,7 +200,7 @@ def contents(dashboard=None):
             print('Dashboard sync unavailable.', file=sys.stderr)
 """)
     import setup_overlay
-    items[key] = setup_overlay.apply(items, script).encode(), 0o600
+    items[key] = setup_overlay.protect_entry(setup_overlay.apply(items, script)).encode(), 0o600
     manager = items['manage.py'][0].replace(b'ccc-wave 0.0.11', b'ccc-wave 0.0.13')
     manager = manager.replace(b"'crdy', 'cgo')", b"'crdy', 'cgo', 'cclose')")
     hook = b"    if previous and previous != dest and previous != current:"
@@ -211,7 +211,7 @@ def contents(dashboard=None):
 """ + hook)
     assert b"'cclose'" in manager
     manager = manager.replace(b'ccc-wave 0.0.12', b'ccc-wave 0.0.13')
-    manager = setup_overlay.defaults(manager)
+    manager = setup_overlay.protect_manager(setup_overlay.defaults(manager))
     items['manage.py'] = manager, 0o600
     items['manage.py'] = items['manage.py'][0].replace(
         b'open a Rust project and invoke $csetup.', b'use $ccc for research or $csetup in a project.'), 0o600
