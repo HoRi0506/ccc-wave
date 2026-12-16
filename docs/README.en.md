@@ -27,6 +27,34 @@
   <sub>This AI-generated video may differ from the actual user experience.</sub>
 </p>
 
+## Install or update
+
+**macOS 15+ · Apple Silicon · Python 3.9+**
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install.sh | /bin/sh
+```
+
+**Ubuntu 22.04 · ARM64 / x86-64 · system Python 3.10+**
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install-linux.sh | /bin/sh
+```
+
+Linux supports standard development and research. The isolated workbench requires macOS.
+
+## First run
+
+Restart the Codex app or CLI. In a trusted project, finish setup before sending your task.
+
+```text
+$csetup Check the development tools for this project and connect the dashboard.
+```
+
+```text
+$ccc Propose and review a fix for checkout staying enabled when the cart is empty.
+```
+
 ## Skills
 
 | Skill | Use |
@@ -37,36 +65,35 @@
 | `$cgo` | Run the accepted plan in the same conversation |
 | `$cclose` | Disconnect the dashboard while work continues |
 
-## Install or update
+## Worker settings
 
-**macOS** · Apple Silicon · macOS 15+ · Python 3.9+
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install.sh | /bin/sh
-```
-
-**Linux** · Ubuntu 22.04 ARM64 / x86-64 · system Python 3.10+. Portable development and research only. The macOS workbench is unavailable.
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install-linux.sh | /bin/sh
-```
-
-Restart the Codex app or CLI and send these prompts separately in a trusted project.
+The defaults work without a settings file. To inspect your setup, ask Codex.
 
 ```text
-$csetup
-$ccc Propose and review a fix for checkout staying enabled when the cart is empty.
+$ccc Show the worker settings file location and each worker’s current model and reasoning effort. Make no changes.
 ```
 
-## Worker model settings
+<details>
+<summary>Terminal command and example change</summary>
 
-Edit `~/Library/Application Support/CCC/worker-policy.json`. If the file is missing, ask Codex to `$ccc Create worker-policy.json from the current worker defaults and validate it.`
+```sh
+"$HOME/.local/ccc-wave/bin/ccc-wave" wave policy
+```
 
-- **Assignment** · Change `"small": "claude"` to `"small": "codex"` to use Codex for small tasks. Use `large` for large tasks.
-- **Reasoning** · Set `codex.effort` and `claude.effort` to `high / medium` (default) or `xhigh / high`, respectively. The `model` IDs are currently fixed.
+`path` shows the settings file location. `effective` shows the active settings. If the file is missing, CCC uses `defaults`.
 
-> [!WARNING]
-> Changing the defaults may cause errors. After saving, ask Codex to `$ccc Validate my worker settings` before starting a new plan.
+Model IDs are fixed. Supported reasoning levels (Codex / Claude) are `high / medium` (default) and `xhigh / high`.
+
+**Example change**
+
+```text
+$ccc Prefer Codex for small tasks and verify the active settings. Keep all other settings unchanged.
+```
+
+> [!CAUTION]
+> Changing the defaults may cause errors. Check the active settings before starting a new plan.
+
+</details>
 
 ---
 
