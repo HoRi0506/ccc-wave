@@ -21,7 +21,11 @@
 > [!WARNING]
 > Codex CLI와 Claude Code 모두 구독과 로그인이 필요합니다. 병렬 작업과 교차 검수로 사용 한도가 더 빨리 소진되거나 요금제에 따라 추가 비용이 발생할 수 있습니다.
 
-<!-- Demo video -->
+<p align="center">
+  <a href="docs/assets/ccc-demo.mp4"><img src="docs/assets/ccc-demo.gif" alt="프로젝트 선택부터 병렬 작업과 교차 검수 완료까지" width="960"></a>
+  <br>
+  <sub>가상 프로젝트로 재구성한 영어 데모 · 31초 · 시간 압축 · <a href="docs/assets/ccc-demo.mp4">MP4</a></sub>
+</p>
 
 ## 스킬
 

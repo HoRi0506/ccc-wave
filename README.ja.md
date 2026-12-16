@@ -21,7 +21,11 @@
 > [!WARNING]
 > Codex CLI と Claude Code の両方で契約とログインが必要です。並行作業や相互レビューにより、利用上限に早く達したり、プランによっては追加料金が発生したりする場合があります。
 
-<!-- Demo video -->
+<p align="center">
+  <a href="docs/assets/ccc-demo.mp4"><img src="docs/assets/ccc-demo.gif" alt="プロジェクトの選択から並列作業と相互レビューの完了まで" width="960"></a>
+  <br>
+  <sub>架空のプロジェクトを使用した英語デモ · 31秒 · 時間を短縮して表示 · <a href="docs/assets/ccc-demo.mp4">MP4</a></sub>
+</p>
 
 ## スキル
 
