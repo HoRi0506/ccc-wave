@@ -1,4 +1,5 @@
 """Dispatch ready lanes only. A predecessor completes after its passing review."""
+from memory_pressure import live_capacity
 from ready_queue import run_ready
 from handoff import stages, predecessors
 from plan import digest, require
@@ -39,4 +40,4 @@ def dispatch(peers, tasks, worker, record):
         task = with_inputs(record, lane, tasks[lane-1], inputs)
         return worker(lane, task)
 
-    return run_ready(deps, accepted, execute, peers.cancel)
+    return run_ready(deps, accepted, execute, peers.cancel, capacity=live_capacity)

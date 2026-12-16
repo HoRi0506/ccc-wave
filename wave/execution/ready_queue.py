@@ -29,7 +29,7 @@ def _collect(done, running, results, error):
     return error
 
 
-def run_ready(deps, accepted, worker, cancel):
+def run_ready(deps, accepted, worker, cancel, *, capacity=None):
     """Run unresolved lanes of a DAG with at most two in flight.
 
     Returns [results[i] for i in sorted(deps)]. Re-raises the first observed
@@ -50,6 +50,9 @@ def run_ready(deps, accepted, worker, cancel):
                     break
                 if cancel.is_set():
                     stopped = True
+                    break
+                # Only gate a second submission. Existing workers always drain.
+                if running and capacity is not None and capacity() == 1:
                     break
                 inputs = {p: results[p] for p in deps[lane]}
                 running[pool.submit(worker, lane, inputs)] = lane

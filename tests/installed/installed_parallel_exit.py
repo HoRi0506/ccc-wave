@@ -60,7 +60,8 @@ def interrupt(home, blocked, phase):
         return response(stage, lane)
 
     with patch.object(flow, 'images', return_value=[]), patch.object(
-            cgo_peer, 'invoke', invoke), patch.object(peers.Peers, 'event', notice):
+            cgo_peer, 'invoke', invoke), patch.object(peers.Peers, 'event', notice), \
+            patch('dependencies.live_capacity', return_value=2):
         flow.go(folder, load(folder/'approved.json'))
 
 

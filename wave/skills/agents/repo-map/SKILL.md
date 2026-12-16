@@ -4,4 +4,4 @@ description: Trace direct and transitive dependencies within the approved file s
 triggers: mapping
 ---
 
-Start from the requested entry point and follow imports, includes and callers in the supplied sources. Treat ranked files as hints. Preserve contracts across dependencies and do not assume omitted code is unused.
+Follow imports, includes and callers from the entry point. Rankings are hints. Preserve contracts, including omitted code.

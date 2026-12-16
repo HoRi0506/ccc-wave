@@ -229,19 +229,8 @@ class Peers:
 
     def approve(self, stage, data, lane=0, reviewer=None):
         role = reviewer or selection('claude', True)
-        rule = ('Independently review the task plan, assignment, verification and feasibility. '
-                'Research uses supplied sources only. Code returns candidates only.' if lane == 0
-                else 'Independently challenge correctness against task and supplied evidence. '
-                'Reject false claims, unsafe changes and violations of scope.')
-        if lane == 0 and data.get('plan', {}).get('sources') == []:
-            rule = ('Review the discovery plan before retrieval. Only explicitly listed public '
-                    'searches may be selected. Check feasibility and evidence boundaries.')
-        if lane == 0 and self.assignment:
-            rule += ' Assignment nodes use 1-based selected indices (1 means the first candidate).'
-        if 'limitations' in data:
-            rule += (' The worker limitations and proposals are in the top-level limitations array. '
-                     'Selected facts use value. Check both content and limits. '
-                     'Cross-lane conflicts are checked by the orchestrator after collection.')
+        from review_instructions import instructions
+        rule = instructions(stage, lane, data, self.assignment)
         result = self.call(stage, lane, role, rule +
                            ' Return {"verdict":"pass" or "revise","findings":[strings]}. '
                            'On pass findings must be empty.', data)
