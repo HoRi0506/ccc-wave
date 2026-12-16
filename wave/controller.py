@@ -54,6 +54,9 @@ def dispatch(args):
     if action == 'status' and len(tail)==1:
         from run_events import snapshot
         return snapshot(folder)
+    if action == 'await-runner' and len(tail)==1:
+        from run_events import await_runner
+        return await_runner(folder)
     if action == 'await-change' and len(tail)==2:
         from run_events import change
         return change(folder,int(tail[1]))
@@ -78,6 +81,7 @@ def dispatch(args):
 def main(args):
     os.umask(0o077)
     if not args or args[0] in ('--help','help'):
+        print('wave commit-subject TYPE SUMMARY | check-commit SUBJECT | await-runner RUN')
         print('wave resolve-docs OWNER/REPO | preview-graph JSON | preview-grouping PLAN | policy | ready-assigned/run-assigned PLAN TABLE SHA RUN | roles [ID] | assign PLAN | check-assign PLAN TABLE SHA | scan ROOT | query ROOT FILE OP LINE COLUMN | checks ROOT FILE... | '
               'merge LEVEL JSON... | ready/run PLAN NEW_RUN | go RUN HEAD | '
               'archive-list RUN... | archive-preview RUN DAYS | archive-copy RUN DAYS SNAPSHOT NEW_FILE | archive-restore FILE SHA256 NEW_DIR | '
@@ -93,6 +97,16 @@ def main(args):
         if args[0].startswith('archive-'):
             from run_archive import command
             print(json.dumps(command(args)))
+            return 0
+        if args[0] in ('commit-subject', 'check-commit'):
+            from commit_subject import compose, validate
+            if args[0] == 'commit-subject':
+                require(len(args) == 3, 'expected type and Korean summary')
+                subject = compose(args[1], args[2])
+            else:
+                require(len(args) == 2, 'expected one commit subject')
+                subject = validate(args[1])
+            print(json.dumps(dict(subject=subject, model_calls=0), ensure_ascii=False))
             return 0
         if args[0] == 'resolve-docs':
             from github_docs import resolve
@@ -114,7 +128,7 @@ def main(args):
             from assignment import command
             print(json.dumps(command(args),ensure_ascii=False))
             return 0
-        if args[0] in ('status','await-change'):
+        if args[0] in ('status','await-change','await-runner'):
             print(json.dumps(dispatch(args)))
             return 0
         from ccc_preview import connect_viewer

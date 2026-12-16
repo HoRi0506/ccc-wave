@@ -46,3 +46,35 @@ class Events(unittest.TestCase):
         self.assertEqual(held['lanes'][1]['outcome'],'held')
         with self.assertRaises(ValueError):
             run_events.change(self.folder,4)
+
+    @unittest.skipUnless(hasattr(select, 'kqueue'), 'requires kqueue')
+    def test_idle_is_not_success(self):
+        state = run_events.await_runner(self.folder)
+        self.assertEqual(state['runner'], 'idle')
+        self.assertIsNone(state['result'])
+
+    @unittest.skipUnless(hasattr(select, 'kqueue'), 'requires kqueue')
+    def test_normal_exit_without_frame_change(self):
+        import os
+        from runner_lock import exclusive
+        original = run_events.snapshot
+        marker = self.folder/'runner.json'
+        with exclusive(self.folder):
+            marker.write_text(json.dumps(dict(pid=os.getpid())))
+            def stop_after_read(folder):
+                state = original(folder)
+                if marker.exists():
+                    self.assertEqual(state['runner'], 'running')
+                    marker.unlink()
+                return state
+            with patch.object(run_events, 'snapshot', stop_after_read):
+                state = run_events.await_runner(self.folder)
+        self.assertEqual(state['runner'], 'idle')
+        self.assertEqual(state['seq'], 1)
+
+    @unittest.skipUnless(hasattr(select, 'kqueue'), 'requires kqueue')
+    def test_interrupted_is_not_idle(self):
+        import os
+        (self.folder/'runner.json').write_text(json.dumps(dict(pid=os.getpid())))
+        state = run_events.await_runner(self.folder)
+        self.assertEqual((state['runner'], state['result']), ('interrupted', 'anchor'))

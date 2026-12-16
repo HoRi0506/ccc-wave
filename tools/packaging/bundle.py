@@ -61,6 +61,8 @@ def contents(dashboard=None):
         items['payload/scripts/wave/'+path.name] = path.read_bytes(), 0o600
     for path in (ROOT/'wave/planning/roles').glob('*.md'):
         items['payload/scripts/wave/roles/'+path.name] = path.read_bytes(), 0o600
+    github = 'github/SKILL.md'
+    items[SKILLS+'ccc/'+github] = (ROOT/'wave/skills'/github).read_bytes(), 0o600
     items[SKILLS+'ccc/portable.md'] = (ROOT/'wave/skills/portable.md').read_bytes(), 0o600
     for name in ('ccc','csetup','cready','crdy','cgo'):
         key = SKILLS+name+'/SKILL.md'

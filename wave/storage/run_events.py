@@ -45,8 +45,17 @@ def snapshot(folder):
 
 
 def change(folder, after):
-    require(hasattr(select,'kqueue'), 'macOS notifications required')
     require(after >= 0, 'invalid sequence')
+    return _wait(folder, after)
+
+
+def await_runner(folder):
+    """Wait for the current runner to leave, never infer success from idle."""
+    return _wait(folder, None)
+
+
+def _wait(folder, after):
+    require(hasattr(select,'kqueue'), 'macOS notifications required')
     fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         with closing(select.kqueue()) as queue:
@@ -59,9 +68,13 @@ def change(folder, after):
             while True:
                 observe(folder,queue)
                 current = snapshot(folder)
-                require(after <= current['seq'], 'sequence from another run')
-                if current['seq'] > after or current['result'] in ('verified','anchor'):
-                    return current
+                if after is None:
+                    if current['runner'] != 'running':
+                        return current
+                else:
+                    require(after <= current['seq'], 'sequence from another run')
+                    if current['seq'] > after or current['result'] in ('verified','anchor'):
+                        return current
                 events = queue.control(None, 1, None)
                 require(not any(e.filter==select.KQ_FILTER_VNODE and e.fflags & removed for e in events), 'run directory removed')
     finally:
