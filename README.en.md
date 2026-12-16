@@ -24,6 +24,8 @@
 <p align="center">
   <a href="docs/assets/ccc-demo.mp4"><img src="docs/assets/ccc-demo.gif" alt="Choose a project and follow two tasks through cross-review to Clear" width="960"></a>
   <br>
+  <sub>This AI-generated video may differ from the actual user experience.</sub>
+  <br>
   <sub>Illustrative walkthrough with a fictional project · 31 seconds · Time compressed · <a href="docs/assets/ccc-demo.mp4">MP4</a></sub>
 </p>
 

@@ -24,6 +24,8 @@
 <p align="center">
   <a href="docs/assets/ccc-demo.mp4"><img src="docs/assets/ccc-demo.gif" alt="프로젝트 선택부터 병렬 작업과 교차 검수 완료까지" width="960"></a>
   <br>
+  <sub>이 영상은 AI로 제작된 영상으로 실사용과는 다를 수 있습니다.</sub>
+  <br>
   <sub>가상 프로젝트로 재구성한 영어 데모 · 31초 · 시간 압축 · <a href="docs/assets/ccc-demo.mp4">MP4</a></sub>
 </p>
 

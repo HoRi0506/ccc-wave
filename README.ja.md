@@ -24,6 +24,8 @@
 <p align="center">
   <a href="docs/assets/ccc-demo.mp4"><img src="docs/assets/ccc-demo.gif" alt="プロジェクトの選択から並列作業と相互レビューの完了まで" width="960"></a>
   <br>
+  <sub>この動画はAIで制作したもので、実際の使用時の動作や表示とは異なる場合があります。</sub>
+  <br>
   <sub>架空のプロジェクトを使用した英語デモ · 31秒 · 時間を短縮して表示 · <a href="docs/assets/ccc-demo.mp4">MP4</a></sub>
 </p>
 
