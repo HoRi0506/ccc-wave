@@ -70,6 +70,9 @@ def approved(folder,snap,head):
     data = brief(snap['plan'],snap['roles'],head)
     expected = packet(snap['assignment'],'odyssey',0,role,data)
     item = load(folder/'odyssey-0.json')
+    if 'single_review' in snap:
+        from approval_policy import check_session
+        check_session(folder, item)
     require(item['request']==digest(expected) and item['role']==role
             and item['reply']==dict(verdict='pass',findings=[]) and item['ordinal']==1,
             'missing Odyssey assignment approval')

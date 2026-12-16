@@ -15,6 +15,8 @@ def profile(role):
 def check(folder, snap, originals, result, calls, preflight=False, *, only=None):
     import bench, bench_tests
     from flow import brief
+    from approval_policy import stages
+    approvals = stages(snap)
     plan = snap['plan']
     full = dict(tasks=plan['tasks'], originals=originals, files=result['files'], checks='passed')
     seen = set()
@@ -48,7 +50,7 @@ def check(folder, snap, originals, result, calls, preflight=False, *, only=None)
         if snap.get('execution_order'):
             order = item['ordinal']
             require(type(order) is int and 1 <= order <= calls and order not in ordinals
-                    and order > last.get(lane,2 if lane else 0), 'invalid order')
+                    and order > last.get(lane,len(approvals) if lane else 0), 'invalid order')
             if stage=='work' and record:
                 required = tuple(p for p in deps[lane] if p not in reuse)
                 require(after_reviews(required, passed_at, order), 'work before predecessor review')
@@ -69,7 +71,7 @@ def check(folder, snap, originals, result, calls, preflight=False, *, only=None)
             evidence.append(item)
         return item['reply']
 
-    for stage in ('odyssey','confirm'):
+    for stage in approvals:
         reply = receipt(stage,0,0,selection('claude',True),brief(plan,snap['roles'],digest(snap)))
         require(reply==PASS,'missing approval')
     merged = {}

@@ -30,6 +30,8 @@ def supported(endpoint, live=None):
                     if live is not None:
                         live.extended_targets = reply.getheader('X-CCC-UsageNames') == '1'
                         live.supports_target_names = reply.getheader('X-CCC-TargetNames') == '1'
+                        live.supports_extensions = reply.getheader('X-CCC-Extensions') == '1'
+                        live.supports_hour = reply.getheader('X-CCC-CacheHour') == '1'
                         live.supports_cache = reply.getheader('X-CCC-ProviderCache') == '1'
                         live.supports_prior = reply.getheader('X-CCC-Prior') == '1'
                         live.supports_costs = reply.getheader('X-CCC-Costs') == '1'
@@ -63,8 +65,14 @@ def _project(live):
     if pulse:
         pulse = dict(pulse)
         pulse.pop('measured_cost_calls',None)
+        if not getattr(live,'supports_extensions',False):
+            pulse.pop('parent',None)
         if not getattr(live,'supports_cache',False) or getattr(live,'supports_pulse',0)!=6:
             pulse.pop('provider_cache',None)
+        elif 'provider_cache' in pulse and not getattr(live, 'supports_hour', False):
+            codex, claude = pulse['provider_cache']
+            if claude and claude[2] is not None and claude[2] < -10 * claude[0]:
+                pulse['provider_cache'] = [codex, [*claude[:2], None]]
         if not getattr(live,'supports_prior',False):
             pulse.pop('prior_cost',None)
         if 'targets' in pulse:

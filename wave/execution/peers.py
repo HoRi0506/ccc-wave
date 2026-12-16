@@ -36,7 +36,8 @@ class Peers:
         from recovery import identity
         history, revision = identity(folder, snapshot)
         self.live = Live(history, revision, execution=execution)
-        self.live.data['limit'] = limit
+        from approval_policy import stages
+        self.live.data['limit'] = limit - (2 - len(stages(snapshot)))
         self.frame = folder / 'frame.json'
         prior = {}
         if self.frame.exists():
@@ -54,6 +55,11 @@ class Peers:
                 self.turns[lane]=turn
         from pulse import initialize
         initialize(self.live, prior, snapshot['plan'])
+        if 'extension' in snapshot:
+            from extensions import check_parent
+            from cgo_live import request_id
+            parent, number = check_parent(folder, snapshot)
+            self.live.data['pulse']['parent'] = [request_id(parent, self.live.socket), number]
         if revision > 1 and not prior:
             from call_cost import prior_cost
             self.live.data['pulse']['prior_cost'] = prior_cost(history,self.live.data)

@@ -52,6 +52,16 @@ $csetup
 $ccc カートが空でも決済ボタンが有効になる問題の修正案を作って、レビューして。
 ```
 
+## ワーカーモデルの設定
+
+`~/Library/Application Support/CCC/worker-policy.json` を編集します。ファイルがない場合は、Codex に `$ccc 現在のワーカーの既定値で worker-policy.json を作成し、設定を確認して` と依頼してください。
+
+- **割り当て** · 小規模な作業も Codex に任せるには `"small": "claude"` を `"small": "codex"` に変更します。大規模な作業には `large` を使います。
+- **推論の強度** · `codex.effort` と `claude.effort` は順に `high / medium`（既定）または `xhigh / high` に設定します。現在、`model` ID は固定です。
+
+> [!WARNING]
+> 既定の設定を変更するとエラーが発生する場合があります。保存後に `$ccc ワーカー設定を確認して` と依頼し、新しい計画を開始してください。
+
 ---
 
 CCC は独立したプロジェクトです。OpenAI および Anthropic との提携関係はなく、両社の公式サポートも受けていません。

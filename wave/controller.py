@@ -16,7 +16,8 @@ def private(folder):
 def dispatch(args):
     import flow
     action, *tail = args
-    assigned = action in ('ready-assigned','run-assigned','replan-assigned','replan-ready-assigned')
+    extend = action == 'extend-assigned'
+    assigned = extend or action in ('ready-assigned','run-assigned','replan-assigned','replan-ready-assigned')
     table = None
     if assigned:
         require(len(tail)==4,'expected PLAN TABLE SHA RUN')
@@ -24,7 +25,7 @@ def dispatch(args):
         table = (load(Path(tail[1])),tail[2])
         tail = [tail[0],tail[3]]
     revised = action in ('replan', 'replan-ready')
-    if (revised or action in ('ready','run')) and len(tail) == 2:
+    if (extend or revised or action in ('ready','run')) and len(tail) == 2:
         plan = load(Path(tail[0]))
         folder = Path(tail[1])
         if revised:
@@ -38,22 +39,25 @@ def dispatch(args):
             from session_scope import binding
             binding(plan,folder)
             require(not folder.is_relative_to(Path(plan['root']).resolve()), 'run outside project')
-        if not revised:
+        if extend:
+            private(folder)
+        elif not revised:
             folder.mkdir(mode=0o700)
-        approval = flow.ready(plan, folder, revised=revised, assignment=table)
-        if revised:
+        approval = flow.ready(plan, folder, revised=revised, assignment=table, extend=extend)
+        if revised or extend:
             folder = Path(approval['run'])
         if action in ('ready', 'replan-ready'):
             return approval
         result = dict(flow.go(folder, approval['head']), head=approval['head'])
-        if revised:
+        if revised or extend:
             result['run'] = str(folder)
         return result
     folder = Path(tail[0])
     private(folder)
     if action == 'status' and len(tail)==1:
         from run_events import snapshot
-        return snapshot(folder)
+        from extensions import status
+        return dict(snapshot(folder), additions=status(folder))
     if action == 'await-runner' and len(tail)==1:
         from run_events import await_runner
         return await_runner(folder)
@@ -71,6 +75,9 @@ def dispatch(args):
         return recover(folder)
     if action == 'go' and len(tail) == 2:
         return flow.go(folder, tail[1])
+    if action == 'test-additions-trusted' and len(tail)==2:
+        from combined_checks import run
+        return run(folder,tail[1])
     if action == 'test-trusted' and len(tail) == 3:
         return flow.integrate(folder, *tail[1:])
     if action == 'finish' and len(tail) == 4:
@@ -81,12 +88,12 @@ def dispatch(args):
 def main(args):
     os.umask(0o077)
     if not args or args[0] in ('--help','help'):
-        print('wave commit-subject TYPE SUMMARY | check-commit SUBJECT | await-runner RUN')
+        print('wave commit-subject TYPE SUMMARY | check-commit SUBJECT | extend-assigned PLAN TABLE SHA PARENT_RUN | await-runner RUN')
         print('wave resolve-docs OWNER/REPO | preview-graph JSON | preview-grouping PLAN | policy | ready-assigned/run-assigned PLAN TABLE SHA RUN | roles [ID] | assign PLAN | check-assign PLAN TABLE SHA | scan ROOT | query ROOT FILE OP LINE COLUMN | checks ROOT FILE... | '
               'merge LEVEL JSON... | ready/run PLAN NEW_RUN | go RUN HEAD | '
               'archive-list RUN... | archive-preview RUN DAYS | archive-copy RUN DAYS SNAPSHOT NEW_FILE | archive-restore FILE SHA256 NEW_DIR | '
               'status RUN | await-change RUN SEQ | sync RUN | await-children RUN | recover RUN | replan-ready/replan PLAN PREVIOUS_RUN | '
-              'test-trusted RUN HEAD RESULT_HASH | finish RUN HEAD RESULT_HASH clear/anchor')
+              'test-trusted RUN HEAD RESULT_HASH | test-additions-trusted RUN HEAD | finish RUN HEAD RESULT_HASH clear/anchor')
         return 0
     direct = {'scan':'language','query':'language','checks':'checks','merge':'research'}
     if args[0] in direct:

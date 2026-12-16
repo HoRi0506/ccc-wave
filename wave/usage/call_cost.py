@@ -1,24 +1,5 @@
-"""Per-call USD estimates, in tenths of a microdollar, never subscription charges.
-
-Reference standard rates, checked 2026-12-15:
-https://developers.openai.com/api/docs/models/gpt-6.1-sol
-https://platform.claude.com/docs/en/about-claude/pricing
-Codex writes are unavailable. Opus uses the 5-minute write estimate.
-"""
-
-
-def estimate(role, usage):
-    if not isinstance(usage,dict):
-        return None
-    args = [usage.get(key) for key in ('input','cached','output')]
-    identity = role.get('provider'),role.get('model')
-    if identity==('codex','gpt-6.1-sol'):
-        from sol_cost import estimate as sol
-        return sol(*args)
-    if identity==('claude','claude-opus-5-5'):
-        from opus_cost import estimate as opus
-        return opus(*args,usage.get('cache_write'))
-    return None
+"""Aggregate model estimates for dashboard rows and revisions."""
+from agent_cost import estimate
 
 
 def cache_saving(role, usage):
@@ -29,7 +10,7 @@ def cache_saving(role, usage):
         return None
     baseline_usage = usage.copy()
     baseline_usage['cached'] = 0
-    baseline_usage['cache_write'] = 0
+    baseline_usage['cache_write'] = baseline_usage['cache_hour'] = 0
     baseline = estimate(role, baseline_usage)
     if baseline is None:
         return None

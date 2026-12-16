@@ -24,6 +24,15 @@ def exercise(home, binary):
     task = dict(id='change', kind='implement', size='small', files=[src.name],
                 question='Change value to one', done='value equals one')
     plan = dict(root=str(project), mode='code', level='full', tasks=[task], repair=True)
+    (project/'test_value.py').write_text('import unittest, sample\nclass Value(unittest.TestCase):\n    def test_value(self): self.assertEqual(sample.value,1)\n')
+    for size in ('small', 'large'):
+        task['size'] = size
+        compare(home, project, src, plan, size)
+
+
+def compare(home, project, src, plan, size):
+    import assignment, cgo_peer, controller, flow
+    approvals = ['odyssey'] if size == 'small' else ['odyssey', 'confirm']
     source, table = home/'input', home/'table'
     source.write_text(json.dumps(plan))
     draft = assignment.draft(plan)
@@ -32,7 +41,7 @@ def exercise(home, binary):
 
     for split in (False, True):
         for reject in (False, True):
-            folder = home/f'case-{split}-{reject}'
+            folder = home/f'case-{size}-{split}-{reject}'
             calls, prompts = [], []
 
             def invoke(bundle, role, prompt, stop):
@@ -44,10 +53,10 @@ def exercise(home, binary):
                 if stage in ('odyssey', 'confirm'):
                     assert data['role_id'] == 'claude-odyssey'
                     prompts.append(prompt)
-                    if stage == 'confirm' and reject:
+                    if stage == approvals[-1] and reject:
                         answer = dict(verdict='revise', findings=['clarify inclusive bound'])
                 if stage == 'work':
-                    assert data['role_id'] == 'claude-worker'
+                    assert data['role_id'].endswith('worker')
                     answer = dict(files={src.name:'value = 1\n'})
                 return uuid4().hex, answer
 
@@ -60,14 +69,43 @@ def exercise(home, binary):
                         assert calls == ['odyssey']
                         result = controller.dispatch(['go', str(folder), result['head']])
                 except ValueError as exc:
-                    assert reject and 'revision required: confirm' in str(exc), exc
+                    assert reject and f'revision required: {approvals[-1]}' in str(exc), exc
                 else:
                     assert not reject and result['state'] == 'reviewed_candidates'
-            assert len(prompts) == 2 and prompts[0] == prompts[1]
-            assert calls == ['odyssey', 'confirm'] + ([] if reject else ['work', 'review'])
+                    head = json.loads((folder/'approved.json').read_text())
+                    flow.integrate(folder,head,result['result_hash'])
+                    flow.finish(folder,head,result['result_hash'],'clear')
+                    frame = json.loads((folder/'frame.json').read_text())
+                    assert frame['calls'] == len(approvals)+3 and frame['limit'] == len(approvals)+5
+            assert len(prompts) == len(approvals) and len(set(prompts)) == 1
+            assert calls == approvals + ([] if reject else ['work', 'review', 'final'])
             assert (folder/'work-1.json').exists() == (not reject)
             assert src.read_text() == 'value = 0\n'
-            print('PASS', cmd, 'second rejected' if reject else 'both passed')
+            print('PASS', size, cmd, 'rejected' if reject else 'verified')
+
+    if size != 'small':
+        return
+    for cause in ('source','session','confirm'):
+        folder = home/cause
+        calls.clear()
+        reject = False
+        with patch.object(flow, 'images', return_value=[]), patch.object(cgo_peer, 'invoke', invoke):
+            head = controller.dispatch(['ready-assigned', str(source), str(table),
+                                        draft['sha256'], str(folder)])['head']
+            if cause == 'source':
+                src.write_text('value = 3\n')
+            elif cause == 'session':
+                next((folder/'sessions').iterdir()).unlink()
+            else:
+                (folder/'confirm-0.json').write_text('{}')
+            try:
+                flow.go(folder,head)
+            except (ValueError,OSError):
+                assert calls == ['odyssey'] and not (folder/'reserved.json').exists()
+            else:
+                raise AssertionError(cause)
+            src.write_text('value = 0\n')
+            print('PASS blocked', cause)
 
 
 if __name__ == '__main__':

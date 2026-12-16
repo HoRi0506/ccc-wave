@@ -73,6 +73,10 @@ def validate(files):
     lanes = len(plan['plan']['tasks'])
     require(1 <= lanes <= 8, 'invalid lane count')
     expected = {('odyssey', 0), ('confirm', 0), ('checks', 0), ('result', 0)}
+    from approval_policy import stages
+    if 'confirm' not in stages(plan):
+        require('confirm-0.json' not in files, 'unexpected confirmation')
+        expected.remove(('confirm', 0))
     expected.update((stage, lane) for lane in range(1, lanes+1)
                     for stage in ('work', 'review', 'final'))
     require(len(rows) == len(expected) and {(r[0], r[1]) for r in rows} == expected,

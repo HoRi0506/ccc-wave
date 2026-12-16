@@ -41,7 +41,8 @@ def worker(home, viewer, barrier, lane):
         if role['provider']=='codex':
             usage['cached_input_tokens']=40
         else:
-            usage.update(input_tokens=50,cache_creation_input_tokens=10,cache_read_input_tokens=40)
+            usage.update(input_tokens=50,cache_creation_input_tokens=10,cache_read_input_tokens=40,
+                         cache_creation=dict(ephemeral_1h_input_tokens=10))
         observe(role['provider'],json.dumps(dict(type='turn.completed',usage=usage)).encode())
         stage = role['role']
         if stage == 'work':
@@ -61,6 +62,7 @@ def worker(home, viewer, barrier, lane):
             result = dispatch('run',plan,run)
             params = (run,result['head'],result['result_hash'])
             dispatch('test-trusted',*params)
+        assert load(run/'frame.json')['pulse']['costs'][0] == 4480
         calls = load(run/'frame.json')['calls']
         original = Live._send
         dropped = []

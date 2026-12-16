@@ -52,6 +52,16 @@ $csetup
 $ccc Propose and review a fix for checkout staying enabled when the cart is empty.
 ```
 
+## Worker model settings
+
+Edit `~/Library/Application Support/CCC/worker-policy.json`. If the file is missing, ask Codex to `$ccc Create worker-policy.json from the current worker defaults and validate it.`
+
+- **Assignment** · Change `"small": "claude"` to `"small": "codex"` to use Codex for small tasks. Use `large` for large tasks.
+- **Reasoning** · Set `codex.effort` and `claude.effort` to `high / medium` (default) or `xhigh / high`, respectively. The `model` IDs are currently fixed.
+
+> [!WARNING]
+> Changing the defaults may cause errors. After saving, ask Codex to `$ccc Validate my worker settings` before starting a new plan.
+
 ---
 
 CCC is an independent project. It is neither affiliated with nor officially supported by OpenAI or Anthropic.

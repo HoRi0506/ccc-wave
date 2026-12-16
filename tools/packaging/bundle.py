@@ -51,6 +51,17 @@ def contents(dashboard=None):
             if body.count(before) != 1:
                 raise ValueError('unexpected provider answer boundary: ' + name)
             items[name] = body.replace(before, after), mode
+    key = 'payload/scripts/cgo_usage.py'
+    body, mode = items[key]
+    needle = b"        call['usage'] = {key: counts.get(key) for key in _COUNTERS}"
+    hook = b"""
+        pricing = sys.modules.get('agent_cost')
+        if pricing is not None:
+            pricing.extend(provider, raw, call['usage'])"""
+    if hook not in body:
+        if body.count(needle) != 1:
+            raise ValueError('unexpected usage boundary')
+        items[key] = body.replace(needle, needle + hook), mode
     # Removed source modules and role cards must not survive via the seed archive.
     prefix = 'payload/scripts/wave/'
     for key in list(items):
