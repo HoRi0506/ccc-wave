@@ -36,10 +36,16 @@ def interrupt(home, blocked, phase):
     def notice(self, stage, status, lane=0, role=None):
         ordinal = event(self, stage, status, lane, role)
         if (stage, status, lane) == ('review', 'verified', 3-blocked):
+            if phase == 'pending':
+                import signal
+                os.kill(os.getpid(), signal.SIGKILL)
             passed.set()
         return ordinal
 
     def invoke(bundle, role, prompt, stop):
+        if phase == 'pending':
+            from pending_provider import exchange
+            exchange()
         stage, lane = role['role'], int(role['task_id'])
         if stage == phase and lane == blocked:
             command = [sys.executable, '-c', 'import sys; sys.stdin.buffer.read()']
@@ -55,7 +61,7 @@ def interrupt(home, blocked, phase):
                     os.kill(os.getpid(), signal.SIGKILL)
                     signal.pause()
                 os._exit(37)
-        if stage == 'work' and lane != blocked:
+        if stage == 'work' and lane != blocked and phase != 'pending':
             started.wait()
         return response(stage, lane)
 
@@ -181,6 +187,9 @@ def exercise(home, binary, count, blocked, phase):
     folder = home/'run'
     root = home/'project'
     plan = plan_for(root, count)
+    if phase == 'pending':
+        assert count == 2 and blocked == 2 and os.environ.get('TEST_AUTO_RECOVERY')
+        plan['tasks'][1]['depends_on'] = ['item1']
     if count == 3:
         for task in plan['tasks']:
             task['skills'] = 'auto'
@@ -197,6 +206,9 @@ def exercise(home, binary, count, blocked, phase):
         return controller.dispatch([action, str(source), str(table), draft['sha256'], str(folder)])
 
     def invoke(bundle, role, prompt, stop):
+        if phase == 'pending':
+            from pending_provider import exchange
+            exchange()
         stage, lane = role['role'], int(role['task_id'])
         if os.environ.get('TEST_QUEUE_TRANSFER') and stage == 'work':
             if 'zulu.py' in json.loads(prompt)['input']['sources']:

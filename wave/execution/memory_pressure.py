@@ -29,16 +29,15 @@ def linux_memory(path):
     return fields.get('MemAvailable'), fields.get('MemTotal')
 
 
-def linux_capacity(host=Path('/proc/meminfo'), group=Path('/sys/fs/cgroup')):
-    from container_memory import remaining
+def linux_capacity(host=Path('/proc/meminfo'), group=Path('/sys/fs/cgroup'),
+                   membership=Path('/proc/self/cgroup')):
+    from cgroup_pressure import constrained
     try:
         if capacity(None, *linux_memory(host)) == 1:
             return 1
     except (OSError, ValueError):
         pass
-    # Only the visible cgroup v2 root, not arbitrary paths from process metadata.
-    values = [(group/name).read_text(encoding='ascii') for name in ('memory.max','memory.current')]
-    return capacity(None, *remaining(*values))
+    return 1 if constrained(group, membership) else 2
 
 
 def live_capacity():
