@@ -31,7 +31,7 @@ $csetup Check the project tools and model assignments. Show me the dashboard lin
 
 ## What to expect
 
-**Code changes** · Preview 0.0.13 supports up to eight assigned code tasks, with up to two running in parallel on separate files. After cross-review, tests run on a temporary copy, followed by a final review of the combined result. This workflow cannot create files or apply changes automatically. Only test trusted projects. The temporary copy does not isolate running code.
+**Code changes** · Preview 0.0.14 supports up to eight assigned code tasks, with up to two running in parallel on separate files. After cross-review, tests run on a temporary copy, followed by a final review of the combined result. This workflow cannot create files or apply changes automatically. Only test trusted projects. The temporary copy does not isolate running code.
 
 **Research** · Workers can analyze supplied evidence or select an approved query for a public GitHub document pinned to a commit, a Wikipedia introduction or a Crossref bibliographic record. Codex reviews routine findings. For comparisons, the other provider checks disputed or important claims. You can also request review of every claim. Finding new sources requires web access in the host.
 

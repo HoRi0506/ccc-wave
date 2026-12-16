@@ -3,7 +3,7 @@ name: cgo
 description: Explicit $cgo request only. CCC 통과한 계획 실행과 회수.
 ---
 
-## 0.0.13 우선 분기
+## 0.0.14 우선 분기
 {{CCC_SCOPE}}
 조사·비교·분석, Rust 전용 통합 조건 밖의 개발, Python, C, C++, Java, JS/TS, Go, 혼합 프로젝트와 LSP 탐색은 아래 파일을 먼저 읽고 해당 스킬의 wave 절차만 수행한다.
 `$HOME/Library/Application Support/CCC/wave/current/.agents/skills/ccc/portable.md`
