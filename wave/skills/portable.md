@@ -13,6 +13,7 @@
 Python 단일 폴더에서 계획 전에 W preview-context ROOT 필수파일... -- 후보파일... 로 직접·간접 import를 확인한다. ROOT는 선택한 프로젝트 절대 경로이고 나머지는 상대 경로다. 128개, 총 2 MiB, 파일당 80 KiB까지다. 필수 파일에는 작업 대상과 필요한 테스트·진입점을 포함한다. suggested는 읽기 후보, review_before_omitting은 제외 전 확인할 목록이다. 목록 밖 의존성·동적 로딩·등록 방식은 놓칠 수 있어 검색과 심볼 참조로 대조한다. uncertain이면 모두 유지한다. 해시가 바뀌면 다시 검사한다. 자동 제외, 승인된 범위 변경, 쓰기 권한 추가에 사용하지 않는다.
 
 - csetup은 비 Rust 또는 혼합 프로젝트에서 W scan ROOT와 설치된 ccc_preview.py csetup dashboard를 사용한다. Rust init-paired를 강제하지 않는다. 모델과 로그인 성공을 추정하지 않는다. 계정 연결 확인은 사용자 요청이 있을 때만 한다.
+- 신뢰한 Rust, C, C++, Java 등에서 파일 범위를 정할 때 W preview-symbol ROOT 상대파일 줄 열 -- 후보파일... 을 사용한다. 언어 서버가 프로젝트 설정과 빌드 도구를 실행할 수 있다. 줄과 UTF-16 열은 1부터다. 대상 포함 128개, 총 2 MiB, 파일당 80 KiB까지 지정한다. semantic은 LSP 참조, additional은 추가 검색 후보이며 limited이면 나머지 전체를 유지한다. lexical_engine은 rg 또는 text다. review_before_omitting도 빌드·테스트·간접 의존성을 확인한 후 판단한다. 필수 파일을 자동 제외하지 않는다. 해시가 바뀌면 다시 조회한다.
 - 신뢰한 프로젝트에서 W query ROOT 상대파일 definition|references|hover|symbols 줄 열로 필요한 위치만 조회한다. 줄과 UTF-16 열은 1부터다. lsp는 의미 기반이며 rg/text는 단순 검색이다. 실행 파일이 없으면 자동 설치하지 않는다. 언어 서버는 프로젝트 설정과 빌드 도구를 실행할 수 있다.
 - 실행 전 계약, 반대 플랫폼 검수자, 선택 파일, 검증 범위, 예상 호출을 알린다. 이번 미리보기의 고정 역할은 codex GPT-6.1 Sol high, claude Opus 5.5 medium이고 검수는 반대 플랫폼 xhigh 또는 high다. 사용자 요구나 계정과 맞지 않으면 anchor. 메인이 임의로 대체하지 않는다.
 

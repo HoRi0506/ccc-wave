@@ -87,7 +87,7 @@ def position(text, line, col):
     return row, len(prefix.decode("utf-16-le"))
 
 
-def fallback(root, path, row, offset, env):
+def fallback(root, path, row, offset, env, pool=None):
     word = next((m.group() for m in re.finditer(r"\w+", row)
                  if m.start() <= offset < m.end()), None)
     if not word:
@@ -96,7 +96,9 @@ def fallback(root, path, row, offset, env):
     budget = 8 * 1024 * 1024
     batch, matches = [], []
     limited = False
-    for candidate in chain([path], (p for p in files(root) if p != path and p.suffix in EXT)):
+    if pool is None:
+        pool = (p for p in files(root) if p != path and p.suffix in EXT)
+    for candidate in chain([path], pool):
         size = candidate.stat().st_size
         if size > budget or len(batch) == 512:
             limited = True
@@ -126,7 +128,7 @@ def fallback(root, path, row, offset, env):
     return "rg" if rg else "text", matches, limited
 
 
-def query(root, relative, op, line, col, env=None):
+def query(root, relative, op, line, col, env=None, *, pool=None):
     rel = Path(relative)
     path = root / rel
     if (rel.is_absolute() or not all(map(allowed, rel.parts)) or rel.suffix not in EXT
@@ -153,7 +155,7 @@ def query(root, relative, op, line, col, env=None):
             reason = "no_semantic_result"
         except (EOFError, OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
             reason = "server_failed"
-    engine, result, limited = fallback(root, path, row, offset, env)
+    engine, result, limited = fallback(root, path, row, offset, env, pool)
     return dict(response, engine=engine, reason=reason, result=result, limited=limited)
 
 

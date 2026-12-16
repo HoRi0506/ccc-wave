@@ -35,39 +35,45 @@ def correct(reply):
 
 
 def compare(provider, baseline):
-    from peers import images
-    from cgo_peer import invoke
-    from child_watch import tracking, outstanding
-    from cgo_usage import record
-    from transport import WORKER, REVIEWER
     from prompt_bytes import prompt_bytes
-    from agent_cost import estimate
-    from acceptance.comparison_totals import totals
 
     prompts = dict(A=build_prompt(runpy.run_path(str(baseline))['prompt_bytes']),
                    B=build_prompt(prompt_bytes))
     if len(prompts['B']) >= len(prompts['A']):
         raise ValueError('expected shorter optimized input')
+    run_samples(provider, 'ABBA', lambda label, index: prompts[label], correct)
+
+
+def run_samples(provider, order, packet, validate):
+    from peers import images
+    from cgo_peer import invoke
+    from child_watch import tracking, outstanding
+    from cgo_usage import record
+    from transport import WORKER, REVIEWER
+    from agent_cost import estimate
+    from acceptance.comparison_totals import totals
+
     role = dict(role='work', task_id='compare', provider=provider,
                 model=WORKER if provider == 'codex' else REVIEWER,
                 effort='high' if provider == 'codex' else 'medium')
     bundle = dict(images=images())
     rows = {'A': [], 'B': []}
     sessions = set()
-    for i, label in enumerate('ABBA', 1):
+    for i, label in enumerate(order, 1):
+        payload = packet(label, len(rows[label]))
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)
             path = root/'usage'
             with tracking(root, i), record(path, 'work', None, role):
-                sid, reply = invoke(bundle, role, prompts[label], lambda: False)
+                sid, reply = invoke(bundle, role, payload, lambda: False)
             if outstanding(root) or sid in sessions:
                 raise ValueError('provider not reaped or reused session')
             sessions.add(sid)
             usage = json.loads(path.read_bytes())['usage']
             units = estimate(role, usage)
             rows[label].append((usage['input'], usage['cached'], usage['output'], units))
-            print(json.dumps(dict(case=label, valid=correct(reply), units=units, usage=usage,
-                                  size=len(prompts[label]))), flush=True)
+            print(json.dumps(dict(case=label, valid=validate(reply), units=units, usage=usage,
+                                  size=len(payload))), flush=True)
     print(json.dumps({key: totals(samples) for key, samples in rows.items()}))
 
 
