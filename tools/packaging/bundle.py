@@ -199,7 +199,8 @@ def contents(dashboard=None):
         except (OSError, ValueError):
             print('Dashboard sync unavailable.', file=sys.stderr)
 """)
-    items[key] = script.encode(), 0o600
+    import setup_overlay
+    items[key] = setup_overlay.apply(items, script).encode(), 0o600
     manager = items['manage.py'][0].replace(b'ccc-wave 0.0.11', b'ccc-wave 0.0.13')
     manager = manager.replace(b"'crdy', 'cgo')", b"'crdy', 'cgo', 'cclose')")
     hook = b"    if previous and previous != dest and previous != current:"
@@ -210,12 +211,15 @@ def contents(dashboard=None):
 """ + hook)
     assert b"'cclose'" in manager
     manager = manager.replace(b'ccc-wave 0.0.12', b'ccc-wave 0.0.13')
+    manager = setup_overlay.defaults(manager)
     items['manage.py'] = manager, 0o600
     items['manage.py'] = items['manage.py'][0].replace(
         b'open a Rust project and invoke $csetup.', b'use $ccc for research or $csetup in a project.'), 0o600
     dashboard = dashboard or os.environ.get('CCC_DASHBOARD_ARTIFACT')
     if dashboard:
         items['payload/target/ccc-shared/ccc_dashboard'] = Path(dashboard).read_bytes(), 0o700
+    if engine := os.environ.get('CCC_ENGINE_ARTIFACT'):
+        items['payload/target/ccc-build/debug/ccc-orchestrator'] = Path(engine).read_bytes(), 0o700
     manifest = {k[8:]: hashlib.sha256(b).hexdigest()
                 for k,(b,_) in items.items() if k.startswith('payload/')}
     items['manifest.json'] = json.dumps(manifest, sort_keys=True).encode(), 0o600

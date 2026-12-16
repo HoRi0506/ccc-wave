@@ -75,10 +75,27 @@ PY
     "$work/ccc-wave" setup
     mv -fT "$work/ccc-wave" "$dest"
     "$dest" --version
-    if [ "$(PATH=$original_path command -v ccc-wave || true)" != "$dest" ]; then
-        echo 'To select this CLI, add the following line to your shell profile:'
+    # Ubuntu adds ~/.local/bin on login. Never replace an existing command.
+    /usr/bin/python3 -EsB - "$dest" <<'PYTHON'
+import os, stat, sys
+from pathlib import Path
+directory = Path.home()/'.local/bin'
+try:
+    directory.mkdir(mode=0o700, exist_ok=True)
+    info = directory.lstat()
+    if stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid() and not info.st_mode & 0o022:
+        (directory/'ccc-wave').symlink_to(sys.argv[1])
+except FileExistsError:
+    pass
+except OSError:
+    print('Could not add optional ~/.local/bin link. Use the full path below.')
+PYTHON
+    selected=$(PATH=$original_path command -v ccc-wave || true)
+    if [ "$(readlink -f -- "$selected" 2>/dev/null || true)" != "$dest" ]; then
+        echo 'For this shell or your shell profile:'
         echo 'export PATH="$HOME/.local/ccc-wave/bin:$PATH"'
     fi
+    echo 'Check this installation with "$HOME/.local/ccc-wave/bin/ccc-wave" doctor'
     echo 'Restart Codex and select CCC Wave.'
 }
 
