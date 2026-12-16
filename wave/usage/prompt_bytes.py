@@ -54,7 +54,14 @@ def prompt_bytes(contract, data, *, final_lane=None):
             if short is not body and _size(short) + len(note) < _size(body):
                 body = short
                 contract += note
-        body = ordered(body, ('question_for_all_tasks', 'tasks', 'originals', 'files', 'checks'),
+            from repeat_questions import compact as compact_questions
+            reduced = compact_questions(body)
+            note = ' Each question_ref indexes question_definitions (zero-based) for that task.'
+            if reduced is not body and _size(reduced) + len(note) < _size(body):
+                body = reduced
+                contract += note
+        body = ordered(body, ('question_for_all_tasks', 'question_definitions',
+                              'tasks', 'originals', 'files', 'checks'),
                        ('assignment',))
     if {'evidence', 'context', 'selected', 'limitations'} <= body.keys():
         body = ordered(body, ('evidence', 'context', 'conflicts'), ('selected', 'limitations'))

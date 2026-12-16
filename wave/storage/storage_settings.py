@@ -21,20 +21,41 @@ def settings():
     return data
 
 
+def compact_enabled(policy):
+    flag = PATH.with_name('storage-compact.json')
+    if not os.path.lexists(flag):
+        return False
+    private_dir(flag.parent)
+    saved = json.loads(read(flag, 4096), object_pairs_hook=unique_keys)
+    return valid(saved) and saved == policy and policy['days'] >= 1
+
+
 def configure(args):
     current = settings()
-    if args:
+    flag = PATH.with_name('storage-compact.json')
+    if args and args[0] == 'compact':
+        require(args in (['compact', 'on'], ['compact', 'off']), 'expected compact on or off')
+        private_dir(PATH.parent)
+        if args[1] == 'on':
+            require(current['days'] >= 1, 'minimum age is one day')
+            persist(flag, current)
+        else:
+            flag.unlink(missing_ok=True)
+    elif args:
         require(len(args) == 3 and args[0] == 'set', 'expected storage set DAYS LIMIT_MIB')
         require(all(s.isascii() and s.isdecimal() and len(s) <= 7 for s in args[1:]),
                 'expected numeric thresholds')
         updated = dict(days=int(args[1]), limit_mib=int(args[2]))
         require(valid(updated), 'thresholds out of range')
         private_dir(PATH.parent)
+        if current != updated:
+            flag.unlink(missing_ok=True)
         persist(PATH, updated)
         current = settings()
         require(current == updated, 'settings changed during save')
     return dict(state='configured' if args else 'current', policy=current,
-                source='file' if PATH.exists() else 'defaults', automatic_deletion=False)
+                source='file' if PATH.exists() else 'defaults', automatic_deletion=False,
+                compact_selected=compact_enabled(current))
 
 
 def main(args):

@@ -27,7 +27,8 @@ def snapshot(url):
         conn.close()
 
 
-def exercise(home, binary):
+def exercise(home, binary, requests=64):
+    assert 64 <= requests <= 4096
     os.environ.update(HOME=str(home), CODEX_THREAD_ID='upgrade-fixture')
     os.environ.pop('CCC_LIVE_SOCKET', None)
     os.environ.pop('CCC_DASHBOARD_KEY_FILE', None)
@@ -71,7 +72,7 @@ def exercise(home, binary):
         try:
             url = urlsplit(viewer.stdout.readline().strip())
             os.environ['CCC_LIVE_SOCKET'] = str(home/'events')
-            for i in range(64):
+            for i in range(requests):
                 run = spool/str(i)
                 entry = active.resolve(strict=True)/'scripts/ccc_preview.py'
                 argv = [str(entry), 'wave', 'ready', str(plan), str(run)]
@@ -83,21 +84,22 @@ def exercise(home, binary):
                     except SystemExit as exc:
                         assert exc.code == 0, exc.code
                 assert (run/'approved.json').is_file()
-                if i in (0, 15, 31, 47, 63):
+                if i == 0 or (i+1) % 64 == 0 or i+1 == requests:
                     state = snapshot(url)
                     assert state['entries'] and viewer.poll() is None
                     rss = int(subprocess.check_output(['ps', '-p', str(viewer.pid), '-o', 'rss=']))
                     size = sum(p.stat().st_size for p in spool.rglob('*') if p.is_file())
                     samples.append((rss * 1024, size))
-            assert len(consumed) == 64
+            assert len(consumed) == requests
         finally:
             viewer.terminate()
     install()
     assert not old.exists()
-    print(json.dumps(dict(requests=64, retained=len(state['entries']),
+    print(json.dumps(dict(requests=requests, retained=len(state['entries']),
                           window=summarize(samples), samples=samples)))
 
 
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory(dir='/private/tmp') as tmp:
-        exercise(Path(tmp), Path(sys.argv[1]).resolve())
+        exercise(Path(tmp), Path(sys.argv[1]).resolve(),
+                 int(sys.argv[2]) if len(sys.argv) > 2 else 64)

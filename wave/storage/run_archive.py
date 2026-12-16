@@ -84,9 +84,9 @@ def restore(source, expected, target):
 
 def command(args):
     action, *tail = args
-    if action == 'archive-batch' and 2 <= len(tail) <= 33:
+    if action in ('archive-batch', 'archive-compact') and 2 <= len(tail) <= 33:
         from archive_batch import maintain
-        return maintain(Path(tail[0]), tail[1:])
+        return maintain(Path(tail[0]), tail[1:], compact=action == 'archive-compact')
     if action == 'archive-list':
         from storage_preview import batch
         return batch(tail)

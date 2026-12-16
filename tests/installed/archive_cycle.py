@@ -58,7 +58,23 @@ def exercise(binary, home):
     extra = home/'extra'
     fixture(extra)
     assert batch([extra])['items'][0]['state'] == 'over_limit'
-    print(json.dumps(dict(restored_runs=len(runs), source_bytes=source, added_bytes=added,
+    # Reuse an existing verified copy, under an opt-in policy in this test home only.
+    invoke('csetup', 'storage', 'set', '1', '1')
+    selected = runs[0]
+    for path in [*selected.rglob('*'), selected]:
+        os.utime(path, (1, 1))
+    invoke('csetup', 'storage', 'compact', 'on')
+    assert batch([selected])['items'][0]['state'] == 'exists'
+    original = (selected/'checks.json').read_bytes()
+    result = invoke('wave', 'archive-compact', dest, selected)
+    assert result['items'][0]['compaction'] == 'complete'
+    receipt = json.loads((selected/'compacted.json').read_text())
+    assert not (selected/'checks.json').exists()
+    invoke('wave', 'archive-restore', receipt['archive'], receipt['sha256'], home/'after')
+    assert (home/'after/checks.json.record').read_bytes() == original
+    assert all((run/'checks.json').is_file() for run in runs[1:])
+    print(json.dumps(dict(selected_net_bytes=result['totals']['net_reduction_bytes'],
+                          restored_runs=len(runs), source_bytes=source, added_bytes=added,
                           restored_bytes=restored, reclaimed_bytes=0, quota='held')))
 
 

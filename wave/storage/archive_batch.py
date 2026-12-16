@@ -39,7 +39,7 @@ def check_existing(path, row):
     row.update(state='exists', sha256=checksum, archive_bytes=len(raw))
 
 
-def maintain(dest, paths):
+def maintain(dest, paths, *, compact=False):
     private_dir(dest)
     folders = [Path(path) for path in paths]
     require(all(not dest.is_relative_to(p.resolve()) and not p.resolve().is_relative_to(dest)
@@ -50,6 +50,9 @@ def maintain(dest, paths):
         used, names = inventory(dest)
         report = batch(folders)
         policy = report['policy']
+        if compact:
+            from archive_compact import enabled, compact_selected
+            require(enabled(policy), 'enable selected compaction with csetup storage compact on')
         limit = policy['limit_mib'] * 1024**2
         candidates = []
         seen = set()
@@ -82,8 +85,15 @@ def maintain(dest, paths):
                 continue
             used += result['bytes']
             row.update(result, archive_bytes=result['bytes'])
+        summary = totals(report['items'])
+        if compact:
+            summary.update(compact_selected(dest, folders, policy, report['items']))
+            # Logical file content only, including new archives and receipts.
+            summary['net_reduction_bytes'] = (summary['removed_bytes'] -
+                summary['receipt_bytes'] - summary['added_bytes'])
+            summary['reclaimed_bytes'] = None  # physical blocks are not measured
         return dict(state='processed', items=report['items'], policy=policy,
                     archive_bytes=used, limit_bytes=limit, automatic_deletion=False,
-                    totals=totals(report['items']))
+                    totals=summary)
     finally:
         os.close(fd)
