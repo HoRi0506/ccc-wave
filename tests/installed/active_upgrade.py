@@ -27,7 +27,8 @@ def snapshot(url):
         conn.close()
 
 
-def exercise(home, binary, requests=64):
+def exercise(home, binary, requests=64, sessions=1):
+    assert 1 <= sessions <= 8
     assert 64 <= requests <= 4096
     os.environ.update(HOME=str(home), CODEX_THREAD_ID='upgrade-fixture')
     os.environ.pop('CCC_LIVE_SOCKET', None)
@@ -67,12 +68,14 @@ def exercise(home, binary, requests=64):
         peer.event('odyssey', 'verified', 0, dict(provider='claude', effort='high'))
 
     server = old/'target/ccc-shared/ccc_dashboard'
-    samples = []
+    samples, runners = [], []
     with subprocess.Popen([server, home], stdout=subprocess.PIPE, text=True) as viewer:
         try:
             url = urlsplit(viewer.stdout.readline().strip())
             os.environ['CCC_LIVE_SOCKET'] = str(home/'events')
             for i in range(requests):
+                if sessions > 1:
+                    os.environ['CODEX_THREAD_ID'] = 'fixture-' + str(i % sessions)
                 run = spool/str(i)
                 entry = active.resolve(strict=True)/'scripts/ccc_preview.py'
                 argv = [str(entry), 'wave', 'ready', str(plan), str(run)]
@@ -88,6 +91,8 @@ def exercise(home, binary, requests=64):
                     state = snapshot(url)
                     assert state['entries'] and viewer.poll() is None
                     rss = int(subprocess.check_output(['ps', '-p', str(viewer.pid), '-o', 'rss=']))
+                    runners.append(1024 * int(subprocess.check_output(
+                        ['ps', '-p', str(os.getpid()), '-o', 'rss='])))
                     size = sum(p.stat().st_size for p in spool.rglob('*') if p.is_file())
                     samples.append((rss * 1024, size))
             assert len(consumed) == requests
@@ -95,11 +100,12 @@ def exercise(home, binary, requests=64):
             viewer.terminate()
     install()
     assert not old.exists()
-    print(json.dumps(dict(requests=requests, retained=len(state['entries']),
+    print(json.dumps(dict(requests=requests, sessions=sessions, runner_rss=runners, retained=len(state['entries']),
                           window=summarize(samples), samples=samples)))
 
 
 if __name__ == '__main__':
     with tempfile.TemporaryDirectory(dir='/private/tmp') as tmp:
         exercise(Path(tmp), Path(sys.argv[1]).resolve(),
-                 int(sys.argv[2]) if len(sys.argv) > 2 else 64)
+                 int(sys.argv[2]) if len(sys.argv) > 2 else 64,
+                 int(sys.argv[3]) if len(sys.argv) > 3 else 1)

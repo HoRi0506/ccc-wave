@@ -29,12 +29,24 @@ def linux_memory(path):
     return fields.get('MemAvailable'), fields.get('MemTotal')
 
 
+def linux_capacity(host=Path('/proc/meminfo'), group=Path('/sys/fs/cgroup')):
+    from container_memory import remaining
+    try:
+        if capacity(None, *linux_memory(host)) == 1:
+            return 1
+    except (OSError, ValueError):
+        pass
+    # Only the visible cgroup v2 root, not arbitrary paths from process metadata.
+    values = [(group/name).read_text(encoding='ascii') for name in ('memory.max','memory.current')]
+    return capacity(None, *remaining(*values))
+
+
 def live_capacity():
     try:
         if sys.platform == 'darwin':
             return capacity(mac_level(), None, None)
         if sys.platform == 'linux':
-            return capacity(None, *linux_memory(Path('/proc/meminfo')))
+            return linux_capacity()
     except (OSError, AttributeError, ValueError):
         pass
     return 2

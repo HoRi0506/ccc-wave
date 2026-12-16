@@ -62,18 +62,25 @@ def files(root):
 
 def scan(root):
     env = environment(root)
+    from check_readiness import inventory, GROUPS
     languages, manifests = {}, []
+    groups = set()
+    python_hint = False
     for path in files(root):
         if path.name in BUILD:
             if len(manifests) < 100:
                 manifests.append(str(path.relative_to(root)))
         elif path.suffix in EXT:
+            groups.update(k for k, values in GROUPS.items() if path.suffix in values)
+            if path.suffix == '.py' and (path.name.startswith('test') or path.name.endswith('_test.py')):
+                python_hint = True
             key = EXT[path.suffix]
             if key not in languages:
                 name = PROFILES[key][1][0]
                 languages[key] = {"server": name if tool(root, env, name) else None, "files": 0}
             languages[key]["files"] += 1
-    return {"languages": languages, "build_files": manifests}
+    return {"languages": languages, "build_files": manifests,
+            "test_readiness": inventory(root, groups, python_hint)}
 
 
 def position(text, line, col):

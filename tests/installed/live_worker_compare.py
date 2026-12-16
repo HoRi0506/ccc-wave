@@ -44,7 +44,7 @@ def compare(provider, baseline):
     run_samples(provider, 'ABBA', lambda label, index: prompts[label], correct)
 
 
-def run_samples(provider, order, packet, validate):
+def run_samples(provider, order, packet, validate, *, review=False):
     from peers import images
     from cgo_peer import invoke
     from child_watch import tracking, outstanding
@@ -53,9 +53,12 @@ def run_samples(provider, order, packet, validate):
     from agent_cost import estimate
     from acceptance.comparison_totals import totals
 
-    role = dict(role='work', task_id='compare', provider=provider,
+    stage = 'review' if review else 'work'
+    role = dict(role=stage, task_id='compare', provider=provider,
                 model=WORKER if provider == 'codex' else REVIEWER,
                 effort='high' if provider == 'codex' else 'medium')
+    if review:
+        role['effort'] = 'xhigh' if provider == 'codex' else 'high'
     bundle = dict(images=images())
     rows = {'A': [], 'B': []}
     sessions = set()
@@ -64,7 +67,7 @@ def run_samples(provider, order, packet, validate):
         with tempfile.TemporaryDirectory() as name:
             root = Path(name)
             path = root/'usage'
-            with tracking(root, i), record(path, 'work', None, role):
+            with tracking(root, i), record(path, stage, None, role):
                 sid, reply = invoke(bundle, role, payload, lambda: False)
             if outstanding(root) or sid in sessions:
                 raise ValueError('provider not reaped or reused session')

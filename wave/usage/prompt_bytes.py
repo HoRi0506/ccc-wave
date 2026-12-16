@@ -16,7 +16,7 @@ def canonical_fields(value):
     return value
 
 
-def prompt_bytes(contract, data, *, final_lane=None):
+def prompt_bytes(contract, data, *, final_lane=None, review_provider=None):
     data = canonical_fields(data)
     # Keep role text and source context stable across changes to correction evidence.
     body = ordered(data, ('assignment', 'verification', 'roles', 'sources', 'originals',
@@ -53,6 +53,11 @@ def prompt_bytes(contract, data, *, final_lane=None):
         if reduced is not body and _size(reduced) + len(note) < _size(body):
             body = reduced
             contract += note
+    # Codex lost more cache reuse than the input saved in both crossover orders.
+    if (review_provider == 'claude' and final_lane is None and
+            {'task', 'candidate', 'originals'} <= body.keys()):
+        from peer_context import reduce_review
+        body, contract = reduce_review(body, contract, _size)
     # All final reviewers see the same merged tree. Keep lane-specific
     # metadata after that tree; each still receives their own assignment.
     if {'originals', 'tasks', 'files', 'checks'} <= body.keys():

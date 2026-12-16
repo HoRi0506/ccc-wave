@@ -12,6 +12,7 @@ description: Explicit $csetup request only. CCC 프로젝트 초기 설정 및 �
 
 0. 먼저 S scope로 이 대화의 범위를 확인한다. 특정 하위 폴더 설정 요청이면 상위 폴더를 검사하기 전에 S select ROOT 상대폴더... 로 지정한다. 실패하면 중지한다. 선택된 경우 아래의 ROOT는 각각의 선택 폴더이며 Rust도 portable.md만 사용한다. 여러 폴더의 설치 동의와 검사 결과는 섞지 않는다.
 1. 일반적인 “셋업해줘” 요청도 S tools ROOT부터 진행한다. project_environment가 있으면 추가 지시를 기다리지 말고 루트별 환경 준비까지 제안한다. Python이 없으면 Python 환경을 만들지 않는다.
+   - scan.test_readiness에서 누락 항목과 추가 확인할 테스트를 루트별로 안내한다. 설치된 도구와 프로젝트 테스트 등록 여부는 따로 표시한다.
    - configured는 기존 연결을 재사용하고 S verify-tools ROOT로 확인한다. planned이면 S tools ROOT project-env로 현재 선택을 확인한다. .venv 또는 venv가 있으면 재사용하고 없으면 uv 또는 표준 venv로 .venv를 만든다. Pyright는 Node.js 기반으로 환경 안의 ccc-node에 설치한다. pytest와 ruff는 프로젝트에서 필요한 경우에만 포함한다. 프로젝트 자체의 패키지나 설치 스크립트는 실행하지 않는다.
    - 전체 루트별 경로, 기존 환경 변경 여부, 필요한 도구·명령·네트워크 사용과 blocked를 함께 보여주고 설치 또는 기존 환경 연결 동의를 한 번에 받는다. 동의한 루트마다 S install-tools ROOT APPROVAL project-env를 수행한다. 다른 루트의 승인값을 쓰지 않는다. Node.js와 npm이 없으면 먼저 그 조건을 안내하고 준비 후 다시 조회한다. unsafe·불완전한 환경은 덮어쓰지 않는다. 실패해도 다른 루트의 결과와 설정을 유지한다.
    - 설치가 중단되면 다음 셋업에서 S tools ROOT project-env의 resume을 확인한다. 완료한 단계는 재사용하고 남은 도구만 제안한다. preserve는 CCC가 만든 미완성 폴더를 같은 루트의 .ccc-incomplete-로 시작하는 비공개 폴더에 보존한 후 해당 단계부터 다시 진행한다. 새 경로와 설치 범위를 설명하고 새 계획에 동의를 받는다. 설치 중이거나 대상이 교체됐거나 출처를 확인할 수 없으면 변경하지 않는다. 복구 후 preserved 경로와 검증 결과를 보고한다.

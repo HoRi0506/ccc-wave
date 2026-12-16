@@ -123,9 +123,12 @@ def command(args):
     if args[0]=='assign' and len(args)==2:
         return draft(load(Path(args[1])))
     if args[0]=='check-assign' and len(args)==4:
-        expected = draft(load(Path(args[1])))
+        source = load(Path(args[1]))
+        expected = draft(source)
         supplied = load(Path(args[2]))
         require(expected['sha256']==args[3] and encode(supplied)==encode(expected),
                 'assignment changed, prepare again')
-        return dict(state='consistent',dispatchable=False,model_calls=0)
+        from check_readiness import planned
+        return dict(state='consistent',dispatchable=False,model_calls=0,
+                    test_readiness=planned(source))
     raise ValueError('invalid offline command')

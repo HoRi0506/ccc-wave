@@ -51,6 +51,8 @@ def ready(plan, folder, *, revised=False, assignment=None,
         record,plan,roles,originals = resolve(source,*assignment)
     else:
         roles, originals = prepare(plan)
+    from check_readiness import require_mixed_tests
+    require_mixed_tests(plan)
     pins = images()
     snapshot = dict(execution_order=True, titles=labels, scope=scope, plan=plan, roles=roles, originals=digest(originals), images=pins)
     snapshot['review_once'] = True
