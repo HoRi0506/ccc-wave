@@ -58,6 +58,8 @@ def ready(plan, folder, *, revised=False, assignment=None,
         if extend:
             from addition_queue import attach
             folder = attach(folder, snapshot, enqueue, resume_queue, watch_id, inherited)
+            if watch_id:
+                save(folder/'queue-watch.json', dict(watch=watch_id, head=digest(snapshot)))
         elif not revised and eligible(snapshot):
             snapshot['single_review'] = True
     if revised:

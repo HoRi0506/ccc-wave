@@ -1,4 +1,4 @@
-"""One event-driven recovery of the original queue command, before admission only."""
+"""One event-driven recovery of the original queue command, or collection of an already reviewed addition."""
 import json
 import os
 from pathlib import Path
@@ -40,9 +40,14 @@ def supervise(args):
         return status if status >= 0 else 128 - status
     # Dispatch revalidates the full assignment, scope and sources. Under the
     # parent lock the lease must still match this exact watch generation.
-    require(recoverable(Path(args[-1]), watch_id),
-            'no recoverable queue registration; inspect status before replanning')
-    ccc_preview.connect_viewer()
-    result = dispatch(['resume-assigned', *args], watch_id=watch_id)
+    parent = Path(args[-1])
+    if recoverable(parent, watch_id):
+        ccc_preview.connect_viewer()
+        result = dispatch(['resume-assigned', *args], watch_id=watch_id)
+    else:
+        from addition_resume import resume
+        head = load(parent/'reserved.json')
+        ccc_preview.connect_viewer()
+        result = resume(parent, head, (watch_id, owner.pid))
     print(json.dumps(result, ensure_ascii=False))
     return 0
