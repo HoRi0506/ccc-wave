@@ -45,7 +45,7 @@
 curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install.sh | /bin/sh
 ```
 
-**Linux** · Available after the 0.0.13 release · Ubuntu 24.04 ARM64 / x86-64 · system Python 3.10+. Portable development and research only. The macOS workbench is unavailable.
+**Linux** · Available after the 0.0.13 release · Ubuntu 22.04 ARM64 / x86-64 · system Python 3.10+. Portable development and research only. The macOS workbench is unavailable.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install-linux.sh | /bin/sh

@@ -45,7 +45,7 @@
 curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install.sh | /bin/sh
 ```
 
-**Linux** · 0.0.13 배포 후 사용 · Ubuntu 24.04 ARM64 / x86-64 · 시스템 Python 3.10+ · 일반 개발과 조사 전용. macOS 전용 격리 작업대는 지원하지 않습니다.
+**Linux** · 0.0.13 배포 후 사용 · Ubuntu 22.04 ARM64 / x86-64 · 시스템 Python 3.10+ · 일반 개발과 조사 전용. macOS 전용 격리 작업대는 지원하지 않습니다.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install-linux.sh | /bin/sh

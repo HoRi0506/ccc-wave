@@ -16,10 +16,10 @@ install_wave() {
     case "$(uname -m)" in
         aarch64|arm64)
             arch=arm64
-            sha=8855d21415bb55f89ded8056dd4973f2723218599fc84e638c815be88895167d ;;
+            sha=8a4c0969e7a6a13f03e9e784a14a1d92d95f3fb965eef3f82f0fe24211efd59d ;;
         x86_64)
             arch=x86_64
-            sha=9f910b24d3fd70fcd38c10ff2621ef22477b83e720ac7b7e12bad12b86256607 ;;
+            sha=cfc427994e058e53748e1714beee20b08b6d7f9e4ff2b6f98dd42522159e77f4 ;;
         *) fail 'Linux ARM64 or x86-64 required.' ;;
     esac
     base=https://github.com/HoRi0506/ccc-wave/releases/download/wave-cli-$version
@@ -27,6 +27,16 @@ install_wave() {
     [ "$(id -u)" != 0 ] || fail 'Run as your regular user without sudo.'
     /usr/bin/python3 -EsB -c 'import sys; sys.exit(sys.version_info < (3, 10) or not hasattr(__import__("os"),"pidfd_open"))' ||
         fail 'Linux with system Python 3.10+ and pidfd support required.'
+
+    /usr/bin/python3 -EsB - <<'PYTHON' || fail 'Requires glibc 2.35 or newer (Ubuntu 22.04+).'
+import os
+import sys
+try:
+    version = os.confstr("CS_GNU_LIBC_VERSION").split()[1]
+    sys.exit(tuple(map(int, version.split(".")[:2])) < (2, 35))
+except (AttributeError, IndexError, OSError, ValueError):
+    sys.exit(1)
+PYTHON
 
     dir=$HOME/.local/ccc-wave/bin
     /usr/bin/python3 -EsB - "$dir" <<'PY'

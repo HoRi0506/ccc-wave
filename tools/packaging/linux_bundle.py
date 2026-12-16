@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path
 from archive_bytes import encode
 from bundle import contents
@@ -18,6 +19,10 @@ def verify_elf(data, arch):
     if (data[:6] != b'\x7fELF\x02\x01'
             or int.from_bytes(data[18:20], 'little') != TARGETS[arch]):
         raise ValueError('Expected 64-bit Linux ELF for ' + arch)
+    # Ubuntu 22.04 uses glibc 2.35. Check all embedded tools as well as the CLI.
+    versions = re.findall(rb'GLIBC_(\d+)\.(\d+)(?:\.(\d+))?\x00', data)
+    if any((int(major), int(minor)) > (2, 35) for major, minor, _ in versions):
+        raise ValueError('Requires glibc newer than Ubuntu 22.04')
     if any(marker in data for marker in (b'/Volumes/ssd/', b'/Volumes/Macintosh HD/', b'/home/' + Path.home().name.encode() + b'/')):
         raise ValueError('Local build paths in artifact. Remap paths and build with wave.')
 
