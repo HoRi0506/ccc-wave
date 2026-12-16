@@ -45,6 +45,14 @@ def prompt_bytes(contract, data, *, final_lane=None):
         body = ordered(body, ('verification', 'roles', 'sources', 'originals', 'task',
                               'assignment'), ('candidate', 'files', 'previous', 'findings',
                                               'test_report', 'plan_digest'))
+    if final_lane is None and 'sources' in body and 'task' in body:
+        from worker_refs import compact as compact_sources
+        reduced = compact_sources(body)
+        note = (' source_copy_of maps each omitted source filename to an identical input '
+                'in sources. Files remain independent. Only task.files are writable.')
+        if reduced is not body and _size(reduced) + len(note) < _size(body):
+            body = reduced
+            contract += note
     # All final reviewers see the same merged tree. Keep lane-specific
     # metadata after that tree; each still receives their own assignment.
     if {'originals', 'tasks', 'files', 'checks'} <= body.keys():

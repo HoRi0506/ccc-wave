@@ -101,3 +101,12 @@ class SelectedCompaction(unittest.TestCase):
         restore(Path(receipt['archive']), receipt['sha256'], self.home/'out')
         self.assertEqual((self.home/'out/checks.json.record').read_bytes(), self.data)
         self.assertEqual(self.compact()['items'][0]['state'], 'protected')
+
+    def test_no_deletion_when_receipt_exceeds_savings(self):
+        configure(['compact','on'])
+        with patch('archive_compact.json') as encoder:
+            encoder.dumps.return_value = 'x'*100000
+            report = self.compact()
+        self.assertEqual(report['items'][0]['compaction'], 'held')
+        self.assertEqual(self.source.read_bytes(), self.data)
+        self.assertFalse((self.run/'compacted.json').exists())

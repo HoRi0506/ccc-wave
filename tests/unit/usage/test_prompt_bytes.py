@@ -103,3 +103,27 @@ class RepeatedAssignment(unittest.TestCase):
         for packet, task in zip(raw, tasks):
             self.assertEqual(json.loads(packet), dict(contract='work', input=task))
         self.assertNotEqual(raw[0], raw[1])
+
+
+class WorkerSourceTests(unittest.TestCase):
+    def test_duplicate_source_preserves_write_scope(self):
+        sources = {'a.py': 'x=42\n'*100, 'b.py': 'x=42\n'*100, 'c.py': 'x=7'}
+        data = dict(task=dict(files=['b.py']), sources=sources)
+        before = digest(data)
+        payload = json.loads(prompt_bytes('work', data))
+        body = payload['input']
+        self.assertIn('source_copy_of', payload['contract'])
+        self.assertEqual(body['task']['files'], ['b.py'])
+        for dest, src in body.pop('source_copy_of').items():
+            body['sources'][dest] = body['sources'][src]
+        self.assertEqual(body, data)
+        self.assertEqual(digest(data), before)
+
+    def test_do_not_expand_or_rewrite_ambiguous_data(self):
+        for data in [
+            dict(task=dict(files=['a']),sources={'a':'x'*300,'b':'x'*299}),
+            dict(task=dict(files=['a']),sources={'a':'a'*256,'b':'a'*256}, source_copy_of={}),
+            dict(task=dict(files=['a']),sources={'A'*300:'x'*256,'a':'x'*256}),
+            dict(task=dict(files=['missing']),sources={'a':'x'*512,'b':'x'*512}),
+        ]:
+            self.assertEqual(json.loads(prompt_bytes('work',data))['input'], data)
