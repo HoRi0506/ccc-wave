@@ -27,6 +27,34 @@
   <sub>이 영상은 AI로 제작된 영상으로 실사용과는 다를 수 있습니다.</sub>
 </p>
 
+## 설치 및 업데이트
+
+**macOS 15 이상 · Apple Silicon · Python 3.9 이상**
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install.sh | /bin/sh
+```
+
+**Ubuntu 22.04 · ARM64 / x86-64 · 시스템 Python 3.10 이상**
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install-linux.sh | /bin/sh
+```
+
+Linux에서는 일반 개발과 조사를 지원합니다. 격리 작업대는 macOS 전용입니다.
+
+## 처음 사용하기
+
+Codex 앱이나 CLI를 다시 열고 신뢰하는 프로젝트에서 설정을 마친 뒤 작업을 요청하세요.
+
+```text
+$csetup 이 프로젝트의 개발 도구를 확인하고 상황판을 연결해 줘.
+```
+
+```text
+$ccc 빈 장바구니에서 결제 버튼이 활성화되는 문제의 수정안을 만들고 검수해 줘.
+```
+
 ## 스킬
 
 | 스킬 | 용도 |
@@ -37,36 +65,35 @@
 | `$cgo` | 같은 대화에서 검토를 통과한 계획 실행 |
 | `$cclose` | 진행 중인 작업은 유지하고 상황판 연결만 해제 |
 
-## 설치 및 업데이트
+## 작업자 설정 확인·변경
 
-**macOS** · Apple Silicon · macOS 15+ · Python 3.9+
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install.sh | /bin/sh
-```
-
-**Linux** · Ubuntu 22.04 ARM64 / x86-64 · 시스템 Python 3.10+ · 일반 개발과 조사 전용. macOS 전용 격리 작업대는 지원하지 않습니다.
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install-linux.sh | /bin/sh
-```
-
-Codex 앱이나 CLI를 다시 열고 신뢰하는 프로젝트의 대화창에서 시작하세요.
+기본값으로 바로 사용할 수 있습니다. 내 PC의 설정을 보려면 Codex에 요청하세요.
 
 ```text
-$csetup
-$ccc 빈 장바구니에서도 결제 버튼이 활성화되는 문제의 수정안을 만들고 검수해 줘.
+$ccc 작업자 설정 파일 위치와 현재 작업자별 모델·추론 강도를 보여 줘. 설정은 변경하지 마.
 ```
 
-## 작업자 모델 설정
+<details>
+<summary>터미널에서 확인하거나 설정 변경하기</summary>
 
-`~/Library/Application Support/CCC/worker-policy.json`에서 작업자 배정을 바꿀 수 있습니다. 파일이 없으면 Codex에서 `$ccc 현재 작업자 기본 설정으로 worker-policy.json을 만들고 설정을 확인해 줘`라고 요청하세요.
+```sh
+"$HOME/.local/ccc-wave/bin/ccc-wave" wave policy
+```
 
-- **작업 배정** · 작은 작업도 Codex에 맡기려면 `"small": "claude"`를 `"small": "codex"`로 바꾸세요. 큰 작업은 `large`로 지정합니다.
-- **추론 강도** · `codex.effort`와 `claude.effort`는 각각 `high / medium`(기본) 또는 `xhigh / high` 조합을 사용하세요. 현재 `model` ID는 고정입니다.
+`path`에서 파일 위치를, `effective`에서 적용값을 확인하세요. 파일이 없으면 `defaults`가 적용됩니다.
 
-> [!WARNING]
-> 기본 설정과 다르게 변경하면 오류가 발생할 수 있습니다. 저장 후 `$ccc 작업자 설정을 확인해 줘`로 검증하고 새 계획을 시작하세요.
+모델 ID는 고정입니다. 추론 강도는 Codex / Claude 순서로 `high / medium`(기본) 또는 `xhigh / high`를 지원합니다.
+
+**변경 예시**
+
+```text
+$ccc 작은 작업을 기본적으로 Codex에 맡기도록 설정하고 적용값을 확인해 줘. 다른 설정은 유지해 줘.
+```
+
+> [!CAUTION]
+> 기본값을 변경하면 오류가 발생할 수 있습니다. 새 계획을 시작하기 전에 적용값을 확인하세요.
+
+</details>
 
 ---
 

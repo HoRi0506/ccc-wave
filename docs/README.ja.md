@@ -27,6 +27,34 @@
   <sub>この動画はAIで制作したもので、実際の使用時の動作や表示とは異なる場合があります。</sub>
 </p>
 
+## インストールと更新
+
+**macOS 15 以上 · Apple Silicon · Python 3.9 以上**
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install.sh | /bin/sh
+```
+
+**Ubuntu 22.04 · ARM64 / x86-64 · システムの Python 3.10 以上**
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install-linux.sh | /bin/sh
+```
+
+Linux では通常の開発と調査に対応しています。隔離された作業環境は macOS 専用です。
+
+## はじめに
+
+Codex アプリまたは CLI を再起動し、信頼できるプロジェクトでセットアップを済ませてから作業を依頼します。
+
+```text
+$csetup このプロジェクトの開発ツールを確認し、ダッシュボードに接続して。
+```
+
+```text
+$ccc カートが空でも購入ボタンが有効になる問題の修正案を作り、レビューして。
+```
+
 ## スキル
 
 | スキル | 用途 |
@@ -37,36 +65,35 @@
 | `$cgo` | 同じ会話でレビュー済みの計画を実行 |
 | `$cclose` | 作業を続けたままダッシュボードの接続だけを解除 |
 
-## インストールと更新
+## 作業エージェントの設定
 
-**macOS** · Apple Silicon · macOS 15+ · Python 3.9+
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install.sh | /bin/sh
-```
-
-**Linux** · Ubuntu 22.04 ARM64 / x86-64 · システム Python 3.10+。通常の開発と調査に対応。macOS 専用の隔離環境は利用できません。
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install-linux.sh | /bin/sh
-```
-
-Codex アプリまたは CLI を再起動し、信頼できるプロジェクトのチャットで一行ずつ送信してください。
+設定ファイルがなくても既定値で使えます。現在の設定は Codex に次のように依頼して確認できます。
 
 ```text
-$csetup
-$ccc カートが空でも決済ボタンが有効になる問題の修正案を作って、レビューして。
+$ccc 設定ファイルの場所と各作業エージェントの現在のモデル、推論レベルを教えて。設定は変更しないで。
 ```
 
-## ワーカーモデルの設定
+<details>
+<summary>ターミナルでの確認と設定の変更例</summary>
 
-`~/Library/Application Support/CCC/worker-policy.json` を編集します。ファイルがない場合は、Codex に `$ccc 現在のワーカーの既定値で worker-policy.json を作成し、設定を確認して` と依頼してください。
+```sh
+"$HOME/.local/ccc-wave/bin/ccc-wave" wave policy
+```
 
-- **割り当て** · 小規模な作業も Codex に任せるには `"small": "claude"` を `"small": "codex"` に変更します。大規模な作業には `large` を使います。
-- **推論の強度** · `codex.effort` と `claude.effort` は順に `high / medium`（既定）または `xhigh / high` に設定します。現在、`model` ID は固定です。
+`path` は設定ファイルの場所、`effective` は適用中の設定です。ファイルがない場合は `defaults` が使われます。
 
-> [!WARNING]
-> 既定の設定を変更するとエラーが発生する場合があります。保存後に `$ccc ワーカー設定を確認して` と依頼し、新しい計画を開始してください。
+モデル ID は固定です。推論レベルは Codex / Claude の順で `high / medium`（既定）または `xhigh / high` を指定できます。
+
+**変更例**
+
+```text
+$ccc 小さなタスクでは Codex を優先し、適用結果を確認して。他の設定は変えないで。
+```
+
+> [!CAUTION]
+> 既定値を変更するとエラーが発生する場合があります。新しい計画を立てる前に適用結果を確認してください。
+
+</details>
 
 ---
 
