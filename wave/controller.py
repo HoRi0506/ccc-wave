@@ -107,9 +107,13 @@ def dispatch(args, *, watch_id=None):
         return recover(folder)
     if action == 'go' and len(tail) == 2:
         return flow.go(folder, tail[1])
-    if action == 'test-additions-trusted' and len(tail)==2:
-        from combined_checks import run
-        return run(folder,tail[1])
+    if action == 'preview-additions' and len(tail)==2:
+        from combined_checks import preview
+        return preview(folder, tail[1])
+    if action in ('test-additions-trusted', 'finish-additions-trusted') and len(tail)==3:
+        from combined_checks import run, finish_set
+        execute = run if action == 'test-additions-trusted' else finish_set
+        return execute(folder, *tail[1:])
     if action == 'test-trusted' and len(tail) == 3:
         return flow.integrate(folder, *tail[1:])
     if action == 'finish-trusted' and len(tail) == 3:
@@ -128,7 +132,7 @@ def main(args):
               'merge LEVEL JSON... | ready/run PLAN NEW_RUN | go RUN HEAD | '
               'archive-list RUN... | archive-preview RUN DAYS | archive-copy RUN DAYS SNAPSHOT NEW_FILE | archive-restore FILE SHA256 NEW_DIR | '
               'watch-go RUN HEAD | next-assigned RUN HEAD | resume-addition RUN HEAD | review-addition RUN HEAD CANDIDATE_HASH | recover-assigned RUN HEAD | queue-clean-preview RUN | queue-clean RUN SHA | status RUN | await-change RUN SEQ | sync RUN | await-children RUN | recover RUN | replan-ready/replan PLAN PREVIOUS_RUN | '
-              'finish-trusted RUN HEAD RESULT_HASH | test-trusted RUN HEAD RESULT_HASH | test-additions-trusted RUN HEAD | finish RUN HEAD RESULT_HASH clear/anchor')
+              'finish-trusted RUN HEAD RESULT_HASH | test-trusted RUN HEAD RESULT_HASH | preview-additions RUN HEAD | test-additions-trusted RUN HEAD SHA | finish-additions-trusted RUN HEAD SHA | finish RUN HEAD RESULT_HASH clear/anchor')
         return 0
     direct = {'scan':'language','query':'language','checks':'checks','merge':'research'}
     if args[0] in direct:

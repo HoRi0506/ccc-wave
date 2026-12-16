@@ -181,12 +181,24 @@ def exercise(home, root, url):
         assert addition_hold(parent) == dict(admitted=3, queued=0, next_action='verify_additions')
         reject(first)
         args = ['test-additions-trusted',str(parent),future.result()['head']]
+        preview = ['preview-additions', *args[1:]]
+        pin = controller.dispatch(preview)['sha256']
+        reject(lambda: controller.dispatch(args + ['0'*64]))
+        args.append(pin)
+        test = project/'test_values.py'
+        original = test.read_bytes()
+        test.write_bytes(original + b'# changed after approval')
+        with patch('checks.run', side_effect=AssertionError('unapproved tests ran')):
+            reject(lambda: controller.dispatch(args))
+        test.write_bytes(original)
         assert controller.dispatch(args)['state']=='verified'
         with patch('checks.run',return_value=dict(state='sinking')):
             assert controller.dispatch(args)['state']=='sinking'
         reject(first)
         assert controller.dispatch(args)['state']=='verified'
-        assert first()['delivery']=='confirmed'
+        close = ['finish-additions-trusted', *args[1:]]
+        assert controller.dispatch(close)['delivery']=='confirmed'
+        assert controller.dispatch(close)['replayed']
         reject(lambda: submit('third'))
         assert len(frames(url))==4
         print('PASS parallel workers, supervised owner recovery, scope and session checks, FIFO wakeup, cancellation, repeated additions and clear order')

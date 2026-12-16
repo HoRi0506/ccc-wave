@@ -99,7 +99,8 @@ def verify(parent, head, first):
             assert flow.finish(*args,'clear')['state'] == 'verified'
         assert controller.dispatch(command)['state'] == 'drained'
         assert calls == ['final','odyssey','confirm','work','review','final'], calls
-        assert controller.dispatch(['test-additions-trusted',str(parent),head])['state']=='verified'
+        pin = controller.dispatch(['preview-additions',str(parent),head])['sha256']
+        assert controller.dispatch(['test-additions-trusted',str(parent),head,pin])['state']=='verified'
 
 
 def orphan(folder):

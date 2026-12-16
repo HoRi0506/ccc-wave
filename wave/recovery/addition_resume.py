@@ -31,7 +31,7 @@ def checkpoint(folder, snap, originals, phase, frame):
         check(folder, snap, originals, result, calls, True)
         if not os.path.lexists(path):
             save(path,result)
-        return key, 'test-trusted'
+        return key, 'finish-trusted'
     require(phase == 'integration' and load(folder/'testing.json') == key
             and load(folder/'integrated.json') == key, 'incomplete integration')
     check(folder, snap, originals, result, calls)

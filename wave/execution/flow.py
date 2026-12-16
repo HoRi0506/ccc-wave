@@ -148,7 +148,7 @@ def go(folder, head):
             raise
 
 
-def finish(folder, head, result_hash, status):
+def finish(folder, head, result_hash, status, *, expected_scope=None):
     # Clear is the final display label. Keep the verified wire receipt compatible.
     if status == 'clear':
         status = 'verified'
@@ -168,6 +168,8 @@ def finish(folder, head, result_hash, status):
         require(status == 'anchor' or not (folder/'STOP').exists(), 'stopped')
         if status == 'verified':
             from combined_checks import verify
+            if expected_scope is not None:
+                require(load(folder/'combined.json') == dict(scope=expected_scope), 'approval changed')
             verify(folder, head)
         receipt = dict(head=head, result=result_hash, status=status)
         peers = Peers(folder, snap['images'], budget(snap['plan'], snap['roles']), True)
@@ -184,7 +186,7 @@ def finish(folder, head, result_hash, status):
         return dict(state=status, delivery=delivery, replayed=not fresh)
 
 
-def integrate(folder, head, result_hash):
+def integrate(folder, head, result_hash, *, expected_tree=None):
     import checks
     snap, originals = bound(folder, head)
     plan, roles = snap['plan'], snap['roles']
@@ -202,7 +204,8 @@ def integrate(folder, head, result_hash):
                 import bench, bench_tests
                 report = bench_tests.integrate(plan,originals,result['files'],lambda: bench.stopped(peers))
             else:
-                report = checks.run(plan['root'], list(originals), result['files'])
+                options = {} if expected_tree is None else dict(expected_tree=expected_tree)
+                report = checks.run(plan['root'], list(originals), result['files'], **options)
             save(folder/'checks.json', report)
             require(report['state'] == 'verified', 'checks incomplete, inspect checks.json')
             from pulse import test_total

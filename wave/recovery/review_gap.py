@@ -19,6 +19,8 @@ def inspect_gap(folder, snap, originals, frame):
                     ('result.json','testing.json','checks.json','integrated.json')),
             'unexpected later evidence')
     candidate = validate(load(folder/'work-1.json')['reply'], originals)
+    if reviews and not os.path.lexists(folder/'review-1.json'):
+        raise ValueError('review outcome unknown; automatic retry blocked')
     mode = 'saved' if reviews else 'unsent'
     check(folder,snap,originals,candidate,frame['calls'],True,review_gap=mode)
     return mode, candidate
@@ -61,7 +63,7 @@ def review(folder, head, expected):
             save(folder/'result.json', result)
             peers.event('result','running')
             return dict(state=result['state'], run=str(folder), head=head,
-                        result_hash=digest(result), next_action='test-trusted', model_calls=1)
+                        result_hash=digest(result), next_action='finish-trusted', model_calls=1)
         except BaseException:
             peers.event('result','anchor')
             raise

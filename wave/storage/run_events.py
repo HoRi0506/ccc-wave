@@ -37,6 +37,12 @@ def snapshot(folder):
             item['outcome'] = 'held'
         else:
             item['outcome'] = item['status']
+    if runner == 'interrupted':
+        for item in lanes:
+            if item['stage'] == 'review' and item['status'] in ('anchor', 'running'):
+                suffix = '-repair' if item['turn'] else ''
+                if not (folder / f"review-{item['lane']}{suffix}.json").exists():
+                    item.update(review_outcome='unknown', automatic_retry=False)
     from child_watch import outstanding
     children = outstanding(folder) if runner=='interrupted' else None
     from call_counts import counts

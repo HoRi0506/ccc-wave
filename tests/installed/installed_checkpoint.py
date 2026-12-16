@@ -98,6 +98,8 @@ def exercise(home, binary, phase):
                 result = controller.dispatch(command)
             elif phase in ('changed','wrong_owner','uncertain'):
                 assert code==1 and result['state']=='anchor', result
+                if phase == 'uncertain':
+                    assert 'automatic retry blocked' in result['reason'], result
                 assert not (parent/'addition-1/resumed-go.json').exists()
                 return
             else:
@@ -142,7 +144,7 @@ def exercise(home, binary, phase):
         if phase=='integration':
             assert result['next_action']=='finish'
         else:
-            assert result['next_action']=='test-trusted'
+            assert result['next_action']=='finish-trusted'
         command = ['finish-trusted', str(folder), *params[1:]]
         try:
             controller.dispatch(command[:-1] + ['0'*64])

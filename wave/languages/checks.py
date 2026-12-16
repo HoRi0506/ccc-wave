@@ -202,7 +202,7 @@ def replace_candidates(dest, files, overrides):
         target.write_bytes(data)
 
 
-def run(root, files, overrides=None):
+def run(root, files, overrides=None, *, expected_tree=None):
     checks = []
     try:
         files = list(files)
@@ -212,7 +212,14 @@ def run(root, files, overrides=None):
         with tempfile.TemporaryDirectory(prefix="ccc-check-") as work:
             dest = Path(work).resolve() / "project"
             groups = stage(source, dest, files)
+            if expected_tree is not None:
+                from combined_scope import validate_tree
+                validate_tree(dest, expected_tree)
             replace_candidates(dest, files, overrides)
+            if expected_tree is not None:
+                for name, text in overrides.items():
+                    if (dest / name).read_bytes() != text.encode('utf-8'):
+                        raise ValueError('candidate bytes changed')
             env = environment(dest, source)
             for group, sources in groups.items():
                 check_group(dest, env, group, sources, checks)
