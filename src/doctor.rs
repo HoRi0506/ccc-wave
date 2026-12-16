@@ -11,8 +11,12 @@ pub fn check(root: &Path) -> bool {
         println!("{label}: {}", if ok { "OK" } else { "MISSING" });
         all &= ok;
     };
-    let arm_mac = cfg!(all(target_os = "macos", target_arch = "aarch64"));
-    report("platform macos-arm64", arm_mac);
+    let label = match (std::env::consts::OS, std::env::consts::ARCH) {
+        ("linux", "aarch64") => "platform linux-arm64",
+        ("linux", "x86_64") => "platform linux-x86_64",
+        _ => "platform macos-arm64",
+    };
+    report(label, crate::supported());
     report(
         "preview script",
         root.join("scripts/ccc_preview.py").is_file(),
@@ -21,7 +25,12 @@ pub fn check(root: &Path) -> bool {
     report("orchestrator", is_exec_file(&orchestrator));
     let dashboard = root.join("target/ccc-shared/ccc_dashboard");
     report("dashboard", is_exec_file(&dashboard));
-    report("python3", is_exec_file(Path::new("/usr/bin/python3")));
+    report(
+        "python3",
+        Path::new("/usr/bin/python3")
+            .canonicalize()
+            .is_ok_and(|p| is_exec_file(&p)),
+    );
 
     for name in ["codex", "claude"] {
         match probe(&orchestrator, name) {
@@ -90,7 +99,7 @@ fn reason(code: &str) -> &'static str {
         }
         "setup:cli-override" => "CLI override must be an absolute path",
         "setup:cli-permissions" => "check CLI permissions and owner",
-        "setup:npm-native-missing" => "npm Codex requires its macOS arm64 native package",
+        "setup:npm-native-missing" => "npm Codex requires the native package for this platform",
         "setup:usage" => "runtime outdated. Run ccc-wave setup",
         _ => "version check failed. Check the provider CLI with --version",
     }

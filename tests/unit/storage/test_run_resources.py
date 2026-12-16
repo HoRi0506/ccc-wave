@@ -72,3 +72,15 @@ class LocalPolicy(unittest.TestCase):
         self.assertEqual(stats['samples'], 4)
         self.assertEqual(stats['tokens'], dict(input=200,output=20,cached=120,hit=60))
         self.assertEqual(stats['sampled_max_tree_rss_bytes'], 10240)
+
+    def test_write_total_including_legacy(self):
+        child = self.run/'addition-1'
+        fixture(child)
+        pulse = dict(provider_cache=[None,[100,40,0]],provider_writes=[None,60],rss_sample=[4096,7])
+        for run in (self.run,child):
+            (run/'frame.json').write_text(json.dumps(dict(pulse=pulse)))
+        self.assertEqual(report(self.run)['samples'],14)
+        self.assertEqual(report(self.run)['provider_cache']['claude']['written'],120)
+        del pulse['provider_writes']
+        (child/'frame.json').write_text(json.dumps(dict(pulse=pulse)))
+        self.assertIsNone(report(self.run)['provider_cache']['claude']['written'])

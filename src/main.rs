@@ -9,7 +9,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
-const HELP: &str = "ccc-wave — Codex CLI Captain for Apple Silicon
+const HELP: &str = "ccc-wave — Codex CLI Captain for macOS and Linux
   setup [--logging on|off]     Install the runtime and user skills (new logs off by default)
   doctor                        Check local tools and provider CLI versions
   logs [on|off|path]            Inspect or change diagnostics
@@ -25,6 +25,16 @@ const HELP: &str = "ccc-wave — Codex CLI Captain for Apple Silicon
   uninstall                     Remove owned skills and runtime, keeping data
   csetup | cready | crdy | cgo | ccc  Pass arguments to the local skill runtime
   wave                          Explore languages, research and test proposals Do not share the dashboard URL.";
+
+fn supported() -> bool {
+    cfg!(any(
+        all(target_os = "macos", target_arch = "aarch64"),
+        all(
+            target_os = "linux",
+            any(target_arch = "aarch64", target_arch = "x86_64")
+        )
+    ))
+}
 
 fn home() -> io::Result<PathBuf> {
     let path = std::env::var_os("HOME")
@@ -53,8 +63,10 @@ fn run(cmd: Action) -> io::Result<bool> {
     if cmd == Action::Doctor {
         return Ok(doctor::check(&root));
     }
-    if !cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-        return Err(io::Error::other("0.0.12 requires an Apple Silicon Mac"));
+    if !supported() {
+        return Err(io::Error::other(
+            "Requires Apple Silicon macOS or ARM64/x86-64 Linux",
+        ));
     }
     match cmd {
         Action::Setup(args) => runtime::install(&args),

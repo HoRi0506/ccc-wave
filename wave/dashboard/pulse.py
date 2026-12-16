@@ -36,6 +36,7 @@ def supported(endpoint, live=None):
                         live.supports_prior = reply.getheader('X-CCC-Prior') == '1'
                         live.supports_costs = reply.getheader('X-CCC-Costs') == '1'
                         live.supports_tests = reply.getheader('X-CCC-Tests') == '1'
+                        live.supports_memory = reply.getheader('X-CCC-Memory') == '1'
                         live.supports_handoff = reply.getheader('X-CCC-Handoff') == '1'
                         live.supports_counts = reply.getheader('X-CCC-Counts') == '1'
                         live.supports_recovery = reply.getheader('X-CCC-Recovery') == '1'
@@ -68,7 +69,10 @@ def _project(live):
     if pulse:
         pulse = dict(pulse)
         pulse.pop('measured_cost_calls',None)
-        pulse.pop('rss_sample', None)
+        pulse.pop('provider_writes', None)
+        sample = pulse.pop('rss_sample', None)
+        pulse.pop('memory', None)
+        live.data['pulse'] = pulse
         if not getattr(live, 'supports_handoff', False):
             pulse.pop('handoff', None)
         if not getattr(live, 'supports_counts', False):
@@ -92,12 +96,19 @@ def _project(live):
             pulse['targets'] = [[d,20 if k>limit else k,n] for d,k,n in pulse['targets']]
     level = getattr(live,'supports_pulse',0)
     if level == 6:
-        if pulse:
+        if pulse is not None:
             fields = {'costs':'supports_costs', 'carried':'supports_carried', 'briefs':'supports_briefs',
                       'tests_passed':'supports_tests'}
             public = {k:v for k,v in pulse.items()
                       if k not in fields or getattr(live,fields[k],False)}
             live.data['pulse'] = public
+            if getattr(live, 'supports_memory', False):
+                from resource_summary import summarize
+                memory = summarize(sample)
+                if memory:
+                    public['memory'] = memory
+                    if len(live._encode()) > 8192:
+                        del public['memory']
             if 'provider_cache' in public and len(live._encode()) > 8192:
                 del public['provider_cache']
             if 'briefs' in public and len(live._encode()) > 8192:

@@ -82,7 +82,15 @@ def plan_for(root, count):
                 titles=['개발','중단 복구']+[f'작업 {i+1}' for i in range(count)])
 
 
-def crash_and_collect(home, blocked, phase, ready):
+def lookup(home, thread='parallel-exit', token=None):
+    preview = home/'Library/Application Support/CCC/wave/current/scripts/ccc_preview.py'
+    raw = subprocess.check_output([sys.executable, '-EsB', str(preview), 'wave',
+                                   'discover', str(home/'project'), *([token] if token else [])],
+                                  env=dict(os.environ, CODEX_THREAD_ID=thread))
+    return json.loads(raw)
+
+
+def crash_and_collect(home, blocked, phase, ready, binary):
     import controller
     from recovery import recover
     from run_events import snapshot
@@ -94,6 +102,8 @@ def crash_and_collect(home, blocked, phase, ready):
                                    pass_fds=(gate,), env=dict(os.environ, GATE_FD=str(gate)))
         assert child.returncode == 37
         assert snapshot(folder)['runner'] == 'interrupted'
+        assert lookup(home)['candidates'][0]['state'] == 'active'
+        assert lookup(home,'foreign')['state'] == 'empty'
         held = recover(folder)
         assert held['children_remaining'] and 'next_run' not in held
         assert (folder/f'review-{3-blocked}.json').is_file()
@@ -110,6 +120,25 @@ def crash_and_collect(home, blocked, phase, ready):
         os.close(release)
     released = controller.dispatch(['await-children', str(folder)])
     assert not released['children_remaining'] and released['receipts'] == held['receipts']
+    report = lookup(home)
+    assert report['state'] == 'found' and report['selected'] == 0, report
+    assert report['candidates'][0]['run'] == str(folder)
+    token = report['candidates'][0]['token']
+    def check(thread, code):
+        data = subprocess.check_output([binary, 'wave', 'check-recovery', str(home/'project'), code],
+                                       env=dict(os.environ, CODEX_THREAD_ID=thread))
+        return json.loads(data)
+    before = {file:file.read_bytes() for file in folder.glob('*.json')}
+    first = check('parallel-exit',token)
+    assert first['state']=='observed' and first['model_calls']==0,first
+    assert first['summary']['revision']==1 and first['phase']=='go'
+    assert check('foreign',token)['state']=='anchor'
+    assert check('parallel-exit',token[:-1]+'2')['state']=='anchor'
+    assert check('parallel-exit',token)==first
+    assert before == {file:file.read_bytes() for file in folder.glob('*.json')}
+    assert lookup(home, token=token)['state'] == 'found'
+    assert lookup(home, token=token[:-1]+'2')['state'] == 'anchor'
+    assert lookup(home, 'foreign', token)['state'] == 'anchor'
     assert released['next_run'] == str(folder/'revision-2')
 
 
@@ -179,7 +208,7 @@ def exercise(home, binary, count, blocked, phase):
         old = ready('ready-assigned')
         auto = os.environ.get('TEST_AUTO_RECOVERY')
         if not auto:
-            crash_and_collect(home, blocked, phase, ready)
+            crash_and_collect(home, blocked, phase, ready, binary)
         previous = {stage: (folder/f'{stage}-{completed}.json').read_bytes()
                     for stage in ('work', 'review')} if not auto else {}
         calls.clear()
@@ -230,6 +259,7 @@ def exercise(home, binary, count, blocked, phase):
         assert load(current/'frame.json')['pulse']['audit'] == 'pass'
         assert not (folder/'result.json').exists()
         assert all((root/t['files'][0]).read_text() == '# stub\n' for t in plan['tasks'])
+        assert lookup(home)['state'] == 'empty'
         print(f'PASS {count} lanes, interrupted {phase}, recovered {blocked}, reused {completed}')
 
 
@@ -240,7 +270,7 @@ if __name__ == '__main__':
     if sys.argv[1] == 'child':
         interrupt(Path(sys.argv[2]), int(sys.argv[3]), sys.argv[4])
     elif sys.argv[1] == 'case':
-        with tempfile.TemporaryDirectory(dir='/private/tmp') as tmp:
+        with tempfile.TemporaryDirectory(dir='/tmp' if sys.platform == 'linux' else '/private/tmp') as tmp:
             exercise(Path(tmp), sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5])
     else:
         for size in (2, 3):

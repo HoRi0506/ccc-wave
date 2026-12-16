@@ -1,4 +1,4 @@
-"""Reuse one Odyssey decision per pinned v3 plan. Preserve earlier receipts."""
+"""Use one Odyssey decision per new plan. Preserve earlier receipt contracts."""
 import re
 from plan import load, require
 
@@ -19,15 +19,31 @@ def eligible(snap):
 
 
 def stages(snap):
+    if 'review_once' in snap:
+        require(snap['review_once'] is True and snap.get('execution_order') is True,
+                'invalid review policy')
+        return ('odyssey',)
     if 'single_review' not in snap:
         return ('odyssey', 'confirm')
     require(snap['single_review'] is True and eligible(snap), 'invalid single review')
     return ('odyssey',)
 
 
+def review_input(snap, head):
+    from flow import brief
+    data = brief(snap['plan'], snap['roles'], head)
+    if snap.get('review_once'):
+        data['max_calls'] -= 1
+        if snap['plan']['mode'] == 'code':
+            data['plan'].setdefault('repair', False)
+    return data
+
+
 def check_session(folder, item):
+    require(type(item) is dict, 'invalid receipt')
     session = item.get('session')
     require(isinstance(session, str) and re.fullmatch('[a-f0-9]{64}', session)
             and type(item.get('ordinal')) is int
             and load(folder/'sessions'/session) == dict(stage='odyssey', lane=0)
+            and not (folder/'confirm-0.json').is_symlink()
             and not (folder/'confirm-0.json').exists(), 'invalid Odyssey session')

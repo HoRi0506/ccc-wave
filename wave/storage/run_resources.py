@@ -46,7 +46,8 @@ def report(folder):
     from run_snapshot import private_dir
     private_dir(folder)
     require((folder/'plan.json').is_file() and (folder/'frame.json').is_file(), 'expected run')
-    usage, peaks = [], []
+    from cache_report import cache_report
+    usage, peaks, providers, writes = [], [], [], []
     count = size = allocated = samples = 0
     pending = [folder]
     visited = 0
@@ -57,6 +58,8 @@ def report(folder):
                               and (path/'plan.json').is_file()):
             if (path/'frame.json').is_file():
                 pulse = load(path/'frame.json').get('pulse', {})
+                writes.append(pulse.get('provider_writes'))
+                providers.append(pulse.get('provider_cache'))
                 usage.append(dict(zip(('input','output','cached'), pulse.get('usage', []))))
                 if 'rss_sample' in pulse:
                     peak, n = pulse['rss_sample']
@@ -73,6 +76,16 @@ def report(folder):
                 count += 1
                 size += info.st_size
                 allocated += info.st_blocks * 512
+    from cache_writes import write_total
+    cache = cache_report(providers)
+    for index, name in enumerate(('codex', 'claude')):
+        if cache[name] is None:
+            continue
+        write_samples = [dict(input=row[index][0], cached=row[index][1],
+                        cache_write=w[index] if type(w) is list and len(w)==2 else None)
+                   for row, w in zip(providers, writes) if row[index] is not None]
+        cache[name]['written'] = write_total(write_samples)
     return dict(state='observed', runs=len(usage), tokens=totals(usage),
+                provider_cache=cache,
                 sampled_max_tree_rss_bytes=max(peaks,default=None), samples=samples,
                 files=count, bytes=size, allocated_bytes=allocated, model_calls=0)

@@ -1,4 +1,7 @@
-"""Two independent installed clients, real SSE, synthetic providers and lost sends."""
+"""Two independent installed clients, real SSE, synthetic providers and lost sends.
+
+Optional second argument: a matching test viewer built for a non-production
+loopback port. Enables persisted two-session restart checks."""
 import json
 import multiprocessing as mp
 import os
@@ -36,6 +39,8 @@ def worker(home, viewer, barrier, lane):
         return controller.dispatch(list(map(str,args)))
 
     def invoke(bundle,role,prompt,stop):
+        from run_resources import _observer
+        _observer.get().live.data['pulse']['rss_sample'] = [511410176, 14]
         from cgo_usage import observe
         usage = dict(input_tokens=100,output_tokens=8)
         if role['provider']=='codex':
@@ -122,7 +127,7 @@ def worker(home, viewer, barrier, lane):
             assert (project/(lane+'.py')).read_text()=='x=1\n'
 
 
-def exercise(home, binary):
+def exercise(home, binary, restart_viewer=None):
     env=dict(os.environ,HOME=str(home))
     env.pop('CCC_DASHBOARD_KEY_FILE',None)
     subprocess.run([binary,'setup'],env=env,check=True,stdout=subprocess.DEVNULL)
@@ -135,8 +140,12 @@ def exercise(home, binary):
         (folder/'test_result.py').write_text(
             'import unittest, first, second\nclass Check(unittest.TestCase):\n'
             '    def test_one(self): self.assertEqual(first.x+second.x,3)\n')
-    server=subprocess.Popen([root/'target/ccc-shared/ccc_dashboard',home],
-                            stdout=subprocess.PIPE,env=env,text=True)
+    if restart_viewer:
+        env['CCC_DASHBOARD_KEY_FILE']=str(home/'Library/Application Support/CCC/dashboard/key')
+    def start():
+        viewer = restart_viewer or root/'target/ccc-shared/ccc_dashboard'
+        return subprocess.Popen([viewer,home],stdout=subprocess.PIPE,env=env,text=True)
+    server=start()
     try:
         url=server.stdout.readline().strip()
         viewer=(url,str(home/'events'))
@@ -167,9 +176,12 @@ def exercise(home, binary):
         for f in frames:
             pulse=f['pulse']
             assert pulse['call_counts']==[0,0,0], pulse  # mocked invoke never spawns a CLI
+            assert pulse['handoff']=='dispatched'
+            assert not any(r[0]=='confirm' for r in f['rows'])
+            assert pulse['memory'] == [488,14] and 'rss_sample' not in pulse, pulse
             assert pulse['targets']==[[0,20,1]],pulse
             assert pulse['audit']=='pass' and pulse['reason']=='none'
-            assert pulse['usage']==[500,40,200],pulse
+            assert pulse['usage']==[400,32,160],pulse
             assert len(pulse['timings'])==len(f['rows'])
             assert all(isinstance(ms,int) and start is None for ms,start in pulse['timings'])
         assert {tuple(f['pulse']['orchestrator']) for f in frames} == {
@@ -178,6 +190,19 @@ def exercise(home, binary):
         assert len({f['session'] for f in frames})==2
         assert len({f['id'] for f in frames})==len(frames)==4
         assert all([r[3] for r in f['rows'] if r[0]=='result']==['verified'] for f in frames)
+        if restart_viewer:
+            assert port != 49364, 'use the isolated test viewer'
+            server.terminate()
+            server.wait()
+            (home/'events').unlink(missing_ok=True)
+            server=start()
+            assert server.stdout.readline().strip()==url
+            recovered=read(token)[1]
+            def identity(data):
+                return sorted((f['session'], f['id'], f['rows'])
+                              for f in (entry['frame'] for entry in data['entries']))
+            assert identity(recovered)==identity(snapshot)
+            print('PASS viewer restart preserves both sessions, four requests and stage states')
         print('PASS two clients, shared and separate projects, lost delivery, setup replay, reload')
     finally:
         server.terminate()
@@ -186,5 +211,6 @@ def exercise(home, binary):
 
 if __name__=='__main__':
     os.umask(0o077)
-    with tempfile.TemporaryDirectory(dir='/private/tmp') as tmp:
-        exercise(Path(tmp),Path(sys.argv[1]).resolve())
+    with tempfile.TemporaryDirectory(dir='/tmp' if sys.platform == 'linux' else '/private/tmp') as tmp:
+        exercise(Path(tmp),Path(sys.argv[1]).resolve(),
+                 Path(sys.argv[2]).resolve() if len(sys.argv)>2 else None)

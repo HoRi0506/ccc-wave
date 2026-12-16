@@ -14,8 +14,7 @@ def profile(role):
 
 def check(folder, snap, originals, result, calls, preflight=False, *, only=None, review_gap=None):
     import bench, bench_tests
-    from flow import brief
-    from approval_policy import stages
+    from approval_policy import review_input, stages
     approvals = stages(snap)
     plan = snap['plan']
     full = dict(tasks=plan['tasks'], originals=originals, files=result['files'], checks='passed')
@@ -77,7 +76,7 @@ def check(folder, snap, originals, result, calls, preflight=False, *, only=None,
         return item['reply']
 
     for stage in approvals:
-        reply = receipt(stage,0,0,selection('claude',True),brief(plan,snap['roles'],digest(snap)))
+        reply = receipt(stage,0,0,selection('claude',True),review_input(snap, digest(snap)))
         require(reply==PASS,'missing approval')
     merged = {}
     if plan.get('workbench') or 'assignment' in snap:

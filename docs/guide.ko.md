@@ -21,10 +21,18 @@
 
 ## 미리보기 설치와 업데이트
 
-Apple Silicon Mac, macOS 15 이상, 시스템 Python 3.9 이상이 필요합니다. 작업을 마친 후 첫 설치와 업데이트에 같은 명령을 실행하세요. [설치 스크립트](https://github.com/HoRi0506/ccc-wave/blob/main/install.sh)는 약 3.4 MB의 배포 파일을 내려받아 SHA-256과 버전을 검사하고 자동으로 설정합니다. 설치 시 컴파일이나 관리자 권한이 필요하지 않습니다.
+**macOS** · Apple Silicon · macOS 15+ · Python 3.9+
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install.sh | /bin/sh
+```
+
+**Linux** · Ubuntu 22.04 · Python 3.10+
+
+Linux는 Ubuntu 22.04 ARM64와 x86-64에서 설치와 모의 병렬 실행을 검사했습니다. 실제 구독 계정 호출은 검증 전입니다. 일반 개발과 조사에 사용하며 macOS 전용 격리 작업대는 지원하지 않습니다.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install-linux.sh | /bin/sh
 ```
 
 Codex 앱 또는 CLI를 완전히 다시 열고 **CCC Wave**를 선택하세요. 이전 설치본은 그대로 둡니다. 전환 중에는 `ccc-wave uninstall`을 실행하지 마세요. 진단 기록은 기본으로 꺼져 있으며 업데이트 시 기존 설정을 유지합니다.
@@ -64,7 +72,7 @@ Codex에서 신뢰하는 프로젝트를 열고 `$csetup 이 프로젝트에 필
 
 셸에서 `ccc-wave csetup`은 현재 폴더를 점검만 합니다. `ccc-wave csetup verify-tools "$PWD"`는 임시 예제에서 LSP 심볼 응답과 개발 도구 실행을 확인합니다. 설치 동의는 대화에서 받고, 계획 해시는 선택과 명령이 그대로인지 확인합니다. npm 도구와 Python 도구는 사용자 전용 폴더를 사용합니다. 공유 도구는 의존성도 설치할 수 있으며 설치 관리자가 없으면 수동 설정을 안내합니다. 프로젝트의 라이브러리 전체를 설치하지 않습니다.
 
-## 0.0.12에서 할 수 있는 일
+## 0.0.13에서 할 수 있는 일
 
 ```text
 $csetup 현재 프로젝트의 언어와 사용 가능한 언어 서버를 확인해줘.

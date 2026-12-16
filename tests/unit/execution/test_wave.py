@@ -19,6 +19,7 @@ class Fixture:
 
     def __init__(self,*args):
         self.cancel = threading.Event()
+        self.folder = args[0] if args else None
 
     def verify(self, *args):
         pass
@@ -30,6 +31,13 @@ class Fixture:
         pass
 
     def approve(self,stage,data,lane=0,reviewer=None):
+        if stage == 'odyssey':
+            session = 'a'*64
+            (self.folder/'sessions').mkdir(exist_ok=True)
+            plan.save(self.folder/'sessions'/session, dict(stage=stage,lane=0))
+            plan.save(self.folder/'odyssey-0.json', dict(session=session,ordinal=1,
+                      role=plan.selection('claude',True),request=plan.digest(data),
+                      reply=dict(verdict='pass',findings=[])))
         self.decisions.append((stage,lane,reviewer))
 
     def call(self,stage,lane,role,instruction,data):
@@ -81,7 +89,7 @@ class Wave(unittest.TestCase):
         self.research['level']='light'
         head = flow.ready(self.research,self.folder)['head']
         flow.go(self.folder,head)
-        self.assertEqual([r[0] for r in Fixture.decisions],['odyssey','confirm'])
+        self.assertEqual([r[0] for r in Fixture.decisions],['odyssey'])
 
     def test_no_undisclosed_sources(self):
         self.research['root']=str(self.project)

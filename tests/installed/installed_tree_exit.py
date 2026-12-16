@@ -81,7 +81,7 @@ if __name__ == '__main__':
     if sys.argv[1]=='child':
         executor(Path(sys.argv[2]),sys.argv[3])
     elif sys.argv[1]=='case':
-        with TemporaryDirectory(dir='/private/tmp') as tmp:
+        with TemporaryDirectory(dir='/tmp' if sys.platform == 'linux' else '/private/tmp') as tmp:
             exercise(Path(tmp), sys.argv[2], sys.argv[3]=='both')
     else:
         for mode in ('staggered','both'):
