@@ -38,7 +38,9 @@ def prompt_bytes(contract, data):
     # All final reviewers see the same merged tree. Keep lane-specific
     # metadata after that tree; each still receives their own assignment.
     if {'originals', 'tasks', 'files', 'checks'} <= body.keys():
-        body = ordered(body, ('tasks', 'originals', 'files', 'checks'), ('assignment',))
+        from shared_question import lift
+        body = ordered(lift(body), ('question_for_all_tasks', 'tasks', 'originals', 'files', 'checks'),
+                       ('assignment',))
     if {'evidence', 'context', 'selected', 'limitations'} <= body.keys():
         body = ordered(body, ('evidence', 'context', 'conflicts'), ('selected', 'limitations'))
     envelope = dict(contract=contract, input=body)

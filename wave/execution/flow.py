@@ -6,7 +6,7 @@ from peers import Peers, images
 from session_scope import binding
 from public_labels import for_plan
 from runner_state import owner
-from approval_policy import eligible, stages
+from approval_policy import review_input, stages
 
 PROPOSE = """Return {"files":{"relative path":"entire updated UTF-8 content"}}.
 Escape embedded newlines, backslashes and double quotes in every JSON string.
@@ -53,6 +53,7 @@ def ready(plan, folder, *, revised=False, assignment=None,
         roles, originals = prepare(plan)
     pins = images()
     snapshot = dict(execution_order=True, titles=labels, scope=scope, plan=plan, roles=roles, originals=digest(originals), images=pins)
+    snapshot['review_once'] = True
     if assignment:
         snapshot['assignment'] = record
         from plan_feedback import routed
@@ -63,8 +64,6 @@ def ready(plan, folder, *, revised=False, assignment=None,
             folder = attach(folder, snapshot, enqueue, resume_queue, watch_id, inherited)
             if watch_id:
                 save(folder/'queue-watch.json', dict(watch=watch_id, head=digest(snapshot)))
-        elif not revised and not routed(record) and eligible(snapshot):
-            snapshot['single_review'] = True
     if revised:
         from recovery import reserve
         folder = reserve(folder, snapshot, recovery_head)
@@ -73,7 +72,7 @@ def ready(plan, folder, *, revised=False, assignment=None,
     with owner(folder, snapshot, 'ready'):
         peers = Peers(folder, pins, budget(plan, roles))
         try:
-            peers.approve('odyssey', brief(plan, roles, head))
+            peers.approve('odyssey', review_input(snapshot, head))
         except BaseException:
             peers.event('result','anchor')
             raise
@@ -121,6 +120,9 @@ def bound(folder, head):
         approved(folder,snap,head)
     else:
         roles, originals = prepare(snap['plan'])
+        if snap.get('review_once'):
+            from assigned_run import approved
+            approved(folder, snap, head)
     require(digest(originals) == snap['originals'] and roles == snap['roles'], 'source or role drift')
     from reuse import carried
     carried(folder,snap)

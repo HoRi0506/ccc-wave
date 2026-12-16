@@ -169,10 +169,12 @@ def exercise(home, binary):
         for f in frames:
             pulse=f['pulse']
             assert pulse['call_counts']==[0,0,0], pulse  # mocked invoke never spawns a CLI
+            assert pulse['handoff']=='dispatched'
+            assert not any(r[0]=='confirm' for r in f['rows'])
             assert pulse['memory'] == [488,14] and 'rss_sample' not in pulse, pulse
             assert pulse['targets']==[[0,20,1]],pulse
             assert pulse['audit']=='pass' and pulse['reason']=='none'
-            assert pulse['usage']==[500,40,200],pulse
+            assert pulse['usage']==[400,32,160],pulse
             assert len(pulse['timings'])==len(f['rows'])
             assert all(isinstance(ms,int) and start is None for ms,start in pulse['timings'])
         assert {tuple(f['pulse']['orchestrator']) for f in frames} == {

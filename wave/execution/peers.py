@@ -34,6 +34,7 @@ class Peers:
         snapshot = json.loads((folder/'plan.json').read_bytes())
         self.repair_answers = snapshot['plan'].get('repair') is True and snapshot['plan']['mode']=='code'
         self.assignment = snapshot.get('assignment')
+        self.review_once = snapshot.get('review_once', False)
         from recovery import identity
         history, revision = identity(folder, snapshot)
         self.live = Live(history, revision, execution=execution)
@@ -117,7 +118,6 @@ class Peers:
     def complete(self, status):
         from completion import project
         return project(self, status)
-
     def next_turn(self, lane):
         with self.lock:
             self.turns[lane] = 1

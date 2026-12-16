@@ -67,15 +67,15 @@ def packet(record, stage, lane, role, data):
 
 
 def approved(folder,snap,head):
-    from flow import brief
+    from approval_policy import review_input
+    from approval_match import matches
     from plan import selection
     role = selection('claude',True)
-    data = brief(snap['plan'],snap['roles'],head)
-    expected = packet(snap['assignment'],'odyssey',0,role,data)
+    data = review_input(snap, head)
+    expected = packet(snap.get('assignment'),'odyssey',0,role,data)
     item = load(folder/'odyssey-0.json')
-    if 'single_review' in snap:
+    if 'single_review' in snap or snap.get('review_once'):
         from approval_policy import check_session
         check_session(folder, item)
-    require(item['request']==digest(expected) and item['role']==role
-            and item['reply']==dict(verdict='pass',findings=[]) and item['ordinal']==1,
+    require(matches(item, role, digest(expected)),
             'missing Odyssey assignment approval')

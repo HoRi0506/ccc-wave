@@ -68,13 +68,12 @@ def exercise(home, binary):
         head = send('replan-ready', plan, first)['head']
         assert frame(first)['id'] == frame(second)['id']
         assert frame(second)['revision'] == 2
-        assert [r for r in frame(second)['rows'] if r[0]=='work'] == [
-            ['work', 1, 0, 'pending', 'opus', 'medium'],
-            ['work', 2, 0, 'pending', 'sol', 'high']]
+        assert frame(second)['pulse']['handoff']=='ready'
+        assert not any(r[0]=='work' for r in frame(second)['rows'])
         reject('replan-ready', plan, first)
         result = send('go', second, head)
         assert result['state'] == 'reviewed_candidates'
-        assert frame(second)['calls'] == 6
+        assert frame(second)['calls'] == 5
         for stage in ('work', 'review'):
             assert sorted((r[1], r[3]) for r in frame(second)['rows'] if r[0]==stage) == [
                 (1,'verified'), (2,'verified')]
@@ -91,7 +90,7 @@ def exercise(home, binary):
         again = send('replan', plan, second)
         assert again['run'] == str(third) and again['head'] != head
         assert frame(third)['revision'] == 3 and frame(third)['id'] == frame(first)['id']
-        assert frame(third)['calls'] == 6
+        assert frame(third)['calls'] == 5
         reject('recover', second)
         reject('replan', plan, third)
         reject('recover', third)

@@ -70,3 +70,22 @@ class PromptTests(unittest.TestCase):
         shared = dict(evidence=['x'*5000], selected=[1], limitations=[])
         prompts = [prompt_bytes('review', dict(shared, context=[word])) for word in ('old','new')]
         self.assertGreater(len(os.path.commonprefix(prompts)),5000)
+
+
+class SharedQuestionTests(unittest.TestCase):
+    def test_shared_question_only_on_merged_final(self):
+        question = '한글 test ' * 40
+        tasks = [dict(question=question,files=[f'{i}.py']) for i in range(3)]
+        data = dict(originals={}, tasks=tasks, files={}, checks='passed')
+        original = digest(data)
+        raw = prompt_bytes('final',data)
+        view = json.loads(raw)['input']
+        common = view.pop('question_for_all_tasks')
+        for t in view['tasks']:
+            t['question']=common
+        self.assertEqual(view,data)
+        self.assertEqual(digest(data),original)
+        self.assertEqual(raw.count(question.encode()),1)
+        for distinct in [dict(tasks=tasks),dict(data,question_for_all_tasks='reserved'),
+                         dict(data,tasks=[tasks[0],dict(question=question+'!')])]:
+            self.assertEqual(json.loads(prompt_bytes('review',distinct))['input'],distinct)

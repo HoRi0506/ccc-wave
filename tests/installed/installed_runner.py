@@ -164,7 +164,7 @@ def exercise(home,binary):
             watcher.wait()
     assert run_events.snapshot(folder)['runner']=='interrupted'
     interrupted = time.monotonic()
-    old = (folder/'confirm-0.json').read_bytes()
+    old = (folder/'odyssey-0.json').read_bytes()
     with patch.dict(os.environ,CODEX_THREAD_ID='other-session'):
         try:
             recover(folder)
@@ -211,7 +211,7 @@ def exercise(home,binary):
     assert not held['children_remaining']
     assert load(folder/'frame.json')['pulse']['interruption']==1
     assert held==recover(folder) and held['reason']=='runner_exit' and not held['resumed']
-    assert (folder/'confirm-0.json').read_bytes()==old and not (folder/'result.json').exists()
+    assert (folder/'odyssey-0.json').read_bytes()==old and not (folder/'result.json').exists()
     assert load(folder/'frame.json')['rows'][-1][3]=='anchor'
     try:
         flow.go(folder,head)
@@ -224,7 +224,7 @@ def exercise(home,binary):
         revised = flow.ready(plan,folder,revised=True)
         assert revised['head']!=head and revised['run']==held['next_run']
     complete_revision(revised, project)
-    assert (folder/'confirm-0.json').read_bytes() == old
+    assert (folder/'odyssey-0.json').read_bytes() == old
     assert not (folder/'result.json').exists()
     print('PASS actual executor exit, wake, session isolation, recovery and fresh approval')
 

@@ -25,7 +25,7 @@ class PlanRevision(ValueError):
 
 
 def project(peers, stage, status):
-    current = routed(peers.assignment)
+    current = getattr(peers, 'review_once', False) or routed(peers.assignment)
     pulse = peers.live.data['pulse']
     if stage == 'odyssey' and status in ('verified', 'revise'):
         if current:

@@ -39,6 +39,6 @@ def complete_revision(revised, project):
         assert flow.integrate(*args)['state'] == 'verified_integration'
         assert flow.finish(*args, 'clear')['state'] == 'verified'
         assert flow.finish(*args, 'clear')['replayed']
-        assert calls == ['confirm', 'work', 'review', 'final'], calls
+        assert calls == ['work', 'review', 'final'], calls
         assert load(folder/'frame.json')['pulse']['audit'] == 'pass'
         assert (project/'stub.py').read_text() == 'value = 0\n'

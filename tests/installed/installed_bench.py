@@ -60,7 +60,7 @@ def exercise(home, binary):
         head = flow.ready(plan,run)['head']
         result_hash = flow.go(run,head)['result_hash']
         result = flow.integrate(run,head,result_hash)
-        assert result['calls']==12 and not result['applied']
+        assert result['calls']==11 and not result['applied']
         flow.finish(run,head,result_hash,'clear')
         assert prepare(plan)[1]==originals
         for name in ['bench-1-0.json','bench-2-1.json','explore-1.json','checks.json']:
@@ -69,7 +69,7 @@ def exercise(home, binary):
             path.write_bytes(data.replace(b'passed',b'failed').replace(b'assertion failed',b'passed')
                              .replace(b'left.py',b'right.py'))
             try:
-                check(run,load(run/'plan.json'),originals,load(run/'result.json'),12)
+                check(run,load(run/'plan.json'),originals,load(run/'result.json'),11)
             except ValueError:
                 pass
             else:
