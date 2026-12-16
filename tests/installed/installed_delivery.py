@@ -36,6 +36,8 @@ def worker(home, viewer, barrier, lane):
         return controller.dispatch(list(map(str,args)))
 
     def invoke(bundle,role,prompt,stop):
+        from run_resources import _observer
+        _observer.get().live.data['pulse']['rss_sample'] = [511410176, 14]
         from cgo_usage import observe
         usage = dict(input_tokens=100,output_tokens=8)
         if role['provider']=='codex':
@@ -167,6 +169,7 @@ def exercise(home, binary):
         for f in frames:
             pulse=f['pulse']
             assert pulse['call_counts']==[0,0,0], pulse  # mocked invoke never spawns a CLI
+            assert pulse['memory'] == [488,14] and 'rss_sample' not in pulse, pulse
             assert pulse['targets']==[[0,20,1]],pulse
             assert pulse['audit']=='pass' and pulse['reason']=='none'
             assert pulse['usage']==[500,40,200],pulse

@@ -82,6 +82,14 @@ def plan_for(root, count):
                 titles=['개발','중단 복구']+[f'작업 {i+1}' for i in range(count)])
 
 
+def lookup(home, thread='parallel-exit'):
+    preview = home/'Library/Application Support/CCC/wave/current/scripts/ccc_preview.py'
+    raw = subprocess.check_output([sys.executable, '-EsB', str(preview), 'wave',
+                                   'discover', str(home/'project')],
+                                  env=dict(os.environ, CODEX_THREAD_ID=thread))
+    return json.loads(raw)
+
+
 def crash_and_collect(home, blocked, phase, ready):
     import controller
     from recovery import recover
@@ -94,6 +102,8 @@ def crash_and_collect(home, blocked, phase, ready):
                                    pass_fds=(gate,), env=dict(os.environ, GATE_FD=str(gate)))
         assert child.returncode == 37
         assert snapshot(folder)['runner'] == 'interrupted'
+        assert lookup(home)['candidates'][0]['state'] == 'active'
+        assert lookup(home,'foreign')['state'] == 'empty'
         held = recover(folder)
         assert held['children_remaining'] and 'next_run' not in held
         assert (folder/f'review-{3-blocked}.json').is_file()
@@ -110,6 +120,9 @@ def crash_and_collect(home, blocked, phase, ready):
         os.close(release)
     released = controller.dispatch(['await-children', str(folder)])
     assert not released['children_remaining'] and released['receipts'] == held['receipts']
+    report = lookup(home)
+    assert report['state'] == 'found' and report['selected'] == 0, report
+    assert report['candidates'][0]['run'] == str(folder)
     assert released['next_run'] == str(folder/'revision-2')
 
 
@@ -230,6 +243,7 @@ def exercise(home, binary, count, blocked, phase):
         assert load(current/'frame.json')['pulse']['audit'] == 'pass'
         assert not (folder/'result.json').exists()
         assert all((root/t['files'][0]).read_text() == '# stub\n' for t in plan['tasks'])
+        assert lookup(home)['state'] == 'empty'
         print(f'PASS {count} lanes, interrupted {phase}, recovered {blocked}, reused {completed}')
 
 

@@ -32,10 +32,17 @@ def owner(folder, snap, phase):
         require(not marker(folder) and not (folder/'interrupted.json').exists(),
                 'interrupted runner; recover before replanning')
         persist(folder/MARKER,dict(pid=os.getpid(),head=digest(snap),phase=phase))
+        from discovery import remember
+        entry = remember(folder, snap)
         try:
             yield
         finally:
             (folder/MARKER).unlink()
+            if entry:
+                try:
+                    entry.unlink(missing_ok=True)
+                except OSError:
+                    pass
 
 
 def observe(folder, queue=None):

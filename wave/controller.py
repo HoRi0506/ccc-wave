@@ -140,7 +140,7 @@ def main(args):
         print('wave commit-subject TYPE SUMMARY | check-commit SUBJECT | extend-assigned/watch-assigned/queue-assigned/resume-assigned PLAN TABLE SHA PARENT_RUN | withdraw RUN TICKET | await-runner RUN')
         print('wave resolve-docs OWNER/REPO | preview-graph JSON | preview-grouping PLAN | policy | ready-assigned/run-assigned PLAN TABLE SHA RUN | roles [ID] | assign PLAN | check-assign PLAN TABLE SHA | scan ROOT | query ROOT FILE OP LINE COLUMN | checks ROOT FILE... | '
               'merge LEVEL JSON... | ready/run PLAN NEW_RUN | go RUN HEAD | '
-              'resources RUN | recover-combined RUN [HEAD SHA] | archive-batch DIR RUN... | archive-list RUN... | archive-preview RUN DAYS | archive-copy RUN DAYS SNAPSHOT NEW_FILE | archive-restore FILE SHA256 NEW_DIR | '
+              'discover ROOT | resources RUN | recover-combined RUN [HEAD SHA] | archive-batch DIR RUN... | archive-list RUN... | archive-preview RUN DAYS | archive-copy RUN DAYS SNAPSHOT NEW_FILE | archive-restore FILE SHA256 NEW_DIR | '
               'watch-go RUN HEAD | next-assigned RUN HEAD | resume-addition RUN HEAD | review-addition RUN HEAD CANDIDATE_HASH | recover-assigned RUN HEAD | queue-clean-preview RUN | queue-clean RUN SHA | status RUN | await-change RUN SEQ | sync RUN | await-children RUN | recover RUN | replan-ready/replan PLAN PREVIOUS_RUN | '
               'finish-trusted RUN HEAD RESULT_HASH | test-trusted RUN HEAD RESULT_HASH | preview-additions RUN HEAD | test-additions-trusted RUN HEAD SHA | finish-additions-trusted RUN HEAD SHA | watch-finish-additions-trusted RUN HEAD SHA | finish RUN HEAD RESULT_HASH clear/anchor')
         return 0
@@ -150,6 +150,11 @@ def main(args):
         return subprocess.call([sys.executable,'-EsB',str(script),
                                *(args[1:] if args[0]=='checks' else args)])
     try:
+        if args[0] == 'discover':
+            from discovery import discover
+            require(len(args) == 2, 'expected project root')
+            print(json.dumps(discover(args[1])))
+            return 0
         if args[0].startswith('archive-'):
             from run_archive import command
             print(json.dumps(command(args)))

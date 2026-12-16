@@ -30,6 +30,7 @@
 
 일반 코드 계획은 작업 최대 8개를 아래 순서로 배정한다. 기존 형식으로 시작한 요청과 조사는 기존 절차를 따른다. 각 작업은 독립적으로 검수할 수 있는 작은 결과물 하나와 명확한 완료 조건을 갖게 한다. 독립 작업은 병렬로 시작한다. 일반 코드 계획에서 선행 결과가 꼭 필요한 경우 같은 계획에 depends_on을 명시한다. 검수 통과한 최종 변경 파일만 후속 작업자와 검수자에게 읽기 전용으로 전달된다. 선행 실패 시 후속 호출은 없다. 통합 시험은 전체 작업 이후다. workbench는 의존 실행을 지원하지 않는다.
 
+0. 앱 재시작을 포함해 개발 작업 진입 시 선택한 프로젝트마다 W discover ROOT를 먼저 실행한다. 새 버전에서 등록한 동일 대화·프로젝트의 배정 실행만 조회한다. empty이면 기존 절차를 따른다. inspect이면 status로 실행 중인 작업을 확인하고 여러 후보나 불명확한 기록을 임의로 선택하지 않는다. found이면 selected가 가리키는 RUN의 W status RUN과 기존 요청 내용을 대조한다. 같은 작업을 이어갈 때만 아래 중단 회수 절차를 따른다. 탐색만으로 실행·재배정·반영하지 않는다.
 1. W policy로 설정 경로·기본값·현재값을 확인한다. W roles로 역할 6종의 요약을 조회한다. 본문은 W roles ID로 필요한 역할만 읽는다. 사용자가 설정 변경을 요청하면 ~/Library/Application Support/CCC/worker-policy.json에 defaults 객체 전체를 기준으로 수정하고 W policy로 재검사한다. 인증값은 넣지 않는다. 기존 파일은 임의로 덮어쓰지 않는다.
 2. 메인 GPT가 기본 개발 계획에 titles와 작업별 id, kind(implement, repair, tests), size(small, large), done을 명시한다. depends_on은 선행 작업 ID 목록이다. provider가 있으면 해당 플랫폼을 우선한다. 기본 small은 Claude, large는 Codex다. tests는 테스트 작성자다. 작업자 리즈닝은 Codex와 Claude 순서로 high와 medium 또는 xhigh와 high 조합만 허용한다. 모델과 검수자 프로필은 현재 지원하는 두 CLI에 고정한다. 작업별 전문성·변경 위험·독립성·가용성을 먼저 고려한다. 두 플랫폼이 모두 적합한 병렬 작업은 provider를 명시해 Codex와 Claude로 분산한다. 한쪽으로 몰리면 배정 이유를 설명한다. 각 작업의 검수는 반대 플랫폼이 맡는다.
 3. availability는 사용자가 선언한 작업 자격이다. 기본 unknown은 기존 우선순위를 유지한다. 1순위 unavailable, 2순위 ready, allow_fallback true가 모두 충족되어야 계획 단계에서 대체한다. 검수와 Odyssey는 계속 필요하다. 실행 중 전환하지 않는다. 실제 로그인이나 잔여량을 보증하지 않는다.
