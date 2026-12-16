@@ -1,6 +1,6 @@
 # CCC · User guide
 
-[← CCC](../README.en.md)
+[← CCC](README.en.md)
 
 Cross-review can send the same code or proposal to both OpenAI and Anthropic. Training use depends on your account and settings with each provider.
 
@@ -23,9 +23,9 @@ $csetup Check the project tools and model assignments. Show me the dashboard lin
 
 ## What to expect
 
-**Code changes** · Preview 0.0.10 supports up to eight assigned code tasks, with up to two running in parallel on separate files. After cross-review, tests run on a temporary copy, followed by a final review of the combined result. This workflow cannot create files or apply changes automatically. Only test trusted projects. The temporary copy does not isolate running code.
+**Code changes** · Preview 0.0.11 supports up to eight assigned code tasks, with up to two running in parallel on separate files. After cross-review, tests run on a temporary copy, followed by a final review of the combined result. This workflow cannot create files or apply changes automatically. Only test trusted projects. The temporary copy does not isolate running code.
 
-**Research** · Workers analyze evidence gathered by Codex. Codex reviews routine findings. For comparisons, the other provider checks disputed or important claims. You can also request review of every claim. Finding new sources requires web access in the host.
+**Research** · Workers can analyze supplied evidence or select an approved query for a public GitHub document pinned to a commit, a Wikipedia introduction or a Crossref bibliographic record. Codex reviews routine findings. For comparisons, the other provider checks disputed or important claims. You can also request review of every claim. Finding new sources requires web access in the host.
 
 ```text
 $ccc Compare the memory requirements of two object detectors using official docs. Flag differences in test conditions.
@@ -33,9 +33,11 @@ $ccc Compare the memory requirements of two object detectors using official docs
 
 **Dashboard** · Run `~/.local/ccc-wave/bin/ccc-wave dashboard` to retrieve your private link. Select a block to see the model, reviewer and elapsed time. **Clear** means final checks finished. **Anchor** means confirmation is pending. Check separately whether the original files changed. Keep the link private because it can reveal account names.
 
+**Clear** · Hover over a completed node or press Tab to highlight its immediate neighbors and connecting paths.
+
 ## Dashboard controls, project tools and CLI troubleshooting
 
-## What’s new in 0.0.10
+## What’s new in 0.0.11
 
 - Preview small task groups before assignment. Interrupted runs wait for remaining workers before replanning. Use **Update server** next to **Live**. Storage previews never delete records automatically.
 
@@ -74,7 +76,7 @@ Run `ccc-wave csetup` for a read-only inventory and `ccc-wave csetup verify-tool
 ~/.local/ccc-wave/bin/ccc-wave wave query "$PWD" src/example.py definition 3 5
 ```
 
-Replace the example path and one-based line and UTF-16 column. See the [agent workflow](../wave/portable.md).
+Replace the example path and one-based line and UTF-16 column. See the [agent workflow](../wave/skills/portable.md).
 
 ### Provider setup
 

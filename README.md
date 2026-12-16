@@ -9,12 +9,12 @@
 <p align="center">
   <a href="https://github.com/HoRi0506/ccc-wave/releases"><img src="docs/assets/badges/release.svg" alt="GitHub releases"></a>
   <a href="LICENSE"><img src="docs/assets/badges/license.svg" alt="MIT license"></a>
-  <a href="README.ko.md"><img src="docs/assets/badges/docs.svg" alt="Guide"></a>
+  <a href="docs/guide.ko.md"><img src="docs/assets/badges/docs.svg" alt="Guide"></a>
 </p>
 
 <div align="center">
 
-**한국어** · [English](README.en.md) · [日本語](README.ja.md)
+**한국어** · [English](docs/README.en.md) · [日本語](docs/README.ja.md)
 
 </div>
 
@@ -25,8 +25,6 @@
   <a href="docs/assets/ccc-demo.mp4"><img src="docs/assets/ccc-demo.gif" alt="프로젝트 선택부터 병렬 작업과 교차 검수 완료까지" width="960"></a>
   <br>
   <sub>이 영상은 AI로 제작된 영상으로 실사용과는 다를 수 있습니다.</sub>
-  <br>
-  <sub>가상 프로젝트로 재구성한 영어 데모 · 31초 · 시간 압축 · <a href="docs/assets/ccc-demo.mp4">MP4</a></sub>
 </p>
 
 ## 스킬
