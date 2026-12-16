@@ -35,6 +35,16 @@ def prompt_bytes(contract, data, *, final_lane=None):
         body['assignment'] = assignment
     if isinstance(body.get('task'), dict):
         body['task'] = ordered(body['task'], (), ('reviewed_inputs',))
+    # A sibling lane can change the plan hash even when this task is unchanged.
+    # For substantial task packets, put that moving boundary after the reusable
+    # task and sources. The trusted contract still precedes all input.
+    if (isinstance(body.get('assignment'), dict) and 'sha256' in body['assignment']
+            and isinstance(body.get('task'), dict) and 'tasks' not in body
+            and ('sources' in body or 'originals' in body)
+            and _size(body['task']) + _size(body.get('sources', body.get('originals'))) >= 4096):
+        body = ordered(body, ('verification', 'roles', 'sources', 'originals', 'task',
+                              'assignment'), ('candidate', 'files', 'previous', 'findings',
+                                              'test_report', 'plan_digest'))
     # All final reviewers see the same merged tree. Keep lane-specific
     # metadata after that tree; each still receives their own assignment.
     if {'originals', 'tasks', 'files', 'checks'} <= body.keys():

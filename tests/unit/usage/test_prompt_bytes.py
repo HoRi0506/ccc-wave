@@ -89,3 +89,17 @@ class SharedQuestionTests(unittest.TestCase):
         for distinct in [dict(tasks=tasks),dict(data,question_for_all_tasks='reserved'),
                          dict(data,tasks=[tasks[0],dict(question=question+'!')])]:
             self.assertEqual(json.loads(prompt_bytes('review',distinct))['input'],distinct)
+
+
+class RepeatedAssignment(unittest.TestCase):
+    def test_sibling_plan_change_preserves_long_task_prefix(self):
+        tasks = [dict(task=dict(files=['m.py'], question='inspect code'),
+                      sources={'m.py': 'x = 123\n'*800},
+                      assignment=dict(sha256=k*64, context=dict(scope_key=k),
+                                      instructions='worker'))
+                 for k in ('a','b')]
+        raw = [prompt_bytes('work', task) for task in tasks]
+        self.assertGreater(len(os.path.commonprefix(raw)), 6400)
+        for packet, task in zip(raw, tasks):
+            self.assertEqual(json.loads(packet), dict(contract='work', input=task))
+        self.assertNotEqual(raw[0], raw[1])
