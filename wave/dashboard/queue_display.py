@@ -6,13 +6,17 @@ from completion import persist
 from plan import load, encode
 
 
-def publish(parent, pending, ticket=None, title=None):
+def publish(parent, pending, ticket=None, title=None, recovered=False):
     # Called under the parent's lock. Keep public labels separate from admission.
     try:
         path = parent/'queue-view.json'
         old = load(path) if path.exists() else {}
         labels = old.get('labels', {})
         if ticket:
+            if recovered:
+                locale = load(parent/'frame.json').get('pulse', {}).get('locale')
+                prefix = {'ko': '복구', 'ja': '復帰'}.get(locale, 'Resumed')
+                title = (prefix + ' ' + (title or 'Additional task'))[:24].rstrip()
             labels[ticket] = title
         if not pending and not old:
             return

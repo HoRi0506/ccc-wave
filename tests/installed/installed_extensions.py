@@ -148,45 +148,26 @@ def exercise(home, root, url):
                 assert replacement.pid != first_waiter.pid and not third.done()
                 assert addition_queue.waiting(parent) == [ticket]
             fourth_args = submit('fourth', prepare_only=True)
-            child_code = '''
-import sys
-sys.path[:0] = sys.argv[1:3]
-import controller, flow
-flow.images = lambda: []
-controller.dispatch(['queue-assigned', *sys.argv[3:]])
-'''
-            args = [sys.executable, '-EsB', '-c', child_code, str(root/'scripts/wave'),
-                    str(root/'scripts'), *fourth_args]
             resume_args = ['resume-assigned', *fourth_args]
-            with launch(args, stderr=subprocess.PIPE, text=True) as owner:
-                try:
-                    notice = owner.stderr.readline()
-                    assert notice.startswith('queued '), notice
-                    assert owner.stderr.readline().startswith('queue waiter ')
-                    reject(lambda: controller.dispatch(resume_args))
-                    pending = addition_queue.waiting(parent)
-                    assert pending == [ticket, notice.split()[1]]
-                finally:
-                    owner.kill()
-                    owner.wait()
-            with patch.object(queue_supervisor.subprocess, 'Popen', capture):
-                fourth = pool.submit(controller.dispatch, resume_args)
-                spawned.get(timeout=10)
-                assert addition_queue.waiting(parent) == pending
+            from watched_queue import watched
+            fourth = watched(root, fourth_args, url, pool)
+            status = controller.dispatch(['status',str(parent)])
+            assert status['waiting'][0] == ticket and status['queue_states'] == ['waiting']*2
+            reject(lambda: controller.dispatch(resume_args))
             fifth, cancel = enqueue('fifth', 3)
-            assert frames(url,['Task third','Task fourth','Task fifth'])
+            assert frames(url,['Task third','Resumed Task fourth','Task fifth'])
             other = subprocess.run([sys.executable, '-B', str(root/'scripts/ccc_preview.py'),
                                     'wave','withdraw',str(parent),cancel],
                                    env=dict(os.environ,CODEX_THREAD_ID='another'),capture_output=True)
             assert other.returncode and b'queue session changed' in other.stdout, other
             controller.dispatch(['withdraw', str(parent),cancel])
             reject(fifth.result)
-            assert frames(url,['Task third','Task fourth'])
+            assert frames(url,['Task third','Resumed Task fourth'])
             assert not third.done() and not fourth.done()
             assert integrate(additional)()['delivery']=='confirmed'
             next_result = third.result()
             assert next_result['run'].endswith('/addition-2') and not fourth.done()
-            assert frames(url,['Task fourth'])
+            assert frames(url,['Resumed Task fourth'])
             assert integrate(next_result)()['delivery']=='confirmed'
             final = fourth.result()
             assert frames(url,[])
@@ -206,7 +187,7 @@ controller.dispatch(['queue-assigned', *sys.argv[3:]])
         assert first()['delivery']=='confirmed'
         reject(lambda: submit('third'))
         assert len(frames(url))==4
-        print('PASS parallel workers, scope and session checks, FIFO wakeup, cancellation, repeated additions and clear order')
+        print('PASS parallel workers, supervised owner recovery, scope and session checks, FIFO wakeup, cancellation, repeated additions and clear order')
 
 
 if __name__ == '__main__':

@@ -39,7 +39,8 @@ def brief(plan, roles, head):
                     'Trusted integration uses a copy and a second opposite-provider review. No apply.')))
 
 
-def ready(plan, folder, *, revised=False, assignment=None, extend=False, enqueue=False, resume_queue=False):
+def ready(plan, folder, *, revised=False, assignment=None,
+          extend=False, enqueue=False, resume_queue=False, watch_id=None):
     source = plan
     labels = for_plan(plan)
     plan = {k:v for k,v in plan.items() if k != "titles"}
@@ -55,7 +56,7 @@ def ready(plan, folder, *, revised=False, assignment=None, extend=False, enqueue
         snapshot['assignment'] = record
         if extend:
             from addition_queue import attach
-            folder = attach(folder, snapshot, enqueue, resume_queue)
+            folder = attach(folder, snapshot, enqueue, resume_queue, watch_id)
         elif not revised and eligible(snapshot):
             snapshot['single_review'] = True
     if revised:

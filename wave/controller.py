@@ -13,7 +13,7 @@ def private(folder):
             'use a private absolute run directory')
 
 
-def dispatch(args):
+def dispatch(args, *, watch_id=None):
     import flow
     action, *tail = args
     extend = action in ('extend-assigned','queue-assigned','resume-assigned')
@@ -43,7 +43,9 @@ def dispatch(args):
             private(folder)
         elif not revised:
             folder.mkdir(mode=0o700)
-        approval = flow.ready(plan, folder, revised=revised, assignment=table, extend=extend, enqueue=action in ('queue','resume'), resume_queue=action=='resume')
+        approval = flow.ready(plan, folder, revised=revised, assignment=table, extend=extend,
+                              enqueue=action in ('queue','resume'), resume_queue=action=='resume',
+                              watch_id=watch_id)
         if revised or extend:
             folder = Path(approval['run'])
         if action in ('ready', 'replan-ready'):
@@ -59,8 +61,8 @@ def dispatch(args):
         result = snapshot(folder)
         if os.path.lexists(folder/'extensions.json'):
             from extensions import status
-            from addition_queue import waiting
-            result.update(additions=status(folder), waiting=waiting(folder))
+            from queue_lease import overview
+            result.update(additions=status(folder), **overview(folder))
         return result
     if action == 'withdraw' and len(tail)==2:
         from addition_queue import cancel
@@ -95,7 +97,7 @@ def dispatch(args):
 def main(args):
     os.umask(0o077)
     if not args or args[0] in ('--help','help'):
-        print('wave commit-subject TYPE SUMMARY | check-commit SUBJECT | extend-assigned/queue-assigned/resume-assigned PLAN TABLE SHA PARENT_RUN | withdraw RUN TICKET | await-runner RUN')
+        print('wave commit-subject TYPE SUMMARY | check-commit SUBJECT | extend-assigned/watch-assigned/queue-assigned/resume-assigned PLAN TABLE SHA PARENT_RUN | withdraw RUN TICKET | await-runner RUN')
         print('wave resolve-docs OWNER/REPO | preview-graph JSON | preview-grouping PLAN | policy | ready-assigned/run-assigned PLAN TABLE SHA RUN | roles [ID] | assign PLAN | check-assign PLAN TABLE SHA | scan ROOT | query ROOT FILE OP LINE COLUMN | checks ROOT FILE... | '
               'merge LEVEL JSON... | ready/run PLAN NEW_RUN | go RUN HEAD | '
               'archive-list RUN... | archive-preview RUN DAYS | archive-copy RUN DAYS SNAPSHOT NEW_FILE | archive-restore FILE SHA256 NEW_DIR | '
@@ -145,9 +147,13 @@ def main(args):
         if args[0] in ('status','await-change','await-runner'):
             print(json.dumps(dispatch(args)))
             return 0
+        if args[0] == 'watch-assigned':
+            from queue_watch import supervise
+            return supervise(args[1:])
         from ccc_preview import connect_viewer
         connect_viewer()
-        print(json.dumps(dispatch(args), ensure_ascii=False))
+        watch_id = os.environ.pop('CCC_QUEUE_WATCH', None) if args[0]=='queue-assigned' else None
+        print(json.dumps(dispatch(args, watch_id=watch_id), ensure_ascii=False))
         return 0
     except BlockingIOError:
         print(json.dumps(dict(state='anchor', reason='runner busy; inspect status')))

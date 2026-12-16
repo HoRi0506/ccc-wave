@@ -55,7 +55,7 @@ def can_start(parent, plan, active, rank):
     return decision(rank, 1 + int(active), capacity, (parent/'STOP').exists())
 
 
-def attach(parent, child, enqueue, resume=False):
+def attach(parent, child, enqueue, resume=False, watch_id=None):
     from queue_lease import lease
     from extensions import admission
     ticket = digest(child)
@@ -63,8 +63,14 @@ def attach(parent, child, enqueue, resume=False):
         head, _ = admission(parent, child)
         count, pending = index(parent)
         require(resume or count + len(pending) < 8, 'extension limit')
-        guard = lease(parent, ticket, head, pending, resume)
+        guard = lease(parent, ticket, head, pending, resume, watch_id)
     try:
+        if resume:
+            with locked(parent):
+                pending = waiting(parent)
+                require(ticket in pending, 'assignment withdrawn during recovery')
+                publish(parent, pending, ticket, child['titles'][2], recovered=True)
+            print('queue owner restored', file=sys.stderr, flush=True)
         return _attach(parent, child, enqueue, ticket, head, resume)
     finally:
         guard.close()
