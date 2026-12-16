@@ -90,7 +90,7 @@ def lookup(home, thread='parallel-exit', token=None):
     return json.loads(raw)
 
 
-def crash_and_collect(home, blocked, phase, ready):
+def crash_and_collect(home, blocked, phase, ready, binary):
     import controller
     from recovery import recover
     from run_events import snapshot
@@ -124,6 +124,18 @@ def crash_and_collect(home, blocked, phase, ready):
     assert report['state'] == 'found' and report['selected'] == 0, report
     assert report['candidates'][0]['run'] == str(folder)
     token = report['candidates'][0]['token']
+    def check(thread, code):
+        data = subprocess.check_output([binary, 'wave', 'check-recovery', str(home/'project'), code],
+                                       env=dict(os.environ, CODEX_THREAD_ID=thread))
+        return json.loads(data)
+    before = {file:file.read_bytes() for file in folder.glob('*.json')}
+    first = check('parallel-exit',token)
+    assert first['state']=='observed' and first['model_calls']==0,first
+    assert first['summary']['revision']==1 and first['phase']=='go'
+    assert check('foreign',token)['state']=='anchor'
+    assert check('parallel-exit',token[:-1]+'2')['state']=='anchor'
+    assert check('parallel-exit',token)==first
+    assert before == {file:file.read_bytes() for file in folder.glob('*.json')}
     assert lookup(home, token=token)['state'] == 'found'
     assert lookup(home, token=token[:-1]+'2')['state'] == 'anchor'
     assert lookup(home, 'foreign', token)['state'] == 'anchor'
@@ -196,7 +208,7 @@ def exercise(home, binary, count, blocked, phase):
         old = ready('ready-assigned')
         auto = os.environ.get('TEST_AUTO_RECOVERY')
         if not auto:
-            crash_and_collect(home, blocked, phase, ready)
+            crash_and_collect(home, blocked, phase, ready, binary)
         previous = {stage: (folder/f'{stage}-{completed}.json').read_bytes()
                     for stage in ('work', 'review')} if not auto else {}
         calls.clear()

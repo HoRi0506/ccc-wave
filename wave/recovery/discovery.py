@@ -89,6 +89,21 @@ def inspect(path, root):
                 next_action='status' if waiting else 'recover')
 
 
+def check_selected(project, token):
+    from recovery_preview import preview
+    from run_events import snapshot
+    report = discover(project, token)
+    if report['state'] != 'found':
+        return report
+    item = report['candidates'][report['selected']]
+    folder = Path(item['run'])
+    summary = preview(snapshot(folder))
+    if summary and summary['revision'] == item['revision'] and discover(project, token) == report:
+        return dict(state='observed', phase=item['phase'], token=token,
+                    summary=summary, model_calls=0)
+    return dict(state='anchor', reason='runner changed', model_calls=0)
+
+
 def discover(project, token=None):
     require(session(), 'missing session')
     root = Path(project).resolve(strict=True)

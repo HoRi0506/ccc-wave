@@ -52,3 +52,19 @@ class ProviderCacheTests(TestCase):
             live.supports_hour = True
             with wire(live):
                 self.assertEqual(live.data['pulse']['provider_cache'][1],[100,0,-4000])
+
+    def test_write_counts_and_missing_are_distinct(self):
+        p = {}
+        observe(p, OPUS, dict(input=10038,cached=0,cache_write=10036),0)
+        observe(p, OPUS, dict(input=10038,cached=9670,cache_write=366),1)
+        observe(p, SOL, dict(input=100,cached=30,cache_write=None),2)
+        self.assertEqual(p['provider_writes'],[None,10402])
+        live = SimpleNamespace(data=dict(pulse=p),supports_pulse=6,
+                               supports_cache=True,_encode=lambda:b'x')
+        with patch.dict(sys.modules,cgo_live=SimpleNamespace(MAX_BYTES=2048)):
+            with wire(live):
+                self.assertNotIn('provider_writes',live.data['pulse'])
+        self.assertEqual(p['provider_writes'],[None,10402])
+        observe(p,OPUS,dict(input=1,cached=1,cache_write=1),3)
+        observe(p,OPUS,dict(input=1,cached=1,cache_write=0),4)
+        self.assertIsNone(p['provider_writes'][1])

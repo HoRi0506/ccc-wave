@@ -69,6 +69,7 @@ def _project(live):
     if pulse:
         pulse = dict(pulse)
         pulse.pop('measured_cost_calls',None)
+        pulse.pop('provider_writes', None)
         sample = pulse.pop('rss_sample', None)
         pulse.pop('memory', None)
         live.data['pulse'] = pulse
