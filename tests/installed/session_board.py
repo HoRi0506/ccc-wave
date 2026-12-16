@@ -10,6 +10,34 @@ import tempfile
 from urllib.parse import urlsplit
 
 
+def check_setup(binary, runtime, env, home, url, endpoint):
+    import re
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from acceptance.setup_contract import connected
+    skill = (runtime/'.agents/skills/csetup/SKILL.md').read_text()
+    steps = re.findall(r'\bS (scope|dashboard|sessions|tools|install)(?![a-zA-Z])', skill.split('연결 확인 후 이 컴퓨터의 상황판')[0])
+    assert '$csetup 셋업해줘' in skill and connected(steps), steps
+    project = home/'example'
+    project.mkdir()
+    (project/'source.py').write_text('x = 1\n')
+    def call(*args):
+        return subprocess.check_output([binary, 'csetup', *args], cwd=project,
+                                       env=dict(env, CODEX_THREAD_ID='alpha'))
+    assert json.loads(call('scope'))['state'] == 'unscoped'
+    # The private test server uses an ephemeral port, not the user's fixed port.
+    from unittest.mock import patch
+    sys.path[:0] = [str(runtime/'scripts'), str(runtime/'scripts/wave')]
+    import presence
+    import session_control
+    def status():
+        with patch.dict(os.environ, CODEX_THREAD_ID='alpha'):
+            return session_control.observe(url.geturl(), presence.current_alias(str(endpoint)))
+    assert call('dashboard').strip().startswith(b'http://')
+    assert status()['current'] == 'connected'
+    call('tools', str(project))
+    assert status()['current'] == 'connected'
+
+
 def exercise(binary, home):
     env = dict(os.environ, HOME=str(home), CCC_SESSION_ID='common-parent')
     for name in ('CCC_LIVE_SOCKET','CCC_LIVE_DEMO','CCC_DASHBOARD_KEY_FILE'):
@@ -23,6 +51,7 @@ def exercise(binary, home):
     proc = subprocess.Popen([server,endpoint.parent],env=env,stdout=subprocess.PIPE,text=True)
     try:
         url = urlsplit(proc.stdout.readline().strip())
+        check_setup(binary, runtime, env, home, url, endpoint)
         def setup(thread):
             return subprocess.check_output([binary,'dashboard'],
                 env=dict(env,CODEX_THREAD_ID=thread))
@@ -47,7 +76,7 @@ def exercise(binary, home):
             sys.path.insert(0,str(runtime/'scripts/wave'))
             from public_labels import captions
             from board_health import probe
-            assert probe(url.port) in ('0.0.9', '0.0.10', '0.0.11', '0.0.12', '0.0.13', '0.0.14')
+            assert probe(url.port) in ('0.0.9', '0.0.10', '0.0.11', '0.0.12', '0.0.13', '0.0.14', '0.0.15')
             os.environ['HOME']=str(home)
             os.environ['CCC_LIVE_SOCKET']=str(endpoint)
             os.environ.pop('CCC_LIVE_DEMO',None)

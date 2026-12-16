@@ -41,19 +41,21 @@ curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install.sh |
 curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install-linux.sh | /bin/sh
 ```
 
-Linux では通常の開発と調査に対応しています。隔離された作業環境は macOS 専用です。
+macOS と Ubuntu 22.04 で Python の隔離テストに対応しています。[Linux の準備](guide.ja.md#linux-python-tests)
 
 ## はじめに
 
-Codex アプリまたは CLI を再起動し、信頼できるプロジェクトでセットアップを済ませてから作業を依頼します。
+Codex アプリまたは CLI を再起動し、**作業するプロジェクトのフォルダ**を開いて順番に依頼してください。
 
 ```text
-$csetup このプロジェクトの開発ツールを確認し、ダッシュボードに接続して。
+$csetup セットアップして。
 ```
+<sub>プロジェクトのディレクトリで実行してください。ホームや上位フォルダから実行すると、無関係なファイルも調査対象になり、使用量や費用が大幅に増えることがあります。</sub>
 
 ```text
-$ccc カートが空でも購入ボタンが有効になる問題の修正案を作り、レビューして。
+$ccc 既存の温度変換関数が氷点下の値を正しく変換できるように修正し、テストして。
 ```
+<sub>依頼の一例です。セットアップでダッシュボードに接続したら、実際の作業に置き換えてください。</sub>
 
 ## スキル
 

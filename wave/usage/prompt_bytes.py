@@ -16,7 +16,7 @@ def canonical_fields(value):
     return value
 
 
-def prompt_bytes(contract, data, *, final_lane=None, review_provider=None):
+def prompt_bytes(contract, data, *, final_lane=None, review_provider=None, worker_provider=None):
     data = canonical_fields(data)
     # Keep role text and source context stable across changes to correction evidence.
     body = ordered(data, ('assignment', 'verification', 'roles', 'sources', 'originals',
@@ -53,6 +53,9 @@ def prompt_bytes(contract, data, *, final_lane=None, review_provider=None):
         if reduced is not body and _size(reduced) + len(note) < _size(body):
             body = reduced
             contract += note
+        if worker_provider in ('codex', 'claude') and _size(body) >= 4096:
+            from stable_context import worker_input
+            body = worker_input(body, worker_provider)
     # Only Claude deduplicates originals. Codex keeps the original prefix intact.
     if (review_provider == 'claude' and final_lane is None and
             {'task', 'candidate', 'originals'} <= body.keys()):

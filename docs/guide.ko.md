@@ -29,7 +29,7 @@ curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install.sh |
 
 **Linux** · Ubuntu 22.04 · Python 3.10+
 
-Linux는 Ubuntu 22.04 ARM64와 x86-64에서 설치와 모의 병렬 실행을 검사했습니다. 실제 구독 계정 호출은 검증 전입니다. 일반 개발과 조사에 사용하며 macOS 전용 격리 작업대는 지원하지 않습니다.
+Linux는 Ubuntu 22.04 ARM64와 x86-64에서 설치와 모의 병렬 실행을 검사했습니다. 실제 구독 계정 호출은 검증 전입니다.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install-linux.sh | /bin/sh
@@ -72,7 +72,7 @@ Codex에서 신뢰하는 프로젝트를 열고 `$csetup 이 프로젝트에 필
 
 셸에서 `ccc-wave csetup`은 현재 폴더를 점검만 합니다. `ccc-wave csetup verify-tools "$PWD"`는 임시 예제에서 LSP 심볼 응답과 개발 도구 실행을 확인합니다. 설치 동의는 대화에서 받고, 계획 해시는 선택과 명령이 그대로인지 확인합니다. npm 도구와 Python 도구는 사용자 전용 폴더를 사용합니다. 공유 도구는 의존성도 설치할 수 있으며 설치 관리자가 없으면 수동 설정을 안내합니다. 프로젝트의 라이브러리 전체를 설치하지 않습니다.
 
-## 0.0.14에서 할 수 있는 일
+## 0.0.15에서 할 수 있는 일
 
 ```text
 $csetup 현재 프로젝트의 언어와 사용 가능한 언어 서버를 확인해줘.
@@ -116,3 +116,14 @@ $ccc 경계값 테스트를 제안하고 교차 검수해줘. 원본에는 반�
 설치 시 모델을 호출하지 않습니다. 교차 검수에서는 같은 코드나 변경안을 OpenAI와 Anthropic 양쪽에 보낼 수 있습니다. 학습에 사용되는지는 각 서비스의 계정 유형과 설정에 따라 달라집니다. 진단 기록은 자동 전송되지 않습니다. 기록을 켜려면 `ccc-wave setup --logging on`을 실행하세요. `ccc-wave logs path`로 위치를 확인하고 내용을 검토한 뒤 공유하세요. `ccc-wave logs off`는 이후 기록을 끕니다.
 
 삭제할 때는 `~/.local/ccc-wave/bin/ccc-wave uninstall`을 실행한 뒤 해당 실행 파일을 삭제하세요. 진단 기록과 프로젝트 이력, 상황판 키는 남습니다.
+
+<a id="linux-python-tests"></a>
+## Ubuntu 22.04에서 Python 격리 테스트 사용
+
+Ubuntu 22.04의 선택 기능입니다. 시스템 Python 3.10, Bubblewrap, libseccomp2와 사용자 네임스페이스가 필요합니다. 패키지가 없다면 관리자가 아래 명령으로 설치할 수 있습니다.
+
+```sh
+sudo apt install bubblewrap libseccomp2
+```
+
+신뢰하는 프로젝트에서 지정된 Python unittest만 실행합니다. 지정한 파일은 읽기 전용으로 제공되며 네트워크 접근은 차단됩니다. 격리 사전 검사에 실패하면 작업을 중단합니다. 시스템 보안 설정을 해제하지 마세요. 일반 개발·조사에는 Bubblewrap이 필요하지 않습니다.

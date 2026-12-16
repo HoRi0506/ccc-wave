@@ -41,19 +41,21 @@ curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install.sh |
 curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install-linux.sh | /bin/sh
 ```
 
-Linux에서는 일반 개발과 조사를 지원합니다. 격리 작업대는 macOS 전용입니다.
+격리된 Python 테스트는 macOS와 Ubuntu 22.04에서 지원합니다. [Linux 준비 사항](docs/guide.ko.md#linux-python-tests)
 
 ## 처음 사용하기
 
-Codex 앱이나 CLI를 다시 열고 신뢰하는 프로젝트에서 설정을 마친 뒤 작업을 요청하세요.
+Codex 앱이나 CLI를 다시 열고 **작업할 프로젝트 폴더**에서 아래 요청을 순서대로 보내세요.
 
 ```text
-$csetup 이 프로젝트의 개발 도구를 확인하고 상황판을 연결해 줘.
+$csetup 셋업해줘
 ```
+<sub>프로젝트 디렉터리에서 실행하세요. 홈이나 상위 폴더에서 실행하면 불필요한 파일까지 조사해 사용량과 비용이 크게 늘 수 있습니다.</sub>
 
 ```text
-$ccc 빈 장바구니에서 결제 버튼이 활성화되는 문제의 수정안을 만들고 검수해 줘.
+$ccc 기존 온도 변환 함수에서 영하의 온도가 잘못 변환되는 문제를 고치고 테스트해 줘.
 ```
+<sub>예시입니다. 설정이 끝나고 상황판이 연결되면 원하는 작업으로 바꿔 요청하세요.</sub>
 
 ## 스킬
 

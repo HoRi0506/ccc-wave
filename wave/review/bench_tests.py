@@ -1,5 +1,6 @@
-"""Run approved Python package unittest modules only in a disposable macOS sandbox."""
+"""Run approved Python package unittest modules only in a disposable macOS or Linux sandbox."""
 import os
+import sys
 from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
@@ -53,14 +54,19 @@ def run(files, tests, stopped):
     validate_layout(list(files))
     require(tests and all(name in files and Path(name).name.startswith('test_') for name in tests),
             'undeclared test module')
-    with TemporaryDirectory(dir='/private/tmp') as tmp:
+    with TemporaryDirectory(dir='/tmp' if sys.platform == 'linux' else '/private/tmp') as tmp:
         for name, body in files.items():
             target = Path(tmp)/name
             target.parent.mkdir(parents=True,exist_ok=True)
             with target.open('xb') as stream:
                 stream.write(body.encode())
-        args = ['/usr/bin/sandbox-exec','-D','ROOT='+tmp,'-p',PROFILE,
-                '/usr/bin/python3','-I','-B','-S','-c',DRIVER]
+        if sys.platform == 'linux':
+            from linux_bench import launch
+            args = launch(DRIVER)
+        else:
+            require(sys.platform == 'darwin', 'unsupported workbench platform')
+            args = ['/usr/bin/sandbox-exec','-D','ROOT='+tmp,'-p',PROFILE,
+                    '/usr/bin/python3','-I','-B','-S','-c',DRIVER]
         env = dict(HOME=tmp, PATH='/usr/bin:/bin')
         with subprocess.Popen(args+[module(name) for name in tests],cwd=tmp,env=env,
                               stdin=subprocess.DEVNULL,stdout=subprocess.DEVNULL,
@@ -90,3 +96,10 @@ def integrate(plan, originals, changes, stopped):
     outcome = run(files, tests, stopped)
     return dict(state='verified' if outcome=='passed' else 'failed',
                 bench=report(files,tests,outcome))
+
+
+def preflight():
+    if sys.platform == 'linux':
+        probe = 'import unittest\nclass Probe(unittest.TestCase):\n def test_ready(self): pass\n'
+        require(run({'test_probe.py':probe}, ['test_probe.py'], lambda:False) == 'passed',
+                'Linux workbench isolation unavailable')
