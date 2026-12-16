@@ -56,6 +56,9 @@ def dispatch(args, *, watch_id=None):
         return result
     folder = Path(tail[0])
     private(folder)
+    if action == 'review-addition' and len(tail) == 3:
+        from review_gap import review
+        return review(folder, tail[1], tail[2])
     if action == 'resume-addition' and len(tail) == 2:
         from addition_resume import resume
         return resume(folder, tail[1])
@@ -121,7 +124,7 @@ def main(args):
         print('wave resolve-docs OWNER/REPO | preview-graph JSON | preview-grouping PLAN | policy | ready-assigned/run-assigned PLAN TABLE SHA RUN | roles [ID] | assign PLAN | check-assign PLAN TABLE SHA | scan ROOT | query ROOT FILE OP LINE COLUMN | checks ROOT FILE... | '
               'merge LEVEL JSON... | ready/run PLAN NEW_RUN | go RUN HEAD | '
               'archive-list RUN... | archive-preview RUN DAYS | archive-copy RUN DAYS SNAPSHOT NEW_FILE | archive-restore FILE SHA256 NEW_DIR | '
-              'watch-go RUN HEAD | next-assigned RUN HEAD | resume-addition RUN HEAD | recover-assigned RUN HEAD | queue-clean-preview RUN | queue-clean RUN SHA | status RUN | await-change RUN SEQ | sync RUN | await-children RUN | recover RUN | replan-ready/replan PLAN PREVIOUS_RUN | '
+              'watch-go RUN HEAD | next-assigned RUN HEAD | resume-addition RUN HEAD | review-addition RUN HEAD CANDIDATE_HASH | recover-assigned RUN HEAD | queue-clean-preview RUN | queue-clean RUN SHA | status RUN | await-change RUN SEQ | sync RUN | await-children RUN | recover RUN | replan-ready/replan PLAN PREVIOUS_RUN | '
               'test-trusted RUN HEAD RESULT_HASH | test-additions-trusted RUN HEAD | finish RUN HEAD RESULT_HASH clear/anchor')
         return 0
     direct = {'scan':'language','query':'language','checks':'checks','merge':'research'}

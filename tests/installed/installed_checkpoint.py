@@ -27,7 +27,13 @@ def child(home, phase, args):
     event = peers.Peers.event
 
     def interrupt(self, stage, status, lane=0, role=None):
+        if phase=='saved' and stage=='review' and status=='verified':
+            os.kill(os.getpid(),signal.SIGKILL)
+            signal.pause()
         ordinal = event(self,stage,status,lane,role)
+        if phase=='uncertain' and stage=='review' and status=='running':
+            os.kill(os.getpid(),signal.SIGKILL)
+            signal.pause()
         if stage == phase or (phase in ('changed','wrong_owner') and stage=='result'):
             if status == ('running' if stage=='result' else 'verified'):
                 if phase=='changed':
@@ -90,7 +96,7 @@ def exercise(home, binary, phase):
             if phase=='integration':
                 assert code==1
                 result = controller.dispatch(command)
-            elif phase in ('changed','wrong_owner','work'):
+            elif phase in ('changed','wrong_owner','uncertain'):
                 assert code==1 and result['state']=='anchor', result
                 assert not (parent/'addition-1/resumed-go.json').exists()
                 return
@@ -104,6 +110,34 @@ def exercise(home, binary, phase):
             else:
                 raise AssertionError('duplicate resume')
         folder = Path(result['run'])
+        if phase=='work':
+            assert result['next_action']=='review-addition'
+            review = ['review-addition',str(folder),result['head'],result['candidate_hash']]
+            with patch.object(cgo_peer,'invoke',side_effect=invoke) as provider:
+                try:
+                    controller.dispatch(review[:-1]+['0'*64])
+                except ValueError:
+                    pass
+                else:
+                    raise AssertionError('changed work accepted')
+                (parent/'STOP').touch()
+                try:
+                    controller.dispatch(review)
+                except ValueError:
+                    pass
+                else:
+                    raise AssertionError('parent stop ignored')
+                finally:
+                    (parent/'STOP').unlink()
+                result = controller.dispatch(review)
+                assert result['model_calls']==1
+                try:
+                    controller.dispatch(review)
+                except (ValueError, FileExistsError):
+                    pass
+                else:
+                    raise AssertionError('duplicate review')
+                assert provider.call_count==1 and provider.call_args.args[1]['role']=='review'
         params = folder,result['head'],result['result_hash']
         if phase=='integration':
             assert result['next_action']=='finish'
@@ -122,5 +156,5 @@ if __name__=='__main__':
             exercise(Path(tmp),sys.argv[2],sys.argv[3])
             print('PASS',sys.argv[3])
     else:
-        for phase in ('work','review','result','changed','wrong_owner','integration'):
+        for phase in ('work','saved','uncertain','review','result','changed','wrong_owner','integration'):
             subprocess.run([sys.executable,'-B',__file__,'case',sys.argv[1],phase],check=True)
