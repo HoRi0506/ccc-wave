@@ -96,3 +96,10 @@ ccc-wave wave check-commit 'fix: health device 전송 전 최신 상태를 받�
 - CMake 탐색은 루트에서 정적인 상대 경로로 연결한 하위 디렉터리를 포함해 최대 32곳, 파일별 64 KiB를 확인한다. 동적 경로·링크·범위 밖 경로는 따라가지 않는다. 조건문과 변수는 해석하지 않으므로 직접 등록이나 GoogleTest·Catch2 등록 단서는 실행 근거가 아니다.
 - `tests/installed/cli_rss.py BINARY 384`는 임시 설치에서 매회 새 CLI로 8개 시험 대화의 scan과 assign을 반복한다. `active_upgrade.py`의 단일 프로세스 반복 측정과 분리해 해석한다. 이 두 시험에서는 모델을 호출하지 않는다.
 - Codex 검수 입력은 `live_review_compare.py`에 `--candidate-only`를 지정해 대조한다. 정상·결함 판정, 입력량, 캐시 제외 입력량과 추정 비용을 함께 확인한다. 한 데이터셋의 결과로 일반 비용이나 구독 요금을 추정하지 않는다.
+
+### 자원과 파일 선별 회귀 시험
+
+- `python3 -B tests/installed/session_soak.py <개발 CLI>`는 임시 홈에서 8개 대화 식별자로 30초 간격 241회 탐색·배정을 측정한다. 매번 새 CLI를 시작한다. 열은 회차, 경과 초, 자식의 평균 최대 RSS, 시험기 최대 RSS, 임시 홈 파일 크기 합계다. 크기는 바이트 단위다. 이어서 독립된 두 시험의 검수 중 실행기를 강제 종료하고 자동 복구를 확인한다. 모델 응답은 모의이며 짧은 확인에는 `--rounds 4 --interval 0`을 사용한다.
+- `python3 -B tests/installed/live_language_selection.py <설치본 scripts 경로>`는 Rust, C, C++, Java에서 필요한 두 파일을 남기는지 확인한다. `--live codex` 또는 `--live claude`를 추가할 때만 제공자별 8회 호출한다. 각 언어의 전체·선별 입력에 대해 동일한 수정 결과를 요구한다. 실제 프로젝트나 컴파일 검사를 대신하지 않는다.
+- 전용 Linux 시험 컨테이너에만 `tests/installed/container_capacity.py`와 `wave/execution/`의 cgroup_path, cgroup_pressure, container_memory, memory_limit, memory_pressure 모듈을 함께 복사한다. 네트워크를 끄고 메모리와 메모리+스왑 상한을 모두 256 MiB로 고정한다. Docker의 `--cgroupns=private`과 `--cgroupns=host` 각각에서 `python3 -B container_capacity.py --disposable private` 또는 마지막 인자를 `host`로 실행한다. 가용 메모리를 일시적으로 약 16 MiB까지 줄이므로 다른 작업과 그룹을 공유하지 않는다.
+- `/usr/bin/python3 -B tests/installed/active_upgrade.py <개발 CLI> 1441 8 5`는 macOS에서 임시 홈과 별도 상황판을 띄워 8개 세션의 모의 계획 승인을 5초 간격으로 2시간 누적한다. 간격은 제출 시점만 조절한다. 결과에 표시되는 저장량은 시험용 요청 디렉터리 전체로, 상황판에 표시되는 항목 수와 별개다.

@@ -9,6 +9,7 @@ import runpy
 import subprocess
 import sys
 import tempfile
+import time
 from unittest.mock import patch
 from urllib.parse import urlsplit
 
@@ -27,7 +28,8 @@ def snapshot(url):
         conn.close()
 
 
-def exercise(home, binary, requests=64, sessions=1):
+def exercise(home, binary, requests=64, sessions=1, interval=0):
+    assert interval >= 0
     assert 1 <= sessions <= 8
     assert 64 <= requests <= 4096
     os.environ.update(HOME=str(home), CODEX_THREAD_ID='upgrade-fixture')
@@ -74,7 +76,10 @@ def exercise(home, binary, requests=64, sessions=1):
         try:
             url = urlsplit(viewer.stdout.readline().strip())
             os.environ['CCC_LIVE_SOCKET'] = str(home/'events')
+            start = time.monotonic()
             for i in range(requests):
+                if interval:
+                    time.sleep(max(0, start+i*interval-time.monotonic()))
                 if sessions > 1:
                     os.environ['CODEX_THREAD_ID'] = 'fixture-' + str(i % sessions)
                 run = spool/str(i)
@@ -99,12 +104,14 @@ def exercise(home, binary, requests=64, sessions=1):
                     size = sum(os.stat(os.path.join(base,name)).st_size
                                for base, _, names in os.walk(spool) for name in names)
                     samples.append((rss * 1024, size))
+                    if interval:
+                        print(i+1, round(time.monotonic()-start, 2), rss, size, file=sys.stderr, flush=True)
             assert consumed == requests
         finally:
             viewer.terminate()
     install()
     assert not old.exists()
-    print(json.dumps(dict(requests=requests, sessions=sessions, runner_rss=runners, retained=len(state['entries']),
+    print(json.dumps(dict(elapsed=round(time.monotonic()-start, 2), requests=requests, sessions=sessions, runner_rss=runners, retained=len(state['entries']),
                           window=summarize(samples), samples=samples)))
 
 
@@ -112,4 +119,5 @@ if __name__ == '__main__':
     with tempfile.TemporaryDirectory(dir='/private/tmp') as tmp:
         exercise(Path(tmp), Path(sys.argv[1]).resolve(),
                  int(sys.argv[2]) if len(sys.argv) > 2 else 64,
-                 int(sys.argv[3]) if len(sys.argv) > 3 else 1)
+                 int(sys.argv[3]) if len(sys.argv) > 3 else 1,
+                 float(sys.argv[4]) if len(sys.argv) > 4 else 0)
