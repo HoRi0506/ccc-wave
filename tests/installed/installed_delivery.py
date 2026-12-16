@@ -9,6 +9,7 @@ import tempfile
 from unittest.mock import patch
 from urllib.parse import urlsplit
 from http.client import HTTPConnection
+from link_drop import disconnected_viewer
 
 
 def worker(home, viewer, barrier, lane):
@@ -73,14 +74,20 @@ def worker(home, viewer, barrier, lane):
             if mode=='separate':
                 for n in range(5):
                     pending_delivery.note(home/f'vanished-{lane}-{n}',{},'pending')
-            with patch.object(Live,'_send',fail_once):
-                outcome = dispatch('finish',*params,'clear')
+            disconnect = mode == 'separate' and lane == 'second'
+            if disconnect:
+                with disconnected_viewer() as cuts:
+                    outcome = dispatch('finish',*params,'clear')
+                assert len(cuts) == 2
+            else:
+                with patch.object(Live,'_send',fail_once):
+                    outcome = dispatch('finish',*params,'clear')
             assert outcome['state']=='verified' and not outcome['replayed']
             before = (run/'finished.json').read_bytes()
             if mode=='shared':
                 assert len(dropped)==1 and outcome['delivery']=='confirmed',outcome
             else:
-                assert len(dropped)==2 and outcome['delivery']=='pending',outcome
+                assert len(dropped)==(0 if disconnect else 2) and outcome['delivery']=='pending',outcome
                 assert not (run/'delivery.json').exists()
                 with patch.dict(os.environ):
                     del os.environ['CCC_LIVE_SOCKET']
