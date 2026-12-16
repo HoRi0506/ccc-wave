@@ -21,7 +21,13 @@
 > [!WARNING]
 > Both Codex CLI and Claude Code require a subscription and sign-in. Parallel work and cross-review may use up your allowance faster or incur extra charges depending on your plan.
 
-<!-- Demo video -->
+<p align="center">
+  <a href="docs/assets/ccc-demo.mp4"><img src="docs/assets/ccc-demo.gif" alt="Choose a project and follow two tasks through cross-review to Clear" width="960"></a>
+  <br>
+  <sub>This AI-generated video may differ from the actual user experience.</sub>
+  <br>
+  <sub>Illustrative walkthrough with a fictional project · 31 seconds · Time compressed · <a href="docs/assets/ccc-demo.mp4">MP4</a></sub>
+</p>
 
 ## Skills
 
