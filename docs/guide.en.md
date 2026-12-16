@@ -6,11 +6,19 @@ Cross-review can send the same code or proposal to both OpenAI and Anthropic. Tr
 
 ## Install or update the preview
 
-You’ll need **an Apple Silicon Mac, macOS 15 or later and system Python 3.9 or later**. Finish any active tasks first. Run the same commands in Terminal for installation and updates.
+**macOS** · Apple Silicon · macOS 15+ · Python 3.9+
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install.sh | /bin/sh
 ~/.local/ccc-wave/bin/ccc-wave doctor
+```
+
+**Linux** · Ubuntu 22.04 · Python 3.10+
+
+On Ubuntu 22.04 ARM64 and x86-64 we tested installation and parallel execution with simulated providers. Live subscriptions remain unverified on Linux. Use portable development and research. The macOS workbench is unavailable.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install-linux.sh | /bin/sh
 ```
 
 The [installer](../install.sh) checks the download’s SHA-256 and version, then registers the skills. No compilation or administrator privileges are required. `doctor` checks CLI installations and versions. A live request checks sign-in and model access.
@@ -23,7 +31,7 @@ $csetup Check the project tools and model assignments. Show me the dashboard lin
 
 ## What to expect
 
-**Code changes** · Preview 0.0.12 supports up to eight assigned code tasks, with up to two running in parallel on separate files. After cross-review, tests run on a temporary copy, followed by a final review of the combined result. This workflow cannot create files or apply changes automatically. Only test trusted projects. The temporary copy does not isolate running code.
+**Code changes** · Preview 0.0.13 supports up to eight assigned code tasks, with up to two running in parallel on separate files. After cross-review, tests run on a temporary copy, followed by a final review of the combined result. This workflow cannot create files or apply changes automatically. Only test trusted projects. The temporary copy does not isolate running code.
 
 **Research** · Workers can analyze supplied evidence or select an approved query for a public GitHub document pinned to a commit, a Wikipedia introduction or a Crossref bibliographic record. Codex reviews routine findings. For comparisons, the other provider checks disputed or important claims. You can also request review of every claim. Finding new sources requires web access in the host.
 

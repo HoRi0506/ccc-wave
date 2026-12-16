@@ -16,10 +16,10 @@ install_wave() {
     case "$(uname -m)" in
         aarch64|arm64)
             arch=arm64
-            sha=8a4c0969e7a6a13f03e9e784a14a1d92d95f3fb965eef3f82f0fe24211efd59d ;;
+            sha=46189763a34bedd143b6a7b3b9172d1aa5a1bcedcda624a114c76b0e710fe49c ;;
         x86_64)
             arch=x86_64
-            sha=cfc427994e058e53748e1714beee20b08b6d7f9e4ff2b6f98dd42522159e77f4 ;;
+            sha=bc8bc1d7dd098b1b45e8882685a9d149b4204208dde957ab5a3967c1c38b4598 ;;
         *) fail 'Linux ARM64 or x86-64 required.' ;;
     esac
     base=https://github.com/HoRi0506/ccc-wave/releases/download/wave-cli-$version

@@ -108,6 +108,8 @@ def contents(dashboard=None):
     for path in modules(ROOT/'wave'):
         items['payload/scripts/wave/'+path.name] = path.read_bytes(), 0o600
     for path in (ROOT/'wave/planning/roles').glob('*.md'):
+        if path.name.startswith('._'):
+            continue
         items['payload/scripts/wave/roles/'+path.name] = path.read_bytes(), 0o600
     github = 'github/SKILL.md'
     items[SKILLS+'ccc/'+github] = (ROOT/'wave/skills'/github).read_bytes(), 0o600
