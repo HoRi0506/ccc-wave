@@ -2,7 +2,6 @@
 import os
 import re
 import sys
-from contextlib import ExitStack
 
 from completion import locked, persist
 from plan import digest, load, require
@@ -58,47 +57,43 @@ def can_start(parent, plan, active, rank):
 
 def attach(parent, child, enqueue):
     from extensions import admission, latest, reserve
-    from queue_events import watch
+    from queue_supervisor import await_slot
     from assigned_run import recheck
     ticket = digest(child)
     registered = False
+    expected_head = None
     while True:
-        with ExitStack() as stack:
-            with locked(parent):
-                head, plan = admission(parent, child)
-                count, pending = index(parent)
-                if registered:
-                    require(ticket in pending, 'queued assignment withdrawn or already started')
-                if ticket not in pending:
-                    require(count + len(pending) < 8, 'extension limit')
-                    require(enqueue or not pending, 'queued assignments have priority')
-                    pending.append(ticket)
-                elif not enqueue:
-                    raise ValueError('queued assignments have priority')
-                rank = pending.index(ticket)
-                paths = [parent]
-                if count:
-                    base = parent/f'addition-{count}'
-                    paths.extend({base, latest(base)})
-                # Register before testing readiness. The parent lock covers
-                # reservations. Child completion can arrive independently.
-                if enqueue:
-                    wait = stack.enter_context(watch(paths))
-                active = count and not (latest(base)/'finished.json').is_file()
-                state = can_start(parent, plan, active, rank)
-                if state == 'start':
-                    roles, originals = recheck(child)
-                    require(roles == child['roles'] and digest(originals) == child['originals'],
-                            'queued assignment changed')
-                    target = reserve(parent, child, head, plan)
-                    store(parent, count+1, pending[1:])
-                    publish(parent, pending[1:])
-                    return target
-                require(enqueue and state == 'wait', 'extension busy or stopped')
-                if not registered:
-                    if ticket not in waiting(parent):
-                        store(parent, count, pending)
-                    publish(parent, pending, ticket, child['titles'][2])
-                    print('queued', ticket, 'position', rank + 1, file=sys.stderr, flush=True)
-                    registered = True
-            wait()
+        with locked(parent):
+            head, plan = admission(parent, child)
+            require(not registered or head == expected_head, "parent changed while waiting")
+            expected_head = head
+            count, pending = index(parent)
+            if registered:
+                require(ticket in pending, 'queued assignment withdrawn or already started')
+            if ticket not in pending:
+                require(count + len(pending) < 8, 'extension limit')
+                require(enqueue or not pending, 'queued assignments have priority')
+                pending.append(ticket)
+            elif not enqueue:
+                raise ValueError('queued assignments have priority')
+            rank = pending.index(ticket)
+            if count:
+                base = parent/f'addition-{count}'
+            active = count and not (latest(base)/'finished.json').is_file()
+            state = can_start(parent, plan, active, rank)
+            if state == 'start':
+                roles, originals = recheck(child)
+                require(roles == child['roles'] and digest(originals) == child['originals'],
+                        'queued assignment changed')
+                target = reserve(parent, child, head, plan)
+                store(parent, count+1, pending[1:])
+                publish(parent, pending[1:])
+                return target
+            require(enqueue and state == 'wait', 'extension busy or stopped')
+            if not registered:
+                if ticket not in waiting(parent):
+                    store(parent, count, pending)
+                publish(parent, pending, ticket, child['titles'][2])
+                print('queued', ticket, 'position', rank + 1, file=sys.stderr, flush=True)
+                registered = True
+        await_slot(parent, ticket, head)

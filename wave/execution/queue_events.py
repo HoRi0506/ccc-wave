@@ -6,7 +6,7 @@ from contextlib import closing, contextmanager
 
 
 @contextmanager
-def watch(paths):
+def watch(paths, owner_pipe=None):
     """Yield a blocking wait callable after registering all directories."""
     fds = []
     failure = None
@@ -24,10 +24,16 @@ def watch(paths):
                         fflags=(select.KQ_NOTE_WRITE | select.KQ_NOTE_DELETE
                                 | select.KQ_NOTE_RENAME),
                     ))
+                if owner_pipe is not None:
+                    changes.append(select.kevent(owner_pipe, filter=select.KQ_FILTER_READ,
+                                                  flags=select.KQ_EV_ADD | select.KQ_EV_CLEAR))
                 queue.control(changes, 0, 0)
 
                 def wait():
-                    return queue.control(None, 1, None)
+                    events = queue.control(None, 1, None)
+                    if any(event.filter == select.KQ_FILTER_READ for event in events):
+                        raise BrokenPipeError('queue owner exited')
+                    return events
 
                 yield wait
             except BaseException as exc:

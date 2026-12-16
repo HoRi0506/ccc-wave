@@ -113,6 +113,16 @@ def exercise(home, root, url):
         reject(first)
         import addition_queue
         from queue import Queue
+        import queue_supervisor
+        spawned = Queue()
+        launch = subprocess.Popen
+
+        def capture(args, **kwargs):
+            process = launch(args, **kwargs)
+            if any(str(arg).endswith('/queue_waiter.py') for arg in args):
+                spawned.put(process)
+            return process
+
         arrivals = Queue()
         store = addition_queue.store
 
@@ -128,7 +138,13 @@ def exercise(home, root, url):
             return future, pending[-1]
 
         with patch.object(addition_queue,'store',notify), release_on_failure():
-            third, ticket = enqueue('third', 1)
+            with patch.object(queue_supervisor.subprocess, 'Popen', capture):
+                third, ticket = enqueue('third', 1)
+                first_waiter = spawned.get(timeout=10)
+                first_waiter.kill()
+                replacement = spawned.get(timeout=10)
+                assert replacement.pid != first_waiter.pid and not third.done()
+                assert addition_queue.waiting(parent) == [ticket]
             fourth, _ = enqueue('fourth', 2)
             fifth, cancel = enqueue('fifth', 3)
             assert frames(url,['Task third','Task fourth','Task fifth'])

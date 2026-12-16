@@ -131,16 +131,16 @@ def update(frame, reason=None):
 def initialize(live, prior, plan):
     live.supports_briefs = False
     live.supports_pulse = supported(live.socket, live)
-    live.data['pulse'] = prior.get('pulse') or dict(
+    live.data['pulse'] = dict(prior.get('pulse') or {}) or dict(
         usage=[None]*3, audit='pending' if plan['mode']=='code' else 'na',
         reason='none', timings=[])
     if 'locale' in plan:
         live.data['pulse']['locale'] = plan['locale']
-    if not prior:
-        from orchestrator_profile import current
-        profile = current()
-        if profile:
-            live.data['pulse']['orchestrator'] = profile
+    # Each live command may start in a new turn with a different chat model.
+    from orchestrator_profile import current
+    profile = current()
+    if profile:
+        live.data['pulse']['orchestrator'] = profile
     if plan['mode']=='code':
         from target_scope import describe
         live.data['pulse']['targets'] = [describe(t['files'],names=getattr(live,'supports_target_names',False)) for t in plan['tasks']]
