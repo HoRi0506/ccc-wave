@@ -16,7 +16,7 @@ def private(folder):
 def dispatch(args):
     import flow
     action, *tail = args
-    extend = action == 'extend-assigned'
+    extend = action in ('extend-assigned','queue-assigned')
     assigned = extend or action in ('ready-assigned','run-assigned','replan-assigned','replan-ready-assigned')
     table = None
     if assigned:
@@ -43,7 +43,7 @@ def dispatch(args):
             private(folder)
         elif not revised:
             folder.mkdir(mode=0o700)
-        approval = flow.ready(plan, folder, revised=revised, assignment=table, extend=extend)
+        approval = flow.ready(plan, folder, revised=revised, assignment=table, extend=extend, enqueue=action=='queue')
         if revised or extend:
             folder = Path(approval['run'])
         if action in ('ready', 'replan-ready'):
@@ -56,8 +56,15 @@ def dispatch(args):
     private(folder)
     if action == 'status' and len(tail)==1:
         from run_events import snapshot
-        from extensions import status
-        return dict(snapshot(folder), additions=status(folder))
+        result = snapshot(folder)
+        if os.path.lexists(folder/'extensions.json'):
+            from extensions import status
+            from addition_queue import waiting
+            result.update(additions=status(folder), waiting=waiting(folder))
+        return result
+    if action == 'withdraw' and len(tail)==2:
+        from addition_queue import cancel
+        return cancel(folder,tail[1])
     if action == 'await-runner' and len(tail)==1:
         from run_events import await_runner
         return await_runner(folder)
@@ -88,7 +95,7 @@ def dispatch(args):
 def main(args):
     os.umask(0o077)
     if not args or args[0] in ('--help','help'):
-        print('wave commit-subject TYPE SUMMARY | check-commit SUBJECT | extend-assigned PLAN TABLE SHA PARENT_RUN | await-runner RUN')
+        print('wave commit-subject TYPE SUMMARY | check-commit SUBJECT | extend-assigned/queue-assigned PLAN TABLE SHA PARENT_RUN | withdraw RUN TICKET | await-runner RUN')
         print('wave resolve-docs OWNER/REPO | preview-graph JSON | preview-grouping PLAN | policy | ready-assigned/run-assigned PLAN TABLE SHA RUN | roles [ID] | assign PLAN | check-assign PLAN TABLE SHA | scan ROOT | query ROOT FILE OP LINE COLUMN | checks ROOT FILE... | '
               'merge LEVEL JSON... | ready/run PLAN NEW_RUN | go RUN HEAD | '
               'archive-list RUN... | archive-preview RUN DAYS | archive-copy RUN DAYS SNAPSHOT NEW_FILE | archive-restore FILE SHA256 NEW_DIR | '

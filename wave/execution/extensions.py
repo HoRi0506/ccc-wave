@@ -2,7 +2,7 @@
 import os
 from pathlib import Path
 
-from completion import current, locked, persist
+from completion import current
 from plan import digest, load, require
 from recovery import identity
 
@@ -15,11 +15,8 @@ def footprint(plan):
 
 
 def branches(parent):
-    index = parent/'extensions.json'
-    if not os.path.lexists(index):
-        return []
-    count = load(index)
-    require(type(count) is int and 1 <= count <= 8, 'invalid extension index')
+    from addition_queue import index
+    count, _ = index(parent)
     return [parent/f'addition-{n}' for n in range(1, count+1)]
 
 
@@ -50,35 +47,37 @@ def completed(parent, head):
     return paths
 
 
-def attach(parent, child):
+def admission(parent, child):
     from flow import bound
     from runner_state import observe
-    with locked(parent):
-        head = load(parent/'reserved.json')
-        previous, _ = bound(parent, head)
-        current(parent, previous)
-        plan = previous['plan']
-        require(not plan.get('workbench') and not child['plan'].get('workbench'), 'isolated workbench')
-        require('assignment' in previous and 'extension' not in previous
-                and child['scope'] == previous['scope'] and child['scope']['session']
-                and child['plan']['root'] == plan['root'], 'expected same assigned project and session')
-        require(not any(os.path.lexists(parent/k) for k in ('finished.json','STOP','interrupted.json'))
-                and not any(row[3] in ('anchor','failed') for row in load(parent/'frame.json')['rows']),
-                'parent stopped or closed')
-        require(observe(parent) != 'interrupted', 'parent interrupted')
-        require(len(plan['tasks']) == 1 or (parent/'result.json').is_file(),
-                'parallel slots busy; collect parent candidates first')
-        others = completed(parent, head)
-        require(len(others) < 8 and len(child['plan']['tasks']) == 1, 'extension limit')
-        targets = footprint(child['plan'])
-        require(all(targets.isdisjoint(footprint(p)) for p in [plan, *others]),
-                'overlapping scope; collect and replan')
-        child['extension'] = head
-        number = len(others)+1
-        target = parent/f'addition-{number}'
-        target.mkdir(mode=0o700)
-        persist(parent/'extensions.json', number)
-        return target
+    head = load(parent/'reserved.json')
+    previous, _ = bound(parent, head)
+    current(parent, previous)
+    plan = previous['plan']
+    require(not plan.get('workbench') and not child['plan'].get('workbench'), 'isolated workbench')
+    require('assignment' in previous and 'extension' not in previous
+            and child['scope'] == previous['scope'] and child['scope']['session']
+            and child['plan']['root'] == plan['root'], 'expected same assigned project and session')
+    require(not any(os.path.lexists(parent/k) for k in ('finished.json','STOP','interrupted.json'))
+            and not any(row[3] in ('anchor','failed') for row in load(parent/'frame.json')['rows']),
+            'parent stopped or closed')
+    require(observe(parent) != 'interrupted', 'parent interrupted')
+    require(len(child['plan']['tasks']) == 1, 'expected a single addition')
+    require(footprint(child['plan']).isdisjoint(footprint(plan)), 'overlapping scope')
+    return head, plan
+
+
+def reserve(parent, child, head, plan):
+    others = completed(parent, head)
+    require(len(others) < 8 and len(child['plan']['tasks']) == 1, 'extension limit')
+    targets = footprint(child['plan'])
+    require(all(targets.isdisjoint(footprint(p)) for p in [plan, *others]),
+            'overlapping scope; collect and replan')
+    child['extension'] = head
+    number = len(others)+1
+    target = parent/f'addition-{number}'
+    target.mkdir(mode=0o700)
+    return target
 
 
 def check_parent(folder, snap):

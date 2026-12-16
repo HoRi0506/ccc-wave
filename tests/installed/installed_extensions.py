@@ -31,15 +31,15 @@ def exercise(home, root, url):
     import assignment, controller, cgo_peer, dashboard, flow
     project = home/'project'
     project.mkdir()
-    for name in ('first','second','third'):
+    for name in ('first','second','third','fourth','fifth'):
         (project/(name+'.py')).write_text('x=1\n')
     (project/'test_values.py').write_text(
-        'import unittest, first, second, third\nclass Check(unittest.TestCase):\n'
-        '    def test_values(self): self.assertIn(first.x+second.x+third.x, (4,6))\n')
+        'import unittest, first, second, third, fourth, fifth\nclass Check(unittest.TestCase):\n'
+        '    def test_values(self): self.assertIn(first.x+second.x+third.x+fourth.x, (5,8))\n    def test_cancel(self): self.assertEqual(fifth.x,1)\n')
     parent = home/'request'
     entered, resume = Event(), Event()
 
-    def submit(name, initial=False):
+    def submit(name, initial=False, queued=False):
         task = dict(id=name, kind='implement', size='small', files=[name+'.py'],
                     question='Change x to two', done='x equals two')
         plan = dict(root=str(project), mode='code', level='full', tasks=[task])
@@ -47,7 +47,7 @@ def exercise(home, root, url):
         src, draft = home/(name+'.json'), home/(name+'.table')
         src.write_text(json.dumps(plan))
         draft.write_text(json.dumps(table))
-        return controller.dispatch(['run-assigned' if initial else 'extend-assigned',
+        return controller.dispatch(['run-assigned' if initial else ('queue-assigned' if queued else 'extend-assigned'),
                                     str(src), str(draft), table['sha256'], str(parent)])
 
     def invoke(bundle, role, prompt, stop):
@@ -77,9 +77,19 @@ def exercise(home, root, url):
         flow.integrate(*args)
         return lambda: flow.finish(*args,'clear')
 
+    from contextlib import contextmanager
+
+    @contextmanager
+    def release_on_failure():
+        try:
+            yield
+        except BaseException:
+            (parent/'STOP').touch()
+            raise
+
     viewer = (url, str(home/'events'))
     with patch.object(flow,'images',return_value=[]), patch.object(cgo_peer,'invoke',invoke), \
-            patch.object(dashboard,'shared_viewer',return_value=viewer), ThreadPoolExecutor(1) as pool:
+            patch.object(dashboard,'shared_viewer',return_value=viewer), ThreadPoolExecutor(4) as pool:
         future = pool.submit(submit, 'first', True)
         try:
             assert entered.wait(10)
@@ -92,9 +102,42 @@ def exercise(home, root, url):
             resume.set()
         first = integrate(future.result())
         reject(first)
-        assert integrate(additional)()['delivery']=='confirmed'
-        assert integrate(submit('third'))()['delivery']=='confirmed'
-        assert len(controller.dispatch(['status',str(parent)])['additions'])==2
+        import addition_queue
+        from queue import Queue
+        arrivals = Queue()
+        store = addition_queue.store
+
+        def notify(*args):
+            store(*args)
+            arrivals.put(list(args[-1]))
+
+        def enqueue(name, expected):
+            future = pool.submit(submit, name, False, True)
+            pending = arrivals.get(timeout=10)
+            assert len(pending) == expected and not future.done()
+            assert controller.dispatch(['status',str(parent)])['waiting'] == pending
+            return future, pending[-1]
+
+        with patch.object(addition_queue,'store',notify), release_on_failure():
+            third, ticket = enqueue('third', 1)
+            fourth, _ = enqueue('fourth', 2)
+            fifth, cancel = enqueue('fifth', 3)
+            other = subprocess.run([sys.executable, '-B', str(root/'scripts/ccc_preview.py'),
+                                    'wave','withdraw',str(parent),cancel],
+                                   env=dict(os.environ,CODEX_THREAD_ID='another'),capture_output=True)
+            assert other.returncode and b'queue session changed' in other.stdout, other
+            controller.dispatch(['withdraw', str(parent),cancel])
+            reject(fifth.result)
+            assert not third.done() and not fourth.done()
+            assert integrate(additional)()['delivery']=='confirmed'
+            next_result = third.result()
+            assert next_result['run'].endswith('/addition-2') and not fourth.done()
+            assert integrate(next_result)()['delivery']=='confirmed'
+            final = fourth.result()
+            assert final['run'].endswith('/addition-3')
+            assert integrate(final)()['delivery']=='confirmed'
+        state = controller.dispatch(['status',str(parent)])
+        assert len(state['additions'])==3 and not state['waiting']
         reject(first)
         args = ['test-additions-trusted',str(parent),future.result()['head']]
         assert controller.dispatch(args)['state']=='verified'
@@ -104,8 +147,8 @@ def exercise(home, root, url):
         assert controller.dispatch(args)['state']=='verified'
         assert first()['delivery']=='confirmed'
         reject(lambda: submit('third'))
-        assert len(frames(url))==3
-        print('PASS parallel workers, scope and session checks, repeated additions and clear order')
+        assert len(frames(url))==4
+        print('PASS parallel workers, scope and session checks, FIFO wakeup, cancellation, repeated additions and clear order')
 
 
 if __name__ == '__main__':

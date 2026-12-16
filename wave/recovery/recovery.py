@@ -78,6 +78,8 @@ def _reserve(folder, snapshot):
     require('assignment' not in previous or 'assignment' in snapshot,
             'replan with an assignment table')
     require(eligible(previous, snapshot, frame), 'session, project, mode or request changed')
+    from addition_queue import waiting
+    require(not waiting(folder), 'withdraw queued additions before replanning')
     from extensions import retry
     retry(folder, previous, snapshot)
     from reuse import inspect
