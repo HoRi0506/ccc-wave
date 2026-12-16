@@ -47,7 +47,7 @@ def exercise(home, root, url):
     parent = home/'request'
     entered, resume = Event(), Event()
 
-    def submit(name, initial=False, queued=False):
+    def submit(name, initial=False, queued=False, prepare_only=False):
         task = dict(id=name, kind='implement', size='small', files=[name+'.py'],
                     question='Change x to two', done='x equals two')
         plan = dict(root=str(project), mode='code', level='full', tasks=[task],
@@ -56,6 +56,8 @@ def exercise(home, root, url):
         src, draft = home/(name+'.json'), home/(name+'.table')
         src.write_text(json.dumps(plan))
         draft.write_text(json.dumps(table))
+        if prepare_only:
+            return [str(src), str(draft), table['sha256'], str(parent)]
         return controller.dispatch(['run-assigned' if initial else ('queue-assigned' if queued else 'extend-assigned'),
                                     str(src), str(draft), table['sha256'], str(parent)])
 
@@ -145,7 +147,32 @@ def exercise(home, root, url):
                 replacement = spawned.get(timeout=10)
                 assert replacement.pid != first_waiter.pid and not third.done()
                 assert addition_queue.waiting(parent) == [ticket]
-            fourth, _ = enqueue('fourth', 2)
+            fourth_args = submit('fourth', prepare_only=True)
+            child_code = '''
+import sys
+sys.path[:0] = sys.argv[1:3]
+import controller, flow
+flow.images = lambda: []
+controller.dispatch(['queue-assigned', *sys.argv[3:]])
+'''
+            args = [sys.executable, '-EsB', '-c', child_code, str(root/'scripts/wave'),
+                    str(root/'scripts'), *fourth_args]
+            resume_args = ['resume-assigned', *fourth_args]
+            with launch(args, stderr=subprocess.PIPE, text=True) as owner:
+                try:
+                    notice = owner.stderr.readline()
+                    assert notice.startswith('queued '), notice
+                    assert owner.stderr.readline().startswith('queue waiter ')
+                    reject(lambda: controller.dispatch(resume_args))
+                    pending = addition_queue.waiting(parent)
+                    assert pending == [ticket, notice.split()[1]]
+                finally:
+                    owner.kill()
+                    owner.wait()
+            with patch.object(queue_supervisor.subprocess, 'Popen', capture):
+                fourth = pool.submit(controller.dispatch, resume_args)
+                spawned.get(timeout=10)
+                assert addition_queue.waiting(parent) == pending
             fifth, cancel = enqueue('fifth', 3)
             assert frames(url,['Task third','Task fourth','Task fifth'])
             other = subprocess.run([sys.executable, '-B', str(root/'scripts/ccc_preview.py'),
@@ -165,6 +192,8 @@ def exercise(home, root, url):
             assert frames(url,[])
             assert final['run'].endswith('/addition-3')
             assert integrate(final)()['delivery']=='confirmed'
+            reject(lambda: controller.dispatch(resume_args))
+            reject(lambda: controller.dispatch(['queue-assigned', *fourth_args]))
         state = controller.dispatch(['status',str(parent)])
         assert len(state['additions'])==3 and not state['waiting']
         reject(first)

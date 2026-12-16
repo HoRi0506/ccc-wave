@@ -4,7 +4,7 @@ import re
 import sys
 
 from completion import locked, persist
-from plan import digest, load, require
+from plan import digest, load, require, save
 from queue_policy import decision
 from queue_display import publish
 
@@ -55,18 +55,29 @@ def can_start(parent, plan, active, rank):
     return decision(rank, 1 + int(active), capacity, (parent/'STOP').exists())
 
 
-def attach(parent, child, enqueue):
+def attach(parent, child, enqueue, resume=False):
+    from queue_lease import lease
+    from extensions import admission
+    ticket = digest(child)
+    with locked(parent):
+        head, _ = admission(parent, child)
+        count, pending = index(parent)
+        require(resume or count + len(pending) < 8, 'extension limit')
+        guard = lease(parent, ticket, head, pending, resume)
+    try:
+        return _attach(parent, child, enqueue, ticket, head, resume)
+    finally:
+        guard.close()
+
+
+def _attach(parent, child, enqueue, ticket, expected_head, registered):
     from extensions import admission, latest, reserve
     from queue_supervisor import await_slot
     from assigned_run import recheck
-    ticket = digest(child)
-    registered = False
-    expected_head = None
     while True:
         with locked(parent):
             head, plan = admission(parent, child)
-            require(not registered or head == expected_head, "parent changed while waiting")
-            expected_head = head
+            require(head == expected_head, "parent changed while waiting")
             count, pending = index(parent)
             if registered:
                 require(ticket in pending, 'queued assignment withdrawn or already started')
@@ -86,6 +97,7 @@ def attach(parent, child, enqueue):
                 require(roles == child['roles'] and digest(originals) == child['originals'],
                         'queued assignment changed')
                 target = reserve(parent, child, head, plan)
+                save(parent/('.queue-' + ticket)/'admitted.json', target.name)
                 store(parent, count+1, pending[1:])
                 publish(parent, pending[1:])
                 return target
