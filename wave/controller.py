@@ -56,6 +56,15 @@ def dispatch(args, *, watch_id=None):
         return result
     folder = Path(tail[0])
     private(folder)
+    if action == 'recover-assigned' and len(tail) == 2:
+        from auto_recovery import resume
+        return resume(folder, tail[1])
+    if action == 'queue-clean-preview' and len(tail) == 1:
+        from queue_cleanup import cleanup
+        return cleanup(folder)
+    if action == 'queue-clean' and len(tail) == 2:
+        from queue_cleanup import cleanup
+        return cleanup(folder, tail[1])
     if action == 'status' and len(tail)==1:
         from run_events import snapshot
         result = snapshot(folder)
@@ -101,7 +110,7 @@ def main(args):
         print('wave resolve-docs OWNER/REPO | preview-graph JSON | preview-grouping PLAN | policy | ready-assigned/run-assigned PLAN TABLE SHA RUN | roles [ID] | assign PLAN | check-assign PLAN TABLE SHA | scan ROOT | query ROOT FILE OP LINE COLUMN | checks ROOT FILE... | '
               'merge LEVEL JSON... | ready/run PLAN NEW_RUN | go RUN HEAD | '
               'archive-list RUN... | archive-preview RUN DAYS | archive-copy RUN DAYS SNAPSHOT NEW_FILE | archive-restore FILE SHA256 NEW_DIR | '
-              'status RUN | await-change RUN SEQ | sync RUN | await-children RUN | recover RUN | replan-ready/replan PLAN PREVIOUS_RUN | '
+              'watch-go RUN HEAD | recover-assigned RUN HEAD | queue-clean-preview RUN | queue-clean RUN SHA | status RUN | await-change RUN SEQ | sync RUN | await-children RUN | recover RUN | replan-ready/replan PLAN PREVIOUS_RUN | '
               'test-trusted RUN HEAD RESULT_HASH | test-additions-trusted RUN HEAD | finish RUN HEAD RESULT_HASH clear/anchor')
         return 0
     direct = {'scan':'language','query':'language','checks':'checks','merge':'research'}
@@ -147,6 +156,9 @@ def main(args):
         if args[0] in ('status','await-change','await-runner'):
             print(json.dumps(dispatch(args)))
             return 0
+        if args[0] == 'watch-go':
+            from auto_recovery import supervise
+            return supervise(args[1:])
         if args[0] == 'watch-assigned':
             from queue_watch import supervise
             return supervise(args[1:])

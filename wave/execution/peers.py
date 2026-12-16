@@ -55,6 +55,8 @@ class Peers:
                 self.turns[lane]=turn
         from pulse import initialize
         initialize(self.live, prior, snapshot['plan'])
+        if snapshot.get('automatic_recovery'):
+            self.live.data['pulse']['automatic_recovery'] = True
         if 'extension' in snapshot:
             from extensions import check_parent
             from cgo_live import request_id

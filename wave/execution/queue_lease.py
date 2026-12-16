@@ -2,6 +2,7 @@
 from contextlib import ExitStack
 import os
 import re
+import secrets
 
 from completion import locked, persist
 from queue_recovery import classify
@@ -41,6 +42,8 @@ def lease(parent, ticket, head, pending, resume, watch_id=None):
             if resume:
                 require(load(watch) == watch_id, 'queue registration changed')
         # Invalidate stale supervisors even on manual recovery.
+        persist(path/'registration.json', dict(generation=secrets.token_hex(16),
+                watcher=os.getppid() if watch_id and not resume else None))
         persist(watch, None if resume else watch_id)
         return guard.pop_all()
 

@@ -40,7 +40,7 @@ def brief(plan, roles, head):
 
 
 def ready(plan, folder, *, revised=False, assignment=None,
-          extend=False, enqueue=False, resume_queue=False, watch_id=None):
+          extend=False, enqueue=False, resume_queue=False, watch_id=None, recovery_head=None):
     source = plan
     labels = for_plan(plan)
     plan = {k:v for k,v in plan.items() if k != "titles"}
@@ -61,7 +61,7 @@ def ready(plan, folder, *, revised=False, assignment=None,
             snapshot['single_review'] = True
     if revised:
         from recovery import reserve
-        folder = reserve(folder, snapshot)
+        folder = reserve(folder, snapshot, recovery_head)
     head = digest(snapshot)
     save(folder/'plan.json', snapshot)
     with owner(folder, snapshot, 'ready'):

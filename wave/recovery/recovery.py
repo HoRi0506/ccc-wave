@@ -65,13 +65,13 @@ def refresh_interruption(folder, snap):
         peers.event('result','anchor')
 
 
-def reserve(folder, snapshot):
+def reserve(folder, snapshot, recovery_head=None):
     from completion import locked
     with locked(folder):
-        return _reserve(folder, snapshot)
+        return _reserve(folder, snapshot, recovery_head)
 
 
-def _reserve(folder, snapshot):
+def _reserve(folder, snapshot, recovery_head=None):
     previous, frame, target = inspect_run(folder)
     from child_watch import outstanding
     require(not outstanding(folder), 'provider still running; recover after exit')
@@ -84,6 +84,10 @@ def _reserve(folder, snapshot):
     retry(folder, previous, snapshot)
     from reuse import inspect
     reuse = inspect(folder,previous,frame,snapshot)
+    if recovery_head is not None:
+        from auto_recovery import check_retry
+        check_retry(folder, previous, frame, reuse, recovery_head)
+        snapshot['automatic_recovery'] = True
     if reuse:
         snapshot['assignment']['carry'] = reuse[0]
     snapshot.update(revision=frame['revision'] + 1, previous_head=digest(previous))

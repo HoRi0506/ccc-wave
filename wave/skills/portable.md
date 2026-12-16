@@ -22,6 +22,8 @@
 - 대기 시 출력된 queued 식별값과 PLAN·TABLE·SHA를 보존한다. W status 부모RUN의 waiting은 대기 순서다. 상황판은 공개 작업명과 Queued 순번만 표시한다. 대기 표시 자체로 프로세스 생존이나 실행 성공을 판단하지 않는다. 대기 중 취소는 같은 대화에서 W withdraw 부모RUN 식별값으로 한다. 이미 실행된 작업은 취소되지 않는다. 알림용 자식만 강제 종료되면 원래 명령이 같은 대기표와 부모 판본을 확인하고 한 번 자동 재연결한다. 모델을 다시 호출하지 않는다. 감시 명령은 대기 명령 자체가 SIGKILL로 사라져도 같은 등록 건에 한해 한 번 자동 복구한다. 정상 종료·취소·모델 실행 후에는 자동 재호출하지 않는다. 감시 명령까지 종료되면 W status 부모RUN의 waiting과 같은 순서인 queue_states를 확인한다. waiting은 소유 중, hold와 admitted는 재개 금지다. recoverable인 기존 대기표에만 W resume-assigned PLAN TABLE SHA 부모RUN으로 같은 배정만 재개한다. 다른 명령이 소유 중이거나 이미 시작·철회된 경우 재개하지 않는다. 모델이 시작된 뒤 중단된 작업에는 이 명령을 쓰지 않는다. 입력이 달라졌다면 기존 대기 항목을 철회하고 다시 계획한다. 고정 시간 종료나 주기적 조회를 하지 않는다.
 - W status 부모RUN의 additions에서 추가 RUN과 상태를 확인한다. 각 추가 RUN의 결과도 따로 검토하고 아래 test-trusted와 finish를 적용한다. 실패하면 추가 RUN에서 회수·재계획한다. 부모와 모든 추가 결과를 함께 검토하고 신뢰한 경우에만 W test-additions-trusted 부모RUN 부모HEAD로 임시 복사본에서 합본을 시험한다. verified인 경우에만 부모를 clear로 마무리한다. 자동 원본 반영은 없다.
 
+- 대기표 정리를 요청받으면 W queue-clean-preview 부모RUN으로 소유자와 감시자가 없는 대기 순번을 확인한다. 철회할 작업인지 확인하고 W queue-clean 부모RUN SHA로 해당 목록만 철회한다. SHA는 방금 확인한 미리보기의 sha256이다. 바뀌면 다시 확인하며 재개할 요청을 자동 삭제하지 않는다. 이미 시작한 작업이나 이전 실행 기록은 건드리지 않는다.
+
 ## 개발 작업의 역할 배정과 실행
 
 일반 코드 계획은 작업 최대 8개를 아래 순서로 배정한다. 기존 형식으로 시작한 요청과 조사는 기존 절차를 따른다. 각 작업은 독립적으로 검수할 수 있는 작은 결과물 하나와 명확한 완료 조건을 갖게 한다. 독립 작업은 병렬로 시작한다. 일반 코드 계획에서 선행 결과가 꼭 필요한 경우 같은 계획에 depends_on을 명시한다. 검수 통과한 최종 변경 파일만 후속 작업자와 검수자에게 읽기 전용으로 전달된다. 선행 실패 시 후속 호출은 없다. 통합 시험은 전체 작업 이후다. workbench는 의존 실행을 지원하지 않는다.
@@ -31,7 +33,8 @@
 3. availability는 사용자가 선언한 작업 자격이다. 기본 unknown은 기존 우선순위를 유지한다. 1순위 unavailable, 2순위 ready, allow_fallback true가 모두 충족되어야 계획 단계에서 대체한다. 검수와 Odyssey는 계속 필요하다. 실행 중 전환하지 않는다. 실제 로그인이나 잔여량을 보증하지 않는다.
 4. 작은 구현 작업이 둘 이상이면 배정 전에 W preview-grouping PLAN으로 통합 후보와 호출 상한을 비교한다. 모델 호출은 없다. 같은 폴더·확장자·완료 조건·작업자·검수자이고 의존 관계 없는 단일 파일 작업만 두 개씩 제안한다. 질문은 각각 2000자 이하, 두 파일 본문·질문·완료 조건 합계는 8192바이트 이하다. 호출 상한은 비용 보장이 아니다. 목표가 다르거나 별도 검수·병렬 속도가 중요하면 분리를 유지한다. 같은 결과물의 일부로 함께 검증할 수 있을 때만 메인이 양쪽 요구와 파일·시험을 모두 보존해 새 계획과 제목을 작성한다. 기존 승인과 배정표를 재사용하지 않는다.
    W assign PLAN의 JSON 출력을 프로젝트 밖의 새 비공개 TABLE 파일에 보관한다. 출력의 sha256을 SHA로 유지한다. W check-assign PLAN TABLE SHA는 사전 대조다. 미리보기만 요청했다면 여기서 끝낸다. 이 단계까지 모델을 호출하지 않는다.
-5. 아래 실행 원칙에 따라 담당자·검수자·범위·예산을 알리고 상황판을 연결한다. cready와 crdy는 W ready-assigned PLAN TABLE SHA RUN으로 Odyssey 검토를 받는다. cgo는 W go RUN HEAD로 이어간다. ccc는 W run-assigned PLAN TABLE SHA RUN으로 연속 실행한다. TABLE의 SHA와 승인된 HEAD는 다르다. 실행기는 대화·원본·정책·지침과 승인 기록을 재대조하고 각 호출에 해당 역할 지침을 전달한다.
+5. 아래 실행 원칙에 따라 담당자·검수자·범위·예산을 알리고 상황판을 연결한다. cready와 crdy는 W ready-assigned PLAN TABLE SHA RUN으로 Odyssey 검토를 받는다. 일반 개발 배정 2~8개의 첫 판본은 cgo에서 W watch-go RUN HEAD로 이어가고 ccc에서는 ready-assigned 직후 watch-go를 실행한다. 그 외에는 cgo는 W go RUN HEAD, ccc는 W run-assigned PLAN TABLE SHA RUN을 사용한다. TABLE의 SHA와 승인된 HEAD는 다르다. 실행기는 대화·원본·정책·지침과 승인 기록을 재대조하고 각 호출에 해당 역할 지침을 전달한다.
+   - watch-go는 실행기가 SIGKILL로 중단되고 일부 검수 결과가 검증된 경우 하위 실행 종료를 확인한 후 동일 배정으로 새 판본의 Odyssey 검토와 남은 작업을 한 번 진행한다. 이 추가 예산도 시작 전에 알린다. recovered_from이 있으면 반환한 run과 head로 전환하고 자동 재계획 1회를 사용한 것으로 처리한다. 후보 검토·test-trusted·finish는 그대로 필요하다. 감시자가 없었던 실행은 명시적 복구 지시가 있을 때만 W recover-assigned RUN HEAD로 같은 조건을 검사한다. 거절되면 자동 재시도하지 않는다.
 6. 아래와 같은 회수·통합·완료 절차를 따른다. 같은 요청의 재계획은 새 TABLE과 SHA를 만들고 W replan-assigned PLAN TABLE SHA 현재RUN 또는 W replan-ready-assigned PLAN TABLE SHA 현재RUN으로 한다. 기존 재계획 횟수 제한을 유지한다.
 
     {"mode":"code","level":"full","root":"/absolute/project","repair":true,"tasks":[{"id":"sort","kind":"repair","size":"large","question":"정렬 문제 수정","done":"동일 키 순서 보존","files":["sort.py"]},{"id":"cases","kind":"tests","size":"small","question":"동일 키 회귀 시험","done":"실패와 성공 조건 검증","files":["test_sort.py"]}]}

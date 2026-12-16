@@ -36,6 +36,7 @@ def supported(endpoint, live=None):
                         live.supports_prior = reply.getheader('X-CCC-Prior') == '1'
                         live.supports_costs = reply.getheader('X-CCC-Costs') == '1'
                         live.supports_tests = reply.getheader('X-CCC-Tests') == '1'
+                        live.supports_recovery = reply.getheader('X-CCC-Recovery') == '1'
                         live.supports_carried = reply.getheader('X-CCC-Carried') == '1'
                         live.supports_briefs = reply.getheader('X-CCC-Briefs') == '1'
                     return 6
@@ -65,6 +66,8 @@ def _project(live):
     if pulse:
         pulse = dict(pulse)
         pulse.pop('measured_cost_calls',None)
+        if not getattr(live, 'supports_recovery', False):
+            pulse.pop('automatic_recovery', None)
         if not getattr(live,'supports_extensions',False):
             pulse.pop('parent',None)
         if not getattr(live,'supports_cache',False) or getattr(live,'supports_pulse',0)!=6:

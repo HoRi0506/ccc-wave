@@ -46,6 +46,10 @@ def interrupt(home, blocked, phase):
             with launch(command, stdin=int(os.environ['GATE_FD']), start_new_session=True):
                 started.set()
                 passed.wait()
+                if os.environ.get('TEST_AUTO_RECOVERY'):
+                    import signal
+                    os.kill(os.getpid(), signal.SIGKILL)
+                    signal.pause()
                 os._exit(37)
         if stage == 'work' and lane != blocked:
             started.wait()
@@ -105,6 +109,24 @@ def crash_and_collect(home, blocked, phase, ready):
     assert released['next_run'] == str(folder/'revision-2')
 
 
+def supervise_exit(home, blocked, phase, head):
+    import ccc_preview, controller, contextlib, io
+    fixture = home/'crash.py'
+    fixture.write_text(
+        "import os,sys\nfrom pathlib import Path\n"
+        f"sys.path.insert(0,{str(Path(__file__).parent)!r})\n"
+        "from installed_parallel_exit import interrupt\n"
+        "gate,release=os.pipe()\nos.environ['GATE_FD']=str(gate)\n"
+        f"interrupt(Path({str(home)!r}),{blocked},{phase!r})\n")
+    out = io.StringIO()
+    with patch.object(ccc_preview, '__file__', str(fixture)), contextlib.redirect_stdout(out):
+        code = controller.main(['watch-go',str(home/'run'),head])
+    assert code == 0, (code, out.getvalue())
+    result = json.loads(out.getvalue())
+    assert result['recovered_from'] == 1
+    return result
+
+
 def exercise(home, binary, count, blocked, phase):
     setup(home)
     subprocess.run([binary, 'setup'], check=True, stdout=subprocess.DEVNULL)
@@ -134,18 +156,32 @@ def exercise(home, binary, count, blocked, phase):
 
     with patch.object(flow, 'images', return_value=[]), patch.object(cgo_peer, 'invoke', invoke):
         old = ready('ready-assigned')
-        crash_and_collect(home, blocked, phase, ready)
+        auto = os.environ.get('TEST_AUTO_RECOVERY')
+        if not auto:
+            crash_and_collect(home, blocked, phase, ready)
         previous = {stage: (folder/f'{stage}-{completed}.json').read_bytes()
-                    for stage in ('work', 'review')}
+                    for stage in ('work', 'review')} if not auto else {}
         calls.clear()
-        revised = ready('replan-ready-assigned')
+        if auto:
+            revised = supervise_exit(home, blocked, phase, old['head'])
+            previous = {stage:(folder/f'{stage}-{completed}.json').read_bytes()
+                        for stage in ('work', 'review')}
+            assert load(Path(revised['run'])/'frame.json')['pulse']['automatic_recovery']
+            try:
+                controller.dispatch(['recover-assigned',str(folder),old['head']])
+            except ValueError:
+                pass
+            else:
+                raise AssertionError('second recovery admitted')
+        else:
+            revised = ready('replan-ready-assigned')
         current = Path(revised['run'])
         assert current == folder/'revision-2' and revised['head'] != old['head']
         if count == 2:
             assert revised.get('reused_lane') == completed, revised
         else:
             assert revised.get('reused_lanes') == [completed], revised
-        result = flow.go(current, revised['head'])
+        result = revised if auto else flow.go(current, revised['head'])
         # Display rows for carried work must not be new provider calls.
         for stage, raw in previous.items():
             name = f'{stage}-{completed}.json'
