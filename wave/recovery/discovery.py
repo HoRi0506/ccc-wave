@@ -89,7 +89,7 @@ def inspect(path, root):
                 next_action='status' if waiting else 'recover')
 
 
-def discover(project):
+def discover(project, token=None):
     require(session(), 'missing session')
     root = Path(project).resolve(strict=True)
     require(root.is_dir(), 'expected project folder')
@@ -103,10 +103,25 @@ def discover(project):
             if len(items) >= 64:
                 return dict(state='anchor', reason='too many records', model_calls=0)
             try:
-                items.append(inspect(path, root))
+                item = inspect(path, root)
+                if item['state'] != 'done':
+                    frame_path = Path(item['run']) / 'frame.json'
+                    if os.path.lexists(frame_path):
+                        frame = load(frame_path)
+                        require(frame['revision'] == item['revision'] and frame['demo'] is False,
+                                'unexpected frame')
+                        item['token'] = f"{frame['id']}:{item['revision']}"
+                items.append(item)
             except INVALID:
                 items.append(dict(state='unknown'))
     candidates = [item for item in items if item['state'] != 'done']
-    selected = choose([item['state'] for item in candidates])
+    if token is None:
+        selected = choose([item['state'] for item in candidates])
+    else:
+        from recovery_target import match_target
+        selected = match_target(candidates, token)
+        if selected is None:
+            return dict(state='anchor', reason='target missing, active or ambiguous',
+                        selected=None, model_calls=0)
     state = 'found' if selected is not None else ('inspect' if candidates else 'empty')
     return dict(state=state, candidates=candidates, selected=selected, model_calls=0)

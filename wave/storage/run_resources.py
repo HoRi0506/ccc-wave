@@ -46,7 +46,8 @@ def report(folder):
     from run_snapshot import private_dir
     private_dir(folder)
     require((folder/'plan.json').is_file() and (folder/'frame.json').is_file(), 'expected run')
-    usage, peaks = [], []
+    from cache_report import cache_report
+    usage, peaks, providers = [], [], []
     count = size = allocated = samples = 0
     pending = [folder]
     visited = 0
@@ -57,6 +58,7 @@ def report(folder):
                               and (path/'plan.json').is_file()):
             if (path/'frame.json').is_file():
                 pulse = load(path/'frame.json').get('pulse', {})
+                providers.append(pulse.get('provider_cache'))
                 usage.append(dict(zip(('input','output','cached'), pulse.get('usage', []))))
                 if 'rss_sample' in pulse:
                     peak, n = pulse['rss_sample']
@@ -74,5 +76,6 @@ def report(folder):
                 size += info.st_size
                 allocated += info.st_blocks * 512
     return dict(state='observed', runs=len(usage), tokens=totals(usage),
+                provider_cache=cache_report(providers),
                 sampled_max_tree_rss_bytes=max(peaks,default=None), samples=samples,
                 files=count, bytes=size, allocated_bytes=allocated, model_calls=0)

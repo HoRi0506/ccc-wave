@@ -82,10 +82,10 @@ def plan_for(root, count):
                 titles=['개발','중단 복구']+[f'작업 {i+1}' for i in range(count)])
 
 
-def lookup(home, thread='parallel-exit'):
+def lookup(home, thread='parallel-exit', token=None):
     preview = home/'Library/Application Support/CCC/wave/current/scripts/ccc_preview.py'
     raw = subprocess.check_output([sys.executable, '-EsB', str(preview), 'wave',
-                                   'discover', str(home/'project')],
+                                   'discover', str(home/'project'), *([token] if token else [])],
                                   env=dict(os.environ, CODEX_THREAD_ID=thread))
     return json.loads(raw)
 
@@ -123,6 +123,10 @@ def crash_and_collect(home, blocked, phase, ready):
     report = lookup(home)
     assert report['state'] == 'found' and report['selected'] == 0, report
     assert report['candidates'][0]['run'] == str(folder)
+    token = report['candidates'][0]['token']
+    assert lookup(home, token=token)['state'] == 'found'
+    assert lookup(home, token=token[:-1]+'2')['state'] == 'anchor'
+    assert lookup(home, 'foreign', token)['state'] == 'anchor'
     assert released['next_run'] == str(folder/'revision-2')
 
 
