@@ -86,7 +86,7 @@ Only the previously managed internal helper link is removed. Unrelated skills ar
 
 ## Inside this release
 
-[Launcher source](../src) · [Locked dependencies](../Cargo.lock) · [Third-party notices](../THIRD_PARTY.txt)
+[Launcher source](../src) · [Locked dependencies](../Cargo.lock) · [Third-party notices](licenses/THIRD_PARTY.txt)
 
 Cargo builds the Rust launcher. It embeds the versioned arm64 runtime archive, which includes precompiled engine tools, Python helpers and skill definitions. The engine development tree is maintained separately. Earlier numbered releases use a different installation layout.
 
