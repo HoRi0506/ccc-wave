@@ -65,6 +65,13 @@ def describe(root, selected=()):
         elif name in selected:
             raise ValueError('selection changed; check tools again')
     report = dict(project=str(root),scan=scan,tools=rows,selected=sorted(selected),actions=actions)
+    if not selected and 'python3' in names:
+        from project_environment import preview
+        try:
+            report['project_environment'] = preview(root)
+        except (ValueError, OSError, RuntimeError):
+            report['project_environment'] = dict(state='anchor', actions=[],
+                                                 reason='inspect local environment')
     if actions:
         # Bind consent to resolved installers as well as project, scope, and ordered argv.
         report['installers'] = {}
@@ -143,7 +150,13 @@ def main(args):
             print(json.dumps(dict(selection=scope.public(record),projects=reports),ensure_ascii=False))
             return 2 if failed else 0
         scope.allowed(root,record)
-        if action == 'tools':
+        if action == 'install-tools' and len(tail)==2 and tail[1]=='project-env':
+            from project_environment import install
+            result = install(root,tail[0])
+        elif action == 'tools' and tail==['project-env']:
+            from project_environment import preview
+            result = preview(root)
+        elif action == 'tools':
             result = describe(root,tail)
         elif action == 'verify-tools':
             result = verify(root,tail)

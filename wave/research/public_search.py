@@ -31,7 +31,7 @@ def _read(host, path, *, plain=False):
     conn = HTTPSConnection(host, timeout=15)
     try:
         conn.request('GET', path, headers={
-            'User-Agent': 'CCC-Wave/0.0.13 (https://github.com/HoRi0506/ccc-wave)',
+            'User-Agent': 'CCC-Wave/0.0.14 (https://github.com/HoRi0506/ccc-wave)',
             'Accept': 'text/plain' if plain else 'application/json', 'Accept-Encoding': 'identity'})
         with conn.getresponse() as response:
             require(response.status == 200, 'public catalog request failed')

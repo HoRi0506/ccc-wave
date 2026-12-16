@@ -11,15 +11,15 @@ install_wave() {
     umask 077
     original_path=$PATH
     export PATH=/usr/bin:/bin:/usr/sbin:/sbin
-    version=0.0.13
+    version=0.0.14
     [ "$(uname -s)" = Linux ] || fail 'Use install.sh for macOS.'
     case "$(uname -m)" in
         aarch64|arm64)
             arch=arm64
-            sha=46189763a34bedd143b6a7b3b9172d1aa5a1bcedcda624a114c76b0e710fe49c ;;
+            sha=9fabba46411c7bf3c38b0b004193ed3578a7e287484be76a46f6e184f37ebd02 ;;
         x86_64)
             arch=x86_64
-            sha=bc8bc1d7dd098b1b45e8882685a9d149b4204208dde957ab5a3967c1c38b4598 ;;
+            sha=18632835f2739ca1e9d21e6013afe9fabded52d59e55fb4937967c4f0727c69a ;;
         *) fail 'Linux ARM64 or x86-64 required.' ;;
     esac
     base=https://github.com/HoRi0506/ccc-wave/releases/download/wave-cli-$version
@@ -75,10 +75,27 @@ PY
     "$work/ccc-wave" setup
     mv -fT "$work/ccc-wave" "$dest"
     "$dest" --version
-    if [ "$(PATH=$original_path command -v ccc-wave || true)" != "$dest" ]; then
-        echo 'To select this CLI, add the following line to your shell profile:'
+    # Ubuntu adds ~/.local/bin on login. Never replace an existing command.
+    /usr/bin/python3 -EsB - "$dest" <<'PYTHON'
+import os, stat, sys
+from pathlib import Path
+directory = Path.home()/'.local/bin'
+try:
+    directory.mkdir(mode=0o700, exist_ok=True)
+    info = directory.lstat()
+    if stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid() and not info.st_mode & 0o022:
+        (directory/'ccc-wave').symlink_to(sys.argv[1])
+except FileExistsError:
+    pass
+except OSError:
+    print('Could not add optional ~/.local/bin link. Use the full path below.')
+PYTHON
+    selected=$(PATH=$original_path command -v ccc-wave || true)
+    if [ "$(readlink -f -- "$selected" 2>/dev/null || true)" != "$dest" ]; then
+        echo 'For this shell or your shell profile:'
         echo 'export PATH="$HOME/.local/ccc-wave/bin:$PATH"'
     fi
+    echo 'Check this installation with "$HOME/.local/ccc-wave/bin/ccc-wave" doctor'
     echo 'Restart Codex and select CCC Wave.'
 }
 

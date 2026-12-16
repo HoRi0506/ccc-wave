@@ -64,6 +64,12 @@ def inspect(folder, old, frame, new):
         return None
     count = len(old['roles'])
     lanes,failed = selection(record,frame['rows'],count)
+    resumed_pending = False
+    if not lanes and count == 2 and frame.get('pulse',{}).get('interruption') == 1:
+        from pending_carry import approved_before_dispatch
+        lane = approved_before_dispatch(folder, old, frame, schedule(record,count))
+        if lane:
+            lanes, failed, resumed_pending = (lane,), set(), True
     if not lanes or not same_contract(old,new,failed):
         return None
     require(not any(os.path.lexists(folder/name) for name in
@@ -81,6 +87,8 @@ def inspect(folder, old, frame, new):
         return binding,candidates
     lane = lanes[0]
     candidate,receipts,turn = check(folder,old,originals,dict(files={}),frame['calls'],True,only=lane)
+    if resumed_pending:
+        require(len(receipts) == frame['calls'], 'unaccounted calls before pending lane')
     binding = dict(lane=lane,revision=frame['revision'],candidate=digest(candidate),
                    evidence=digest([head,frame,receipts]))
     if turn:

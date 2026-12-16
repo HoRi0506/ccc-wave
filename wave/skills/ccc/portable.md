@@ -1,4 +1,4 @@
-# CCC Wave 0.0.13 · 조사와 다중 언어
+# CCC Wave 0.0.14 · 조사와 다중 언어
 
 현재 GPT가 요청과 작업표를 관리한다. 조사에는 프로젝트가 필요 없다. 다른 프로젝트의 설정을 가져오지 않는다. 전용 명령 W는 다음 설치 경로다. PATH의 이전 실행기를 사용하지 않는다.
 
@@ -10,7 +10,14 @@
 
 ## 설정과 탐색
 
+혼합 프로젝트에서는 W scan과 W check-assign의 test_readiness를 확인한다. missing은 선택 루트의 누락 항목, confirm은 직접 확인할 테스트다. 파일 존재만으로 통과를 주장하지 않는다. C/C++는 CMake와 CTest 등록을, Java는 루트 빌드와 테스트를 먼저 확인한다. ctest.hints는 직접 등록과 하위 폴더, 동적 등록 단서만 구분한다. limited이면 경로와 탐색 범위를 확인하고 동적 등록은 신뢰한 빌드 후 CTest 실행 결과로 판단한다. 구문 검사만 가능한 혼합 배정은 실행 전에 보완한다. 테스트 도구나 설정을 확인하려고 신뢰하지 않은 빌드 스크립트를 실행하지 않는다.
+
+여러 파일에 걸친 작업은 계획 전에 W preview-map ROOT BYTES 필수파일... -- 후보파일... 로 명시한 파일 간 관계를 살핀다. BYTES는 원문 바이트 예산이며 필수 파일은 예산을 초과해도 남긴다. 결과는 어휘 기반 추정이다. uncertain 또는 누락 가능성이 있으면 검색과 preview-symbol로 대조한다. 한도는 128개, 파일당 80 KiB, 합계 2 MiB다. 승인된 계획을 자동으로 변경하지 않는다.
+
+Python 단일 폴더에서 계획 전에 W preview-context ROOT 필수파일... -- 후보파일... 로 직접·간접 import를 확인한다. ROOT는 선택한 프로젝트 절대 경로이고 나머지는 상대 경로다. 128개, 총 2 MiB, 파일당 80 KiB까지다. 필수 파일에는 작업 대상과 필요한 테스트·진입점을 포함한다. suggested는 읽기 후보, review_before_omitting은 제외 전 확인할 목록이다. 목록 밖 의존성·동적 로딩·등록 방식은 놓칠 수 있어 검색과 심볼 참조로 대조한다. uncertain이면 모두 유지한다. 해시가 바뀌면 다시 검사한다. 자동 제외, 승인된 범위 변경, 쓰기 권한 추가에 사용하지 않는다.
+
 - csetup은 비 Rust 또는 혼합 프로젝트에서 W scan ROOT와 설치된 ccc_preview.py csetup dashboard를 사용한다. Rust init-paired를 강제하지 않는다. 모델과 로그인 성공을 추정하지 않는다. 계정 연결 확인은 사용자 요청이 있을 때만 한다.
+- 신뢰한 Rust, C, C++, Java 등에서 파일 범위를 정할 때 W preview-symbol ROOT 상대파일 줄 열 -- 후보파일... 을 사용한다. 언어 서버가 프로젝트 설정과 빌드 도구를 실행할 수 있다. 줄과 UTF-16 열은 1부터다. 대상 포함 128개, 총 2 MiB, 파일당 80 KiB까지 지정한다. semantic은 LSP 참조, additional은 추가 검색 후보이며 limited이면 나머지 전체를 유지한다. lexical_engine은 rg 또는 text다. review_before_omitting도 빌드·테스트·간접 의존성을 확인한 후 판단한다. 필수 파일을 자동 제외하지 않는다. 해시가 바뀌면 다시 조회한다.
 - 신뢰한 프로젝트에서 W query ROOT 상대파일 definition|references|hover|symbols 줄 열로 필요한 위치만 조회한다. 줄과 UTF-16 열은 1부터다. lsp는 의미 기반이며 rg/text는 단순 검색이다. 실행 파일이 없으면 자동 설치하지 않는다. 언어 서버는 프로젝트 설정과 빌드 도구를 실행할 수 있다.
 - 실행 전 계약, 반대 플랫폼 검수자, 선택 파일, 검증 범위, 예상 호출을 알린다. 이번 미리보기의 고정 역할은 codex GPT-6.1 Sol high, claude Opus 5.5 medium이고 검수는 반대 플랫폼 xhigh 또는 high다. 사용자 요구나 계정과 맞지 않으면 anchor. 메인이 임의로 대체하지 않는다.
 
@@ -34,7 +41,8 @@
 - 상황판 Requests에서 선택한 복구 코드(16자리 소문자 16진수:판본)를 전달받으면 해당 대화에서 W discover ROOT ID:REV로 다시 대조한다. 명시한 코드가 일치하지 않으면 다른 작업으로 대체하지 않는다. found여도 status와 실제 요청 내용을 확인한다. 복구 점검 요청만으로 실행하거나 다시 배정하지 않는다.
 0. 앱 재시작을 포함해 개발 작업 진입 시 선택한 프로젝트마다 W discover ROOT를 먼저 실행한다. 새 버전에서 등록한 동일 대화·프로젝트의 배정 실행만 조회한다. empty이면 기존 절차를 따른다. inspect이면 status로 실행 중인 작업을 확인하고 여러 후보나 불명확한 기록을 임의로 선택하지 않는다. found이면 selected가 가리키는 RUN의 W status RUN과 기존 요청 내용을 대조한다. 같은 작업을 이어갈 때만 아래 중단 회수 절차를 따른다. 탐색만으로 실행·재배정·반영하지 않는다.
 1. W policy로 설정 경로·기본값·현재값을 확인한다. W roles로 역할 6종의 요약을 조회한다. 본문은 W roles ID로 필요한 역할만 읽는다. 사용자가 설정 변경을 요청하면 ~/Library/Application Support/CCC/worker-policy.json에 defaults 객체 전체를 기준으로 수정하고 W policy로 재검사한다. 인증값은 넣지 않는다. 기존 파일은 임의로 덮어쓰지 않는다.
-2. 메인 GPT가 기본 개발 계획에 titles와 작업별 id, kind(implement, repair, tests), size(small, large), done을 명시한다. depends_on은 선행 작업 ID 목록이다. provider가 있으면 해당 플랫폼을 우선한다. 기본 small은 Claude, large는 Codex다. tests는 테스트 작성자다. 작업자 리즈닝은 Codex와 Claude 순서로 high와 medium 또는 xhigh와 high 조합만 허용한다. 모델과 검수자 프로필은 현재 지원하는 두 CLI에 고정한다. 작업별 전문성·변경 위험·독립성·가용성을 먼저 고려한다. 두 플랫폼이 모두 적합한 병렬 작업은 provider를 명시해 Codex와 Claude로 분산한다. 한쪽으로 몰리면 배정 이유를 설명한다. 각 작업의 검수는 반대 플랫폼이 맡는다.
+2. W agent-skills에서 내부 스킬 설명만 확인한다. 새 배정형 개발 계획은 각 작업에 "skills":"auto"를 넣는다. 구체적인 필요가 있으면 대신 목록에 있는 ID를 최대 3개 지정한다. 설치본의 내부 스킬별 SKILL.md에서 선택된 지침만 배정 단계에서 질문에 포함되며 권한은 바뀌지 않는다. 기존 계획은 그대로 둔다.
+   메인 GPT가 기본 개발 계획에 titles와 작업별 id, kind(implement, repair, tests), size(small, large), done을 명시한다. depends_on은 선행 작업 ID 목록이다. provider가 있으면 해당 플랫폼을 우선한다. 기본 small은 Claude, large는 Codex다. tests는 테스트 작성자다. 작업자 리즈닝은 Codex와 Claude 순서로 high와 medium 또는 xhigh와 high 조합만 허용한다. 모델과 검수자 프로필은 현재 지원하는 두 CLI에 고정한다. 작업별 전문성·변경 위험·독립성·가용성을 먼저 고려한다. 두 플랫폼이 모두 적합한 병렬 작업은 provider를 명시해 Codex와 Claude로 분산한다. 한쪽으로 몰리면 배정 이유를 설명한다. 각 작업의 검수는 반대 플랫폼이 맡는다.
 3. availability는 사용자가 선언한 작업 자격이다. 기본 unknown은 기존 우선순위를 유지한다. 1순위 unavailable, 2순위 ready, allow_fallback true가 모두 충족되어야 계획 단계에서 대체한다. 검수와 Odyssey는 계속 필요하다. 실행 중 전환하지 않는다. 실제 로그인이나 잔여량을 보증하지 않는다.
 4. 작은 구현 작업이 둘 이상이면 배정 전에 W preview-grouping PLAN으로 통합 후보와 호출 상한을 비교한다. 모델 호출은 없다. 같은 폴더·확장자·완료 조건·작업자·검수자이고 의존 관계 없는 단일 파일 작업만 두 개씩 제안한다. 질문은 각각 2000자 이하, 두 파일 본문·질문·완료 조건 합계는 8192바이트 이하다. 호출 상한은 비용 보장이 아니다. 목표가 다르거나 별도 검수·병렬 속도가 중요하면 분리를 유지한다. 같은 결과물의 일부로 함께 검증할 수 있을 때만 메인이 양쪽 요구와 파일·시험을 모두 보존해 새 계획과 제목을 작성한다. 기존 승인과 배정표를 재사용하지 않는다.
    W assign PLAN의 JSON 출력을 프로젝트 밖의 새 비공개 TABLE 파일에 보관한다. 출력의 sha256을 SHA로 유지한다. W check-assign PLAN TABLE SHA는 사전 대조다. 미리보기만 요청했다면 여기서 끝낸다. 이 단계까지 모델을 호출하지 않는다.
@@ -137,8 +145,12 @@ Request USD는 같은 요청에서 앞선 판본과 현재까지 측정된 호�
 
 ## 실행 자원과 보관 정책
 - W resources RUN의 provider_cache는 플랫폼별 전체 입력 대비 캐시 읽기 비율이다. null은 관측 불충분이고 0%는 읽기 적중이 없는 경우다. written은 생성한 토큰 수이며 읽기 적중에서 제외한다. 미제공이나 이전 기록의 null을 0으로 간주하지 않는다.
+- cache_diagnosis는 플랫폼별 관측 상태다. reused는 읽기 발생, write_only는 읽기 없이 생성, unknown_writes는 읽기 0·생성량 미상, uncached는 둘 다 0, empty는 입력 0이다. uncached 수치는 입력에서 읽기를 뺀 값이며 fresh는 여기서 쓰기도 뺀 값이다. 미측정은 null이다. 단일 실행의 적중률로 캐시 장애나 비용 절감률을 판단하지 않는다.
 - W resources RUN은 선택한 실행과 하위 판본·추가 작업의 입력, 출력, 캐시 적중률, 파일 용량과 디스크 할당량을 집계한다. 측정 가능한 환경에서 CLI 입력 전달과 첫 출력 시점의 실행기 및 하위 프로세스 RSS 합계 중 최댓값을 표시한다. 공유 메모리 중복이 가능하며 별도 실행기 간 동시 합계나 상시 최대값이 아니다. 미계측은 null이다.
-- 사용자가 여러 완료 기록의 보관을 요청하면 W archive-batch 전용개인폴더 RUN... 으로 지정한 1~32건을 일괄 처리한다. csetup storage의 기간과 압축 보관 폴더 내용 크기 한도를 적용한다. 기본 30일·512MiB다. 최근·실행 중·보호 대상·기존 이름·한도 초과는 건너뛴다. 요청 순으로 선별하며 복사본을 검증한다. 기존 파일과 원본은 삭제하지 않는다. 기존 이름은 내용 검증을 뜻하지 않는다.
+- 사용자가 여러 완료 기록의 보관을 요청하면 W archive-batch 전용개인폴더 RUN... 으로 지정한 1~32건을 일괄 처리한다. csetup storage의 기간과 압축 보관 폴더 내용 크기 한도를 적용한다. 기본 30일·512MiB다. 최근·실행 중·보호 대상·기존 이름·한도 초과는 건너뛴다. 요청 순으로 선별하며 복사본을 검증한다. 기존 파일과 원본은 삭제하지 않는다. 기존 압축본은 해제한 내용과 원본의 파일별 해시를 대조한다. exists는 일치, unverified는 손상·불일치·확인 불가다. 확인 불가 파일은 덮어쓰지 않는다. totals의 source_bytes는 이번에 복사한 원본 크기, added_bytes는 새 압축본 크기, existing_bytes는 확인된 기존 압축본 크기다. 원본을 유지하므로 reclaimed_bytes는 항상 0이다.
+
+사용자가 지정한 완료 기록의 원본 정리까지 명시적으로 요청하고 csetup storage compact on을 설정한 경우만 W archive-compact 전용개인폴더 RUN... 을 사용한다. 먼저 archive-list로 확인한다. 최소 1일이 지난 1~32건을 대상으로 원본 해시와 실제 복원본이 일치하고 크기가 줄 때만 원본 JSON을 제거한다. 일반 archive-batch는 계속 복사만 한다. 세션 표식과 compacted.json은 유지한다. complete는 정리 완료, held는 원본 유지, incomplete는 중단으로 일부 원본이 남을 수 있다. 중단 시 재삭제하지 말고 compacted.json의 archive와 sha256으로 새 폴더에 archive-restore 한다. 압축본을 이동·삭제하지 않는다. net_reduction_bytes는 파일 내용 기준이며 실제 디스크 회수량은 미측정이다.
+
 
 ## 완료 기록 보관
 

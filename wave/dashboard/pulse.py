@@ -41,6 +41,7 @@ def supported(endpoint, live=None):
                         live.supports_counts = reply.getheader('X-CCC-Counts') == '1'
                         live.supports_recovery = reply.getheader('X-CCC-Recovery') == '1'
                         live.supports_carried = reply.getheader('X-CCC-Carried') == '1'
+                        live.supports_skills = reply.getheader('X-CCC-Skills') == '1'
                         live.supports_briefs = reply.getheader('X-CCC-Briefs') == '1'
                     return 6
                 return 5 if reply.getheader('X-CCC-Orchestrator') == '1' else 4
@@ -95,6 +96,8 @@ def _project(live):
                 limit = 39
             pulse['targets'] = [[d,20 if k>limit else k,n] for d,k,n in pulse['targets']]
     level = getattr(live,'supports_pulse',0)
+    if pulse and (level != 6 or not getattr(live,'supports_skills', False)):
+        pulse.pop('skills', None)
     if level == 6:
         if pulse is not None:
             fields = {'costs':'supports_costs', 'carried':'supports_carried', 'briefs':'supports_briefs',
@@ -109,6 +112,8 @@ def _project(live):
                     public['memory'] = memory
                     if len(live._encode()) > 8192:
                         del public['memory']
+            if 'skills' in public and len(live._encode()) > 8192:
+                del public['skills']
             if 'provider_cache' in public and len(live._encode()) > 8192:
                 del public['provider_cache']
             if 'briefs' in public and len(live._encode()) > 8192:
@@ -150,6 +155,7 @@ def update(frame, reason=None):
 
 
 def initialize(live, prior, plan):
+    live.supports_skills = False
     live.supports_briefs = False
     live.supports_pulse = supported(live.socket, live)
     live.data['pulse'] = dict(prior.get('pulse') or {}) or dict(

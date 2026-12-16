@@ -120,3 +120,19 @@ class AssignmentTests(unittest.TestCase):
         (self.root/'logic.py').write_text('changed')
         with self.assertRaises(ValueError):
             command(args)
+
+
+class AgentSkillTests(unittest.TestCase):
+    def test_bind(self):
+        from assignment import lane
+        import worker_policy
+        task = dict(id='fix',kind='repair',size='small',done='pass',files=['x.py'],
+                    question='repair missing value',skills='auto')
+        node, clean = lane(task,'scope',worker_policy.defaults())
+        self.assertEqual(node['skills'], ['systematic-debugging','verification-evidence'])
+        self.assertIn('earliest supported cause', clean['question'])
+        self.assertNotIn('test-design', clean['question'])
+        self.assertNotIn('skills', clean)
+        task['skills'] = ['../other']
+        with self.assertRaises(ValueError):
+            lane(task,'scope',worker_policy.defaults())

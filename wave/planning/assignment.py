@@ -8,7 +8,7 @@ from plan import require, digest, load, prepare, text, encode
 from role_catalog import catalog, describe, instructions
 from session_scope import active, allowed, session
 
-META = {'id','kind','size','done','depends_on','brief'}
+META = {'skills','id','kind','size','done','depends_on','brief'}
 
 
 def order(tasks):
@@ -65,6 +65,8 @@ def lane(task, scope, policy):
                 files=task.get('files'),tests=task.get('tests',[]),context=task.get('context',[]))
     executable = {k:v for k,v in task.items() if k not in META}
     executable['provider'] = choices[selected-1]['worker']['provider']
+    from agent_skills import bind
+    bind(task, node, executable)
     return node,executable
 
 
@@ -121,9 +123,12 @@ def command(args):
     if args[0]=='assign' and len(args)==2:
         return draft(load(Path(args[1])))
     if args[0]=='check-assign' and len(args)==4:
-        expected = draft(load(Path(args[1])))
+        source = load(Path(args[1]))
+        expected = draft(source)
         supplied = load(Path(args[2]))
         require(expected['sha256']==args[3] and encode(supplied)==encode(expected),
                 'assignment changed, prepare again')
-        return dict(state='consistent',dispatchable=False,model_calls=0)
+        from check_readiness import planned
+        return dict(state='consistent',dispatchable=False,model_calls=0,
+                    test_readiness=planned(source))
     raise ValueError('invalid offline command')

@@ -1,4 +1,4 @@
-"""Exercise an offline Wave 0.0.8–0.0.12 to candidate upgrade in a fresh macOS home."""
+"""Exercise an offline Wave 0.0.8–0.0.13 to candidate upgrade in a fresh macOS home."""
 import os
 from pathlib import Path
 import subprocess
@@ -18,9 +18,9 @@ def exercise(home, old_binary, new_binary):
 
     old = install(old_binary)
     version = subprocess.check_output([old_binary, '--version'], text=True).strip()
-    assert version in ('ccc-wave 0.0.8', 'ccc-wave 0.0.9', 'ccc-wave 0.0.10', 'ccc-wave 0.0.11', 'ccc-wave 0.0.12')
+    assert version in ('ccc-wave 0.0.8', 'ccc-wave 0.0.9', 'ccc-wave 0.0.10', 'ccc-wave 0.0.11', 'ccc-wave 0.0.12', 'ccc-wave 0.0.13')
     assert (old/'scripts/wave/pulse.py').is_file() == (version != 'ccc-wave 0.0.8')
-    assert (old/'scripts/wave/grouping.py').exists() == (version in ('ccc-wave 0.0.10', 'ccc-wave 0.0.11', 'ccc-wave 0.0.12'))
+    assert (old/'scripts/wave/grouping.py').exists() == (version in ('ccc-wave 0.0.10', 'ccc-wave 0.0.11', 'ccc-wave 0.0.12', 'ccc-wave 0.0.13'))
     key = (base/'dashboard/key').read_bytes()
     config = (base/'dashboard/viewer').read_bytes()
     policy = base/'worker-policy.json'
@@ -35,7 +35,13 @@ def exercise(home, old_binary, new_binary):
     assert (base/'dashboard/key').read_bytes() == key
     assert (base/'dashboard/viewer').read_bytes() == config
     server = 'target/ccc-shared/ccc_dashboard'
-    assert (new/server).read_bytes() != (old/server).read_bytes()
+    if version == 'ccc-wave 0.0.13':
+        assert (new/'scripts/wave/context_preview.py').is_file()
+        assert (new/'scripts/wave/worker_refs.py').is_file()
+        assert not (old/'scripts/wave/context_preview.py').exists()
+        assert (new/server).stat().st_size > 0
+    else:
+        assert (new/server).read_bytes() != (old/server).read_bytes()
     for name in ('ccc','csetup','cready','crdy','cgo','cclose'):
         skill = Path('.agents/skills')/name/'SKILL.md'
         assert (home/skill).resolve(strict=True) == (new/skill).resolve(strict=True)

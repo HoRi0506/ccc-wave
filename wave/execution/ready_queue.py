@@ -2,6 +2,7 @@
 
 Public API: run_ready(deps, accepted, worker, cancel).
 """
+from contextlib import ExitStack
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
 MAX_CONCURRENT = 2
@@ -29,7 +30,7 @@ def _collect(done, running, results, error):
     return error
 
 
-def run_ready(deps, accepted, worker, cancel):
+def run_ready(deps, accepted, worker, cancel, *, capacity=None, slot=None):
     """Run unresolved lanes of a DAG with at most two in flight.
 
     Returns [results[i] for i in sorted(deps)]. Re-raises the first observed
@@ -44,18 +45,27 @@ def run_ready(deps, accepted, worker, cancel):
     stopped = False
     with ThreadPoolExecutor(max_workers=MAX_CONCURRENT) as pool:
         while True:
-            while len(running) < MAX_CONCURRENT:
-                lane = _next_ready(deps, results, set(running.values()))
-                if lane is None:
+            with ExitStack() as stack:
+                while len(running) < MAX_CONCURRENT:
+                    lane = _next_ready(deps, results, set(running.values()))
+                    if lane is None:
+                        break
+                    if cancel.is_set():
+                        stopped = True
+                        break
+                    # Only gate a second submission. Existing workers always drain.
+                    if running and capacity is not None and capacity() == 1:
+                        break
+                    if running and slot and not stack.enter_context(slot()):
+                        break
+                    if cancel.is_set():
+                        stopped = True
+                        break
+                    inputs = {p: results[p] for p in deps[lane]}
+                    running[pool.submit(worker, lane, inputs)] = lane
+                if stopped or not running:
                     break
-                if cancel.is_set():
-                    stopped = True
-                    break
-                inputs = {p: results[p] for p in deps[lane]}
-                running[pool.submit(worker, lane, inputs)] = lane
-            if stopped or not running:
-                break
-            done, _ = wait(list(running), return_when=FIRST_COMPLETED)
+                done, _ = wait(list(running), return_when=FIRST_COMPLETED)
             error = _collect(done, running, results, error)
             if error is not None:
                 cancel.set()

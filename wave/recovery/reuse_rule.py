@@ -69,7 +69,7 @@ def _partition(rows):
     return by_lane
 
 
-def select_lane(rows, groups):
+def select_lane(rows, groups, *, interrupted=False):
     if not _valid_groups(groups) or type(rows) is not list:
         return None
     by_lane = _partition(rows)
@@ -85,7 +85,9 @@ def select_lane(rows, groups):
     other = LANES[1] if lane == LANES[0] else LANES[0]
     if _approved_attempt(by_lane[lane]) is None:
         return None
-    if not _denied(by_lane[other]):
+    waiting = by_lane[other]
+    pending = (interrupted and len(waiting)==1 and waiting[0][:4]==['work',other,0,'pending'])
+    if not pending and not _denied(waiting):
         return None
     if len(groups) > 1 and lane not in groups[0]:
         return None

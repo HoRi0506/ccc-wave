@@ -156,10 +156,14 @@ def upgrade(wait=False):
         return 'unchanged'
     pid = owner(old, viewer[1], urlsplit(viewer[0]).port)
     if idle(viewer[0],wait) is None:
-        subprocess.Popen([sys.executable,'-EsB',__file__,'--idle'],cwd='/',
-                         start_new_session=True,stdin=subprocess.DEVNULL,
-                         stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,
-                         env={'HOME':str(Path.home()),'PATH':'/usr/bin:/bin'})
+        # Keep both builds alive across the detached wait and viewer handoff.
+        from build_lease import acquire
+        with acquire(previous) as prior, acquire(root) as active:
+            subprocess.Popen([sys.executable, '-EsB', __file__, '--idle'], cwd='/',
+                             pass_fds=(prior.fileno(), active.fileno()),
+                             start_new_session=True, stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                             env={'HOME': str(Path.home()), 'PATH': '/usr/bin:/bin'})
         return 'waiting for active work to finish'
     fd = dashboard._shared_dir()
     try:

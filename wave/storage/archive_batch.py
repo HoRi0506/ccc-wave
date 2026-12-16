@@ -2,12 +2,15 @@
 import fcntl
 import os
 import stat
+import zlib
 from pathlib import Path
 
 from archive_fit import choose
-from plan import require
-from run_archive import backup
-from run_snapshot import private_dir
+from archive_identity import verify
+from archive_totals import totals
+from plan import digest, require
+from run_archive import backup, unpack
+from run_snapshot import LIMIT, hashes, private_dir, read
 from storage_preview import batch
 
 
@@ -24,7 +27,19 @@ def inventory(dest):
     return used, names
 
 
-def maintain(dest, paths):
+def check_existing(path, row):
+    """Verify a bounded copy against the preview, without replacing it on failure."""
+    try:
+        raw = read(path, 2 * LIMIT)
+        checksum = verify(raw, row['snapshot'], unpack, lambda files: digest(hashes(files)))
+    except (OSError, ValueError, TypeError, KeyError, IndexError, AttributeError,
+            OverflowError, RecursionError, EOFError, zlib.error):
+        row['state'] = 'unverified'
+        return
+    row.update(state='exists', sha256=checksum, archive_bytes=len(raw))
+
+
+def maintain(dest, paths, *, compact=False):
     private_dir(dest)
     folders = [Path(path) for path in paths]
     require(all(not dest.is_relative_to(p.resolve()) and not p.resolve().is_relative_to(dest)
@@ -35,6 +50,9 @@ def maintain(dest, paths):
         used, names = inventory(dest)
         report = batch(folders)
         policy = report['policy']
+        if compact:
+            from archive_compact import enabled, compact_selected
+            require(enabled(policy), 'enable selected compaction with csetup storage compact on')
         limit = policy['limit_mib'] * 1024**2
         candidates = []
         seen = set()
@@ -42,13 +60,15 @@ def maintain(dest, paths):
             if row['state'] != 'eligible':
                 continue
             key = row['snapshot']
-            if key + '.gz' in names:
-                row['state'] = 'exists'
-            elif key in seen:
+            row['source_bytes'] = row['bytes']
+            if key in seen:
                 row['state'] = 'duplicate'
+                continue
+            seen.add(key)
+            if key + '.gz' in names:
+                check_existing(dest/(key+'.gz'), row)
             else:
                 candidates.append(row)
-                seen.add(key)
         selected = choose([(r['snapshot'], r['compressed_bytes']) for r in candidates],
                           max(0, limit-used))
         for i, row in enumerate(candidates):
@@ -64,8 +84,16 @@ def maintain(dest, paths):
                 row['state'] = 'held'
                 continue
             used += result['bytes']
-            row.update(result)
+            row.update(result, archive_bytes=result['bytes'])
+        summary = totals(report['items'])
+        if compact:
+            summary.update(compact_selected(dest, folders, policy, report['items']))
+            # Logical file content only, including new archives and receipts.
+            summary['net_reduction_bytes'] = (summary['removed_bytes'] -
+                summary['receipt_bytes'] - summary['added_bytes'])
+            summary['reclaimed_bytes'] = None  # physical blocks are not measured
         return dict(state='processed', items=report['items'], policy=policy,
-                    archive_bytes=used, limit_bytes=limit, automatic_deletion=False)
+                    archive_bytes=used, limit_bytes=limit, automatic_deletion=False,
+                    totals=summary)
     finally:
         os.close(fd)

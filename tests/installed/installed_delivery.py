@@ -61,8 +61,11 @@ def worker(home, viewer, barrier, lane):
         project = home/('shared' if mode=='shared' else lane)
         run = home/(mode+'-'+lane)
         plan = home/(run.name+'.json')
+        question = 'change constant'
+        if os.environ.get('CCC_TEST_DELIVERY_STORAGE') == '1' and lane == 'first':
+            question += ' Check these cases: ' + ', '.join('case '+str(i) for i in range(140))
         plan.write_text(json.dumps(dict(mode='code',level='full',root=str(project),
-            tasks=[dict(provider='codex',question='change constant',files=[lane+'.py'])])))
+            tasks=[dict(provider='codex',question=question,files=[lane+'.py'])])))
         with patch.object(flow,'images',return_value=[]), patch.object(cgo_peer,'invoke',invoke):
             result = dispatch('run',plan,run)
             params = (run,result['head'],result['result_hash'])
@@ -203,6 +206,11 @@ def exercise(home, binary, restart_viewer=None):
                               for f in (entry['frame'] for entry in data['entries']))
             assert identity(recovered)==identity(snapshot)
             print('PASS viewer restart preserves both sessions, four requests and stage states')
+        if os.environ.get('CCC_TEST_DELIVERY_STORAGE') == '1':
+            from delivery_storage import verify
+            verify(home, binary)
+            assert read(token)[1] == snapshot
+            print('PASS replay, selected cleanup, restore and unchanged board')
         print('PASS two clients, shared and separate projects, lost delivery, setup replay, reload')
     finally:
         server.terminate()

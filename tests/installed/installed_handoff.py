@@ -92,6 +92,9 @@ def exercise(home, old_cli, new_cli, old_viewer, new_viewer, alternate):
         assert upgrade.idle(url,False) is None
         # Use the normal launcher, including its independent --idle process.
         assert upgrade.upgrade() == 'waiting for active work to finish'
+        conflict = subprocess.run([new_cli, 'setup'], capture_output=True, text=True)
+        assert conflict.returncode and 'still using' in conflict.stderr
+        assert old.is_file() and current.resolve() == new.parents[2]
         for i,frame in enumerate(lanes):
             frame._update('odyssey',0,0,'verified')
             frame._update('result',0,0,'verified')

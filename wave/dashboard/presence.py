@@ -57,7 +57,7 @@ def _alias(endpoint):
     ).hexdigest()
 
 
-def _send(endpoint, kind):
+def _send(endpoint, kind, report_denied=False):
     """Send one ``{kind: alias}`` datagram for the current session."""
     try:
         alias = _alias(endpoint)
@@ -70,17 +70,21 @@ def _send(endpoint, kind):
             sock.setblocking(False)
             sent = sock.sendto(payload, endpoint)
         return sent == len(payload)
+    except PermissionError:
+        if report_denied:
+            raise
+        return False
     except _ERRORS:
         return False
 
 
-def register(endpoint):
+def register(endpoint, *, report_denied=False):
     """Send one presence datagram to ``endpoint``.
 
     Returns True only when the whole payload was sent in a single datagram.
-    Any OSError, ValueError or TypeError results in False without logging.
+    Only explicit setup may request propagation of permission errors.
     """
-    return _send(endpoint, "presence")
+    return _send(endpoint, "presence", report_denied)
 
 
 def current_alias(endpoint):

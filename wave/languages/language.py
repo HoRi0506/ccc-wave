@@ -62,18 +62,25 @@ def files(root):
 
 def scan(root):
     env = environment(root)
+    from check_readiness import inventory, GROUPS
     languages, manifests = {}, []
+    groups = set()
+    python_hint = False
     for path in files(root):
         if path.name in BUILD:
             if len(manifests) < 100:
                 manifests.append(str(path.relative_to(root)))
         elif path.suffix in EXT:
+            groups.update(k for k, values in GROUPS.items() if path.suffix in values)
+            if path.suffix == '.py' and (path.name.startswith('test') or path.name.endswith('_test.py')):
+                python_hint = True
             key = EXT[path.suffix]
             if key not in languages:
                 name = PROFILES[key][1][0]
                 languages[key] = {"server": name if tool(root, env, name) else None, "files": 0}
             languages[key]["files"] += 1
-    return {"languages": languages, "build_files": manifests}
+    return {"languages": languages, "build_files": manifests,
+            "test_readiness": inventory(root, groups, python_hint)}
 
 
 def position(text, line, col):
@@ -87,7 +94,7 @@ def position(text, line, col):
     return row, len(prefix.decode("utf-16-le"))
 
 
-def fallback(root, path, row, offset, env):
+def fallback(root, path, row, offset, env, pool=None):
     word = next((m.group() for m in re.finditer(r"\w+", row)
                  if m.start() <= offset < m.end()), None)
     if not word:
@@ -96,7 +103,9 @@ def fallback(root, path, row, offset, env):
     budget = 8 * 1024 * 1024
     batch, matches = [], []
     limited = False
-    for candidate in chain([path], (p for p in files(root) if p != path and p.suffix in EXT)):
+    if pool is None:
+        pool = (p for p in files(root) if p != path and p.suffix in EXT)
+    for candidate in chain([path], pool):
         size = candidate.stat().st_size
         if size > budget or len(batch) == 512:
             limited = True
@@ -126,7 +135,7 @@ def fallback(root, path, row, offset, env):
     return "rg" if rg else "text", matches, limited
 
 
-def query(root, relative, op, line, col, env=None):
+def query(root, relative, op, line, col, env=None, *, pool=None, server=None):
     rel = Path(relative)
     path = root / rel
     if (rel.is_absolute() or not all(map(allowed, rel.parts)) or rel.suffix not in EXT
@@ -138,7 +147,10 @@ def query(root, relative, op, line, col, env=None):
     language = EXT[path.suffix]
     env = env or environment(root)
     name, *options = PROFILES[language][1]
-    executable = tool(root, env, name)
+    if language == 'python' and server is None:
+        from project_environment import active
+        server = active(root, 'pyright')
+    executable = server or tool(root, env, name)
     response = {"language": language, "operation": op, "server": name}
     reason = "server_unavailable"
     if executable:
@@ -153,7 +165,7 @@ def query(root, relative, op, line, col, env=None):
             reason = "no_semantic_result"
         except (EOFError, OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
             reason = "server_failed"
-    engine, result, limited = fallback(root, path, row, offset, env)
+    engine, result, limited = fallback(root, path, row, offset, env, pool)
     return dict(response, engine=engine, reason=reason, result=result, limited=limited)
 
 

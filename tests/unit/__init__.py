@@ -15,4 +15,5 @@ RUNTIME = Path(_space.name)
 for source in modules(ROOT / 'wave'):
     shutil.copyfile(source, RUNTIME / source.name)
 shutil.copytree(ROOT / 'wave/planning/roles', RUNTIME / 'roles')
+shutil.copytree(ROOT / 'wave/skills/agents', RUNTIME / 'skills')
 sys.path[:0] = [str(RUNTIME), str(ROOT / 'tests/installed')]

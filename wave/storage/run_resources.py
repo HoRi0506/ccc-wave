@@ -76,6 +76,7 @@ def report(folder):
                 count += 1
                 size += info.st_size
                 allocated += info.st_blocks * 512
+    from cache_diagnosis import diagnose
     from cache_writes import write_total
     cache = cache_report(providers)
     for index, name in enumerate(('codex', 'claude')):
@@ -87,5 +88,6 @@ def report(folder):
         cache[name]['written'] = write_total(write_samples)
     return dict(state='observed', runs=len(usage), tokens=totals(usage),
                 provider_cache=cache,
+                cache_diagnosis={name: diagnose(row) for name, row in cache.items()},
                 sampled_max_tree_rss_bytes=max(peaks,default=None), samples=samples,
                 files=count, bytes=size, allocated_bytes=allocated, model_calls=0)

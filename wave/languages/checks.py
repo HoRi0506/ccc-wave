@@ -146,8 +146,10 @@ def environment(root, source):
                 PYTHONNOUSERSITE="1", PYTEST_DISABLE_PLUGIN_AUTOLOAD="1", LC_ALL="C")
 
 
-def check_group(root, env, group, files, checks, *, lease_fd=None):
+def check_group(root, env, group, files, checks, *, lease_fd=None, interpreter=None):
     for args, detector in commands(group, files, root):
+        if group == 'python' and interpreter:
+            args[0] = interpreter
         tool = args[3] if group == "python" else Path(args[0]).name
         item = dict(name=group + "/" + tool, state="anchor", exit_code=None)
         checks.append(item)
@@ -224,6 +226,11 @@ def run(root, files, overrides=None, *, expected_tree=None, lease_fd=None):
             env = environment(dest, source)
             for group, sources in groups.items():
                 options = {} if lease_fd is None else dict(lease_fd=lease_fd)
+                if group == 'python':
+                    from project_environment import active
+                    interpreter = active(source, 'python3')
+                    if interpreter:
+                        options['interpreter'] = interpreter
                 check_group(dest, env, group, sources, checks, **options)
     except (OSError, TypeError, ValueError, RuntimeError, ET.ParseError) as exc:
         return dict(state="anchor", checks=checks, detail=type(exc).__name__)
