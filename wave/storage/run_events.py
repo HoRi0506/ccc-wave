@@ -6,10 +6,19 @@ from plan import load, require
 from runner_state import observe
 
 
+def _bound_plan(folder):
+    from session_scope import binding
+    snap = load(folder/'plan.json')
+    require(snap.get('scope') == binding(snap['plan'], folder),
+            'session or selection changed')
+    return snap
+
+
 def snapshot(folder):
+    snap = _bound_plan(folder)
     runner = observe(folder)
     if runner!='idle' and not (folder/'frame.json').exists():
-        frame = dict(rows=[],revision=load(folder/'plan.json').get('revision',1),seq=0)
+        frame = dict(rows=[],revision=snap.get('revision',1),seq=0)
     else:
         frame = load(folder/'frame.json')
     states = {}
@@ -63,6 +72,7 @@ def await_runner(folder):
 
 def _wait(folder, after):
     require(hasattr(select,'kqueue'), 'macOS notifications required')
+    _bound_plan(folder)
     fd = os.open(folder, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         with closing(select.kqueue()) as queue:

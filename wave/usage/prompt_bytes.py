@@ -16,7 +16,7 @@ def canonical_fields(value):
     return value
 
 
-def prompt_bytes(contract, data):
+def prompt_bytes(contract, data, *, final_lane=None):
     data = canonical_fields(data)
     # Keep role text and source context stable across changes to correction evidence.
     body = ordered(data, ('assignment', 'verification', 'roles', 'sources', 'originals',
@@ -39,7 +39,22 @@ def prompt_bytes(contract, data):
     # metadata after that tree; each still receives their own assignment.
     if {'originals', 'tasks', 'files', 'checks'} <= body.keys():
         from shared_question import lift
-        body = ordered(lift(body), ('question_for_all_tasks', 'tasks', 'originals', 'files', 'checks'),
+        from source_refs import compact
+        body = lift(body)
+        if final_lane is not None:
+            from final_focus import focus
+            target = focus(body['tasks'], final_lane)
+            if target is None:
+                raise ValueError('invalid final reviewer lane')
+            body = dict(body, review_scope=target)
+            contract += (' Check merged integration, focusing on review_scope.files and its '
+                         '1-based task. Report cross-task conflicts.')
+            short = compact(body)
+            note = ' original_copy_of maps duplicate original filenames to identical retained originals.'
+            if short is not body and _size(short) + len(note) < _size(body):
+                body = short
+                contract += note
+        body = ordered(body, ('question_for_all_tasks', 'tasks', 'originals', 'files', 'checks'),
                        ('assignment',))
     if {'evidence', 'context', 'selected', 'limitations'} <= body.keys():
         body = ordered(body, ('evidence', 'context', 'conflicts'), ('selected', 'limitations'))
@@ -55,3 +70,7 @@ def prompt_bytes(contract, data):
                              'Return the complete replacement proposal relative to originals.')
     return json.dumps(envelope, separators=(',', ':'), ensure_ascii=False,
                       allow_nan=False).encode()
+
+
+def _size(body):
+    return len(json.dumps(body, separators=(',', ':'), ensure_ascii=False).encode())

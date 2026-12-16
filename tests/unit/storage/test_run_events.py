@@ -14,6 +14,10 @@ class Events(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.folder = Path(tmp.name).resolve()
         self.rows = [['work',1,0,'running','sol','high'],['work',2,0,'pending','opus','medium']]
+        from plan import save
+        from session_scope import binding
+        plan = dict(mode='research')
+        save(self.folder/'plan.json', dict(plan=plan, scope=binding(plan, self.folder)))
         self.publish(1)
 
     def publish(self,seq):
