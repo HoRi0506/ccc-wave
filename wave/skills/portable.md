@@ -10,6 +10,8 @@
 
 ## 설정과 탐색
 
+여러 파일에 걸친 작업은 계획 전에 W preview-map ROOT BYTES 필수파일... -- 후보파일... 로 명시한 파일 간 관계를 살핀다. BYTES는 원문 바이트 예산이며 필수 파일은 예산을 초과해도 남긴다. 결과는 어휘 기반 추정이다. uncertain 또는 누락 가능성이 있으면 검색과 preview-symbol로 대조한다. 한도는 128개, 파일당 80 KiB, 합계 2 MiB다. 승인된 계획을 자동으로 변경하지 않는다.
+
 Python 단일 폴더에서 계획 전에 W preview-context ROOT 필수파일... -- 후보파일... 로 직접·간접 import를 확인한다. ROOT는 선택한 프로젝트 절대 경로이고 나머지는 상대 경로다. 128개, 총 2 MiB, 파일당 80 KiB까지다. 필수 파일에는 작업 대상과 필요한 테스트·진입점을 포함한다. suggested는 읽기 후보, review_before_omitting은 제외 전 확인할 목록이다. 목록 밖 의존성·동적 로딩·등록 방식은 놓칠 수 있어 검색과 심볼 참조로 대조한다. uncertain이면 모두 유지한다. 해시가 바뀌면 다시 검사한다. 자동 제외, 승인된 범위 변경, 쓰기 권한 추가에 사용하지 않는다.
 
 - csetup은 비 Rust 또는 혼합 프로젝트에서 W scan ROOT와 설치된 ccc_preview.py csetup dashboard를 사용한다. Rust init-paired를 강제하지 않는다. 모델과 로그인 성공을 추정하지 않는다. 계정 연결 확인은 사용자 요청이 있을 때만 한다.
@@ -37,7 +39,8 @@ Python 단일 폴더에서 계획 전에 W preview-context ROOT 필수파일... 
 - 상황판 Requests에서 선택한 복구 코드(16자리 소문자 16진수:판본)를 전달받으면 해당 대화에서 W discover ROOT ID:REV로 다시 대조한다. 명시한 코드가 일치하지 않으면 다른 작업으로 대체하지 않는다. found여도 status와 실제 요청 내용을 확인한다. 복구 점검 요청만으로 실행하거나 다시 배정하지 않는다.
 0. 앱 재시작을 포함해 개발 작업 진입 시 선택한 프로젝트마다 W discover ROOT를 먼저 실행한다. 새 버전에서 등록한 동일 대화·프로젝트의 배정 실행만 조회한다. empty이면 기존 절차를 따른다. inspect이면 status로 실행 중인 작업을 확인하고 여러 후보나 불명확한 기록을 임의로 선택하지 않는다. found이면 selected가 가리키는 RUN의 W status RUN과 기존 요청 내용을 대조한다. 같은 작업을 이어갈 때만 아래 중단 회수 절차를 따른다. 탐색만으로 실행·재배정·반영하지 않는다.
 1. W policy로 설정 경로·기본값·현재값을 확인한다. W roles로 역할 6종의 요약을 조회한다. 본문은 W roles ID로 필요한 역할만 읽는다. 사용자가 설정 변경을 요청하면 ~/Library/Application Support/CCC/worker-policy.json에 defaults 객체 전체를 기준으로 수정하고 W policy로 재검사한다. 인증값은 넣지 않는다. 기존 파일은 임의로 덮어쓰지 않는다.
-2. 메인 GPT가 기본 개발 계획에 titles와 작업별 id, kind(implement, repair, tests), size(small, large), done을 명시한다. depends_on은 선행 작업 ID 목록이다. provider가 있으면 해당 플랫폼을 우선한다. 기본 small은 Claude, large는 Codex다. tests는 테스트 작성자다. 작업자 리즈닝은 Codex와 Claude 순서로 high와 medium 또는 xhigh와 high 조합만 허용한다. 모델과 검수자 프로필은 현재 지원하는 두 CLI에 고정한다. 작업별 전문성·변경 위험·독립성·가용성을 먼저 고려한다. 두 플랫폼이 모두 적합한 병렬 작업은 provider를 명시해 Codex와 Claude로 분산한다. 한쪽으로 몰리면 배정 이유를 설명한다. 각 작업의 검수는 반대 플랫폼이 맡는다.
+2. W agent-skills에서 내부 스킬 설명만 확인한다. 새 배정형 개발 계획은 각 작업에 "skills":"auto"를 넣는다. 구체적인 필요가 있으면 대신 목록에 있는 ID를 최대 3개 지정한다. 작업에 맞는 지침만 배정 단계에서 질문에 포함되며 권한은 바뀌지 않는다. 기존 계획은 그대로 둔다.
+   메인 GPT가 기본 개발 계획에 titles와 작업별 id, kind(implement, repair, tests), size(small, large), done을 명시한다. depends_on은 선행 작업 ID 목록이다. provider가 있으면 해당 플랫폼을 우선한다. 기본 small은 Claude, large는 Codex다. tests는 테스트 작성자다. 작업자 리즈닝은 Codex와 Claude 순서로 high와 medium 또는 xhigh와 high 조합만 허용한다. 모델과 검수자 프로필은 현재 지원하는 두 CLI에 고정한다. 작업별 전문성·변경 위험·독립성·가용성을 먼저 고려한다. 두 플랫폼이 모두 적합한 병렬 작업은 provider를 명시해 Codex와 Claude로 분산한다. 한쪽으로 몰리면 배정 이유를 설명한다. 각 작업의 검수는 반대 플랫폼이 맡는다.
 3. availability는 사용자가 선언한 작업 자격이다. 기본 unknown은 기존 우선순위를 유지한다. 1순위 unavailable, 2순위 ready, allow_fallback true가 모두 충족되어야 계획 단계에서 대체한다. 검수와 Odyssey는 계속 필요하다. 실행 중 전환하지 않는다. 실제 로그인이나 잔여량을 보증하지 않는다.
 4. 작은 구현 작업이 둘 이상이면 배정 전에 W preview-grouping PLAN으로 통합 후보와 호출 상한을 비교한다. 모델 호출은 없다. 같은 폴더·확장자·완료 조건·작업자·검수자이고 의존 관계 없는 단일 파일 작업만 두 개씩 제안한다. 질문은 각각 2000자 이하, 두 파일 본문·질문·완료 조건 합계는 8192바이트 이하다. 호출 상한은 비용 보장이 아니다. 목표가 다르거나 별도 검수·병렬 속도가 중요하면 분리를 유지한다. 같은 결과물의 일부로 함께 검증할 수 있을 때만 메인이 양쪽 요구와 파일·시험을 모두 보존해 새 계획과 제목을 작성한다. 기존 승인과 배정표를 재사용하지 않는다.
    W assign PLAN의 JSON 출력을 프로젝트 밖의 새 비공개 TABLE 파일에 보관한다. 출력의 sha256을 SHA로 유지한다. W check-assign PLAN TABLE SHA는 사전 대조다. 미리보기만 요청했다면 여기서 끝낸다. 이 단계까지 모델을 호출하지 않는다.

@@ -128,7 +128,7 @@ def fallback(root, path, row, offset, env, pool=None):
     return "rg" if rg else "text", matches, limited
 
 
-def query(root, relative, op, line, col, env=None, *, pool=None):
+def query(root, relative, op, line, col, env=None, *, pool=None, server=None):
     rel = Path(relative)
     path = root / rel
     if (rel.is_absolute() or not all(map(allowed, rel.parts)) or rel.suffix not in EXT
@@ -140,7 +140,10 @@ def query(root, relative, op, line, col, env=None, *, pool=None):
     language = EXT[path.suffix]
     env = env or environment(root)
     name, *options = PROFILES[language][1]
-    executable = tool(root, env, name)
+    if language == 'python' and server is None:
+        from project_environment import active
+        server = active(root, 'pyright')
+    executable = server or tool(root, env, name)
     response = {"language": language, "operation": op, "server": name}
     reason = "server_unavailable"
     if executable:

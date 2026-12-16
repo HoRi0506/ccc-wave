@@ -71,6 +71,11 @@ def probe(root, name, semantic=False):
         exe = pytest_python() or sys.executable
     if name == 'python3':
         exe = sys.executable
+    from project_environment import active
+    local = active(root, name)
+    if local and name == 'pytest':
+        local = active(root, 'python3')
+    exe = local or exe
     if not exe:
         return {'state':'missing'}
     result = dict(path=str(exe), state='found')
@@ -85,7 +90,7 @@ def probe(root, name, semantic=False):
                 (test/'go.mod').write_text('module example.org/demo\n\ngo 1.22\n')
             if name == 'rust-analyzer':
                 (test/'Cargo.toml').write_text('[package]\nname="demo"\nversion="0.1.0"\n[lib]\npath="lib.rs"\n')
-            data = language.query(test,filename,'symbols',1,1,env=environment(root))
+            data = language.query(test,filename,'symbols',1,1,env=environment(root), server=local)
             return dict(result,state='verified' if data.get('engine')=='lsp' else 'unverified',
                         check=data.get('reason','lsp'))
         cmd = [exe, 'version' if name == 'go' else '--version']

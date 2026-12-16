@@ -35,7 +35,7 @@ def exercise(home, binary):
     for name,kind,size in [('logic','repair','large'),('cases','tests','small')]:
         (project/(name+'.py')).write_text('pass')
         tasks.append(dict(id=name,kind=kind,size=size,files=[name+'.py'],
-                          question='Check order',done='Order is stable'))
+                          skills='auto', question='Check order',done='Order is stable'))
     plan = home/'plan.json'
     plan.write_text(json.dumps(dict(mode='code',level='full',tasks=tasks,
                                     repair=True,root=str(project))))
@@ -43,6 +43,8 @@ def exercise(home, binary):
     table.write_bytes(cli('wave','assign',plan))
     result = json.loads(table.read_bytes())
     assert result['table']['model_calls']==0 and not result['table']['dispatchable']
+    assert [n['skills'] for n in result['table']['nodes']] == [
+        ['systematic-debugging'], ['test-design']]
     verify = ('wave','check-assign',plan,table,result['sha256'])
     assert json.loads(cli(*verify))['state']=='consistent'
     env['CODEX_THREAD_ID'] = 'different'

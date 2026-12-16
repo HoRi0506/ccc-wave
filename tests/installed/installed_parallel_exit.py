@@ -180,6 +180,9 @@ def exercise(home, binary, count, blocked, phase):
     folder = home/'run'
     root = home/'project'
     plan = plan_for(root, count)
+    if count == 3:
+        for task in plan['tasks']:
+            task['skills'] = 'auto'
     from queue_transfer import fixture
     fixture(root, count)
     completed = 3-blocked
@@ -199,7 +202,11 @@ def exercise(home, binary, count, blocked, phase):
                 return uuid4().hex, dict(files={'zulu.py':'value = 1\n'})
         calls.append((stage, lane))
         if stage == 'work' and lane > 2:
-            inputs = json.loads(prompt)['input']['task']['reviewed_inputs']
+            task = json.loads(prompt)['input']['task']
+            if count == 3:
+                assert '[implementation]' in task['question']
+                assert '[test-design]' not in task['question']
+            inputs = task['reviewed_inputs']
             for i in (1, 2):
                 assert inputs[f'item{i}']['files'] == response('work', i)[1]['files']
         return response(stage, lane)

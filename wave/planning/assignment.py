@@ -8,7 +8,7 @@ from plan import require, digest, load, prepare, text, encode
 from role_catalog import catalog, describe, instructions
 from session_scope import active, allowed, session
 
-META = {'id','kind','size','done','depends_on','brief'}
+META = {'skills','id','kind','size','done','depends_on','brief'}
 
 
 def order(tasks):
@@ -65,6 +65,8 @@ def lane(task, scope, policy):
                 files=task.get('files'),tests=task.get('tests',[]),context=task.get('context',[]))
     executable = {k:v for k,v in task.items() if k not in META}
     executable['provider'] = choices[selected-1]['worker']['provider']
+    from agent_skills import bind
+    bind(task, node, executable)
     return node,executable
 
 
