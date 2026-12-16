@@ -5,6 +5,7 @@ import re
 from plan import digest, require, text
 from skill_match import match
 from skill_metadata import parse
+from skill_signals import signals
 
 ROOT = Path(__file__).with_name('skills')
 
@@ -29,8 +30,9 @@ def catalog():
     require(ROOT.is_dir() and not ROOT.is_symlink(), 'missing skill directory')
     cards = {item.name:read_card(item.name) for item in sorted(ROOT.iterdir())
              if not item.name.startswith('.')}
-    # Preserve the original task, context, interface priority for old plans.
-    order = ('implement', 'repair', 'tests', 'context', 'multi')
+    # Preserve the primary role, then prioritize evidence and navigation.
+    order = ('implement', 'repair', 'tests', 'evidence', 'navigation',
+             'mapping', 'context', 'multi')
     return dict(sorted(cards.items(), key=lambda kv: min(order.index(t) for t in kv[1][1])))
 
 
@@ -40,12 +42,8 @@ def bind(task, node, executable):
     cards_by_id = catalog()
     keys = task['skills']
     if keys == 'auto':
-        signals = [task['kind']]
-        if task.get('context'):
-            signals.append('context')
-        if len(task['files']) > 1:
-            signals.append('multi')
-        keys = match({k:v[1] for k,v in cards_by_id.items()}, signals)[:3]
+        hints = signals(task['kind'], task['files'], task.get('context', []))
+        keys = match({k:v[1] for k,v in cards_by_id.items()}, hints)[:3]
     require(isinstance(keys, list) and len(keys) <= 3
             and all(isinstance(k, str) and k in cards_by_id for k in keys)
             and len(keys) == len(set(keys)), 'invalid internal skills')

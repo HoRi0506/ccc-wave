@@ -1,6 +1,6 @@
 """CCC orchestrator decision support."""
 
-ALLOWED_TRIGGERS = ("implement", "repair", "tests", "context", "multi")
+ALLOWED_TRIGGERS = ("implement", "repair", "tests", "context", "multi", "mapping", "navigation", "evidence")
 MAX_DESCRIPTION_LENGTH = 160
 
 

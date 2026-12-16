@@ -129,7 +129,7 @@ class AgentSkillTests(unittest.TestCase):
         task = dict(id='fix',kind='repair',size='small',done='pass',files=['x.py'],
                     question='repair missing value',skills='auto')
         node, clean = lane(task,'scope',worker_policy.defaults())
-        self.assertEqual(node['skills'], ['systematic-debugging'])
+        self.assertEqual(node['skills'], ['systematic-debugging','verification-evidence'])
         self.assertIn('earliest supported cause', clean['question'])
         self.assertNotIn('test-design', clean['question'])
         self.assertNotIn('skills', clean)

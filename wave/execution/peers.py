@@ -85,6 +85,12 @@ class Peers:
                 self.live.data['pulse'].pop('briefs', None)
             from lane_order import order_code
             table = self.assignment['draft']['table']
+            from skill_labels import labels
+            from agent_skills import catalog
+            skills = labels(table['nodes'], catalog())
+            self.live.data['pulse'].pop('skills', None)
+            if any(skills):
+                self.live.data['pulse']['skills'] = skills
             if len(table['nodes']) > 2:
                 from handoff import predecessors
                 if self.live.socket and self.live.supports_pulse != 6:

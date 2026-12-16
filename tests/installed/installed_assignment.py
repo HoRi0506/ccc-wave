@@ -44,7 +44,7 @@ def exercise(home, binary):
     result = json.loads(table.read_bytes())
     assert result['table']['model_calls']==0 and not result['table']['dispatchable']
     assert [n['skills'] for n in result['table']['nodes']] == [
-        ['systematic-debugging'], ['test-design']]
+        ['systematic-debugging', 'verification-evidence'], ['test-design', 'verification-evidence']]
     verify = ('wave','check-assign',plan,table,result['sha256'])
     assert json.loads(cli(*verify))['state']=='consistent'
     env['CODEX_THREAD_ID'] = 'different'
