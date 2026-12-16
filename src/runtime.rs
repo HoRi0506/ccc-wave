@@ -5,7 +5,7 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-const ARCHIVE: &[u8] = include_bytes!("../runtime.tar.gz");
+const ARCHIVE: &[u8] = include_bytes!("../runtime/runtime.tar.gz");
 
 struct Stage(PathBuf);
 impl Drop for Stage {

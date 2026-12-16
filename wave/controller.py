@@ -78,7 +78,7 @@ def dispatch(args):
 def main(args):
     os.umask(0o077)
     if not args or args[0] in ('--help','help'):
-        print('wave preview-graph JSON | preview-grouping PLAN | policy | ready-assigned/run-assigned PLAN TABLE SHA RUN | roles [ID] | assign PLAN | check-assign PLAN TABLE SHA | scan ROOT | query ROOT FILE OP LINE COLUMN | checks ROOT FILE... | '
+        print('wave resolve-docs OWNER/REPO | preview-graph JSON | preview-grouping PLAN | policy | ready-assigned/run-assigned PLAN TABLE SHA RUN | roles [ID] | assign PLAN | check-assign PLAN TABLE SHA | scan ROOT | query ROOT FILE OP LINE COLUMN | checks ROOT FILE... | '
               'merge LEVEL JSON... | ready/run PLAN NEW_RUN | go RUN HEAD | '
               'archive-list RUN... | archive-preview RUN DAYS | archive-copy RUN DAYS SNAPSHOT NEW_FILE | archive-restore FILE SHA256 NEW_DIR | '
               'status RUN | await-change RUN SEQ | sync RUN | await-children RUN | recover RUN | replan-ready/replan PLAN PREVIOUS_RUN | '
@@ -93,6 +93,12 @@ def main(args):
         if args[0].startswith('archive-'):
             from run_archive import command
             print(json.dumps(command(args)))
+            return 0
+        if args[0] == 'resolve-docs':
+            from github_docs import resolve
+            from public_search import _read
+            require(len(args) == 2, 'expected public owner/repo')
+            print(json.dumps(resolve(args[1], _read)))
             return 0
         if args[0] == 'preview-grouping':
             from grouping import preview
