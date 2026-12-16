@@ -1,21 +1,12 @@
 """Read-only proposals and evidence collection. Optional isolated Python workbench."""
-from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from plan import digest, encode, prepare, save, load, require
-from research import merge
 from candidate import propose
-from review_inputs import review_jobs
 from peers import Peers, images
 from session_scope import binding
 from public_labels import for_plan
 from runner_state import owner
 
-QUESTION = """Answer the exact question from supplied excerpts only. Return
-{"question":"copy the question exactly","claims":[{"key":"entity.metric","value":"string",
-"url":"copy","published":null,"checked":"YYYY-MM-DD","locator":"copy","conditions":{}}],
-"limitations":["any gaps"]}. Copy url, published, checked and locator verbatim from one source per claim.
-Use common keys for identical metrics. Benchmark numbers require all six conditions as strings:
-dataset,metric,input,hardware,precision,batch. Mark important claims critical:true and ambiguous ones uncertain:true. Omit unsupported claims. Never invent evidence."""
 PROPOSE = """Return {"files":{"relative path":"entire updated UTF-8 content"}}.
 Escape embedded newlines, backslashes and double quotes in every JSON string.
 Only changed files, at least one. Omit unchanged files or return them verbatim. Keep interfaces stable. Every output key MUST be an exact path from task.files. Never create extra files, even tests."""
@@ -28,10 +19,14 @@ def budget(plan, roles):
 def brief(plan, roles, head):
     nested = any('context' in t or any('/' in p for p in t.get('files',[])+t.get('tests',[]))
                  for t in plan['tasks'])
+    discovery = ''
+    if plan['mode'] == 'research' and plan.get('sources') == []:
+        from research_search import POLICY
+        discovery = POLICY
     scope = 'Python package modules (context and tests read-only)' if nested else 'flat Python modules'
     return dict(max_calls=budget(plan, roles), plan={k:v for k,v in plan.items() if k!='root'}, roles=roles,
                 plan_digest=head, verification=(
-                    'Each task has [worker, optional reviewer]. Cite only the supplied source records. '
+                    discovery + 'Each task has [worker, optional reviewer]. Cite only the supplied source records. '
                     'Main compares claims against excerpts, flags conflicts and limitations. '
                     'Light skips peer verification, selective rechecks uncertain or disputed claims, '
                     'full reviews all claims per lane immediately. Main checks cross-lane conflicts after merge.' if plan['mode']=='research'
@@ -78,46 +73,17 @@ def ready(plan, folder, *, revised=False, assignment=None):
     return approval
 
 
-def research_review(peers, plan, roles, raw):
-    report = merge(plan['level'], raw)
-    # Full reviews have already run in the worker lanes. Selective review
-    # needs the merged report to identify cross-source conflicts.
-    jobs = review_jobs(report,plan['sources'],roles) if plan['level']=='selective' else []
-    if jobs:
-        with ThreadPoolExecutor(max_workers=len(jobs)) as pool:
-            futures = [pool.submit(peers.approve,'review',payload,lane,reviewer)
-                       for lane,reviewer,payload in jobs]
-            for completed in as_completed(futures):
-                completed.result()
-    return dict(state='evidence_collected', report=report)
-
-
 def collect(peers, plan, roles, originals, record=None):
-    research = plan['mode'] == 'research'
+    if plan['mode'] == 'research':
+        from research_search import collect_research
+        return collect_research(peers, plan, roles)
 
     def worker(lane, task):
-        role, reviewer = roles[lane-1]
-        if research:
-            reply = peers.call('work', lane, role, QUESTION,
-                               dict(question=task['question'],sources=plan['sources']))
-            require(reply.get('question') == task['question'], 'different question')
-            single = merge(plan['level'], [reply])
-            for claim in reply['claims']:
-                require(any(all(claim[k] == s[k] for k in ('url','locator','checked','published'))
-                            for s in plan['sources']), 'unknown citation')
-        else:
-            sources = {p:originals[p] for p in task['files']+task.get('tests',[])+task.get('context',[])}
-            return propose(peers,lane,roles[lane-1],task,sources,PROPOSE,plan.get('repair',False))
-        peers.event('work', 'verified', lane, role)
-        if plan['level']=='full':
-            _, reviewer, payload = review_jobs(single,plan['sources'],[roles[lane-1]])[0]
-            peers.approve('review',payload,lane,reviewer)
-        return reply
+        sources = {p:originals[p] for p in task['files']+task.get('tests',[])+task.get('context',[])}
+        return propose(peers,lane,roles[lane-1],task,sources,PROPOSE,plan.get('repair',False))
 
     from dependencies import dispatch
     results = dispatch(peers, plan['tasks'], worker, record)
-    if research:
-        return research_review(peers, plan, roles, results)
     files = {k:v for r in results for k,v in r['files'].items()}
     require(len(encode(files)) <= 160000, 'combined candidates too large; split tasks into smaller plans')
     return dict(state='reviewed_candidates', files=files)

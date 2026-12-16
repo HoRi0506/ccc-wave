@@ -218,6 +218,9 @@ class Peers:
                 'Research uses supplied sources only. Code returns candidates only.' if lane == 0
                 else 'Independently challenge correctness against task and supplied evidence. '
                 'Reject false claims, unsafe changes and violations of scope.')
+        if lane == 0 and data.get('plan', {}).get('sources') == []:
+            rule = ('Review the discovery plan before retrieval. Only explicitly listed public '
+                    'searches may be selected. Check feasibility and evidence boundaries.')
         if lane == 0 and self.assignment:
             rule += ' Assignment nodes use 1-based selected indices (1 means the first candidate).'
         if 'limitations' in data:

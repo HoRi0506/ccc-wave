@@ -68,7 +68,7 @@ def prepare(plan, *, assigned=False):
     require(isinstance(plan['tasks'], list) and 1 <= len(plan['tasks']) <= limit, 'task count')
     if research:
         sources = plan['sources']
-        require(isinstance(sources, list) and 1 <= len(sources) <= 16, 'provide source excerpts')
+        require(isinstance(sources, list) and len(sources) <= 16, 'provide source excerpts')
         for s in sources:
             require(set(s) == {'url','published','checked','locator','excerpt'}, 'source fields')
             validate_url(s['url'])
@@ -86,6 +86,10 @@ def prepare(plan, *, assigned=False):
         fields = set(task)
         if bench_mode:
             fields.discard('context')
+        if research and not sources:
+            from public_search import validate_search
+            validate_search(task.get('search'))
+            fields.remove('search')
         require(fields == ({'question','provider'} if research else
                               {'question','provider','files'} | ({'tests'} if bench_mode else set())), 'task fields')
         text(task['question'])
