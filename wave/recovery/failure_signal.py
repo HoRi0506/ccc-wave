@@ -23,10 +23,14 @@ def classify(text):
     Matching is case-insensitive substring search. Model unavailability
     takes precedence over login requirements. Raw text is never returned.
     """
+    from provider_gate import diagnostic
     lowered = text.lower()
-    if any(marker in lowered for marker in MODEL_UNAVAILABLE_MARKERS):
+    model = any(marker in lowered for marker in MODEL_UNAVAILABLE_MARKERS)
+    login = False if model else any(marker in lowered for marker in LOGIN_REQUIRED_MARKERS)
+    code = diagnostic(model, login)
+    if code == 2:
         return "model_unavailable"
-    if any(marker in lowered for marker in LOGIN_REQUIRED_MARKERS):
+    if code == 1:
         return "login_required"
     return None
 
