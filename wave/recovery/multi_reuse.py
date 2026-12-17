@@ -5,8 +5,14 @@ numbers, or () when any input is invalid. Inputs are never mutated and the
 function never raises for malformed input.
 """
 
+try:
+    from native_metrics import call as _native_call
+except Exception:  # optional accelerator; Python remains authoritative
+    _native_call = None
+
 _MIN_LANES = 3
 _MAX_LANES = 8
+_MISSING = object()
 
 
 def _is_int(value):
@@ -71,6 +77,41 @@ def _valid_lane_set(value, lanes):
     return frozenset(items)
 
 
+def _mask(lanes):
+    """Encode validated lane numbers as a bit mask (lane i -> bit i-1)."""
+    value = 0
+    for lane in lanes:
+        value |= 1 << (lane - 1)
+    return value
+
+
+def _native_mask(deps, lanes, ok, bad):
+    """Ask the optional native helper; return _MISSING on any doubt."""
+    if _native_call is None:
+        return _MISSING
+    preds = set()
+    for lane in ok | bad:
+        preds.update(deps[lane])
+    try:
+        result = _native_call(
+            "ccc_reuse", len(lanes), _mask(ok), _mask(bad), _mask(preds)
+        )
+    except Exception:
+        return _MISSING
+    if type(result) is not int or result < 0:
+        return _MISSING
+    return result
+
+
+def _policy(deps, ok, bad):
+    """Original predecessor rule over validated, disjoint exact lane sets."""
+    for lane in ok | bad:
+        for pred in deps[lane]:
+            if pred not in ok:
+                return ()
+    return tuple(sorted(ok))
+
+
 def _check(deps, approved, failed):
     lanes = _valid_deps(deps)
     if lanes is None or not _acyclic(deps, lanes):
@@ -79,11 +120,19 @@ def _check(deps, approved, failed):
     bad = _valid_lane_set(failed, lanes)
     if ok is None or bad is None or ok & bad:
         return ()
-    for lane in ok | bad:
-        for pred in deps[lane]:
-            if pred not in ok:
-                return ()
-    return tuple(sorted(ok))
+    native = _native_mask(deps, lanes, ok, bad)
+    if native is not _MISSING:
+        predecessors_ok = all(
+            pred in ok for lane in ok | bad for pred in deps[lane]
+        )
+        valid_mask = _mask(ok) if predecessors_ok else 0
+        # Exact equality rejects omissions, extra bits and an incorrect zero.
+        if native == valid_mask:
+            return tuple(
+                lane for lane in sorted(lanes) if native & (1 << (lane - 1))
+            )
+    # Native missing, failed or disagreeing: original Python decides.
+    return _policy(deps, ok, bad)
 
 
 def reusable(deps, approved, failed):
