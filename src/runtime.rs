@@ -38,6 +38,11 @@ pub fn restore() -> io::Result<bool> {
     install_bundle(&[], true)
 }
 
+/// Run native maintenance for the validated home: rollback when true, uninstall otherwise.
+pub fn maintain(home: &Path, rollback: bool) -> io::Result<bool> {
+    installer::maintain(home, rollback)
+}
+
 /// Share private staging and cleanup on return between setup and quiet restore.
 fn install_bundle(args: &[String], quiet: bool) -> io::Result<bool> {
     let dir = Command::new("/usr/bin/mktemp")
@@ -74,18 +79,8 @@ fn install_bundle(args: &[String], quiet: bool) -> io::Result<bool> {
     installer::run(&stage.0, args, quiet)
 }
 
-pub fn forward(
-    root: &Path,
-    manager: bool,
-    leading: &[String],
-    args: &[String],
-) -> io::Result<bool> {
-    let entry = if manager {
-        "manage.py"
-    } else {
-        "scripts/ccc_preview.py"
-    };
-    let path = root.join(entry);
+pub fn forward(root: &Path, leading: &[String], args: &[String]) -> io::Result<bool> {
+    let path = root.join("scripts/ccc_preview.py");
     if !path.is_file() {
         return Err(io::Error::other("Run ccc-wave setup first"));
     }

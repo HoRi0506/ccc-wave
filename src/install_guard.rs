@@ -63,7 +63,7 @@ fn directories(home: &Path, components: &[&str], strict: usize) -> io::Result<Pa
     Ok(path)
 }
 
-fn lease(path: &Path, create: bool) -> io::Result<File> {
+pub(super) fn lease(path: &Path, create: bool) -> io::Result<File> {
     let file = OpenOptions::new()
         .read(true)
         .write(create)

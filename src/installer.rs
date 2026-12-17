@@ -5,23 +5,20 @@ use std::io::{self, Read};
 use std::os::unix::ffi::OsStringExt;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 
+#[path = "install_probe.rs"]
+mod install_probe;
+#[path = "maintenance.rs"]
+mod maintenance;
 #[path = "package.rs"]
 mod package;
 #[path = "package_manifest.rs"]
 mod package_manifest;
 #[path = "post_install.rs"]
 mod post_install;
-
-const VIEWER: &str = r#"
-import os
-import sys
-os.umask(0o077)
-sys.path.insert(0, sys.argv[1])
-import manage as m
-m.viewer()
-"#;
+#[path = "viewer_setup.rs"]
+mod viewer_setup;
 
 pub fn run(stage: &Path, args: &[String], quiet: bool) -> io::Result<bool> {
     let value = logging(args)?;
@@ -29,19 +26,12 @@ pub fn run(stage: &Path, args: &[String], quiet: bool) -> io::Result<bool> {
         .map(PathBuf::from)
         .filter(|path| path.is_absolute())
         .ok_or_else(|| io::Error::other("HOME must be absolute"))?;
-    if !Command::new("/usr/bin/python3")
-        .args([
-            "-I",
-            "-B",
-            "-c",
-            "import sys; sys.exit(sys.version_info < ((3,10) if sys.platform == 'linux' else (3,9)))",
-        ])
-        .status()?
-        .success()
-    {
-        return Err(io::Error::other("Unsupported /usr/bin/python3 version"));
-    }
+    install_probe::compatibility()?;
     install(stage, &home, value, quiet)
+}
+
+pub(super) fn maintain(home: &Path, rollback: bool) -> io::Result<bool> {
+    maintenance::run(home, rollback)
 }
 
 fn install(stage: &Path, home: &Path, value: Option<&str>, quiet: bool) -> io::Result<bool> {
@@ -53,7 +43,16 @@ fn install(stage: &Path, home: &Path, value: Option<&str>, quiet: bool) -> io::R
         .transpose()?
         .map(|meta| (meta.dev(), meta.ino()));
     let (dest, id) = fresh_build(&guard.root)?;
-    let prepared = prepare(stage, &dest, quiet);
+    let prepared = prepare(stage, &dest).and_then(|ready| {
+        if ready {
+            let base = guard
+                .root
+                .parent()
+                .ok_or_else(|| io::Error::other("Invalid runtime root"))?;
+            viewer_setup::initialize(base)?;
+        }
+        Ok(ready)
+    });
     if !matches!(&prepared, Ok(true)) {
         remove_unreferenced(&guard.root, &dest, id);
         return prepared;
@@ -69,14 +68,7 @@ fn install(stage: &Path, home: &Path, value: Option<&str>, quiet: bool) -> io::R
         return Err(error);
     }
     if guard.current.is_some() {
-        let mut upgrade = Command::new("/usr/bin/python3");
-        upgrade
-            .args(["-EsB"])
-            .arg(dest.join("scripts/wave/viewer_upgrade.py"));
-        if quiet {
-            upgrade.stdout(Stdio::null());
-        }
-        let _ = upgrade.status();
+        viewer_setup::upgrade(&dest, quiet);
     }
     if let (Some(previous), Some(id)) = (guard.previous.as_deref(), retired)
         && guard.current.as_deref() != Some(previous)
@@ -93,19 +85,9 @@ fn install(stage: &Path, home: &Path, value: Option<&str>, quiet: bool) -> io::R
     Ok(true)
 }
 
-fn prepare(stage: &Path, dest: &Path, quiet: bool) -> io::Result<bool> {
+fn prepare(stage: &Path, dest: &Path) -> io::Result<bool> {
     package::prepare(stage, dest)?;
-    if !Command::new("/usr/bin/python3")
-        .args(["-E", "-s", "-B"])
-        .arg(dest.join("scripts/ccc_preview.py"))
-        .arg("--help")
-        .stdout(Stdio::null())
-        .status()?
-        .success()
-    {
-        return Ok(false);
-    }
-    adapter(stage, VIEWER, quiet).status().map(|s| s.success())
+    install_probe::smoke(dest)
 }
 
 fn logging(args: &[String]) -> io::Result<Option<&str>> {
@@ -119,15 +101,6 @@ fn logging(args: &[String]) -> io::Result<Option<&str>> {
             "Expected no arguments or --logging on/off",
         )),
     }
-}
-
-fn adapter(stage: &Path, script: &str, quiet: bool) -> Command {
-    let mut cmd = Command::new("/usr/bin/python3");
-    cmd.args(["-I", "-B", "-c", script]).arg(stage);
-    if quiet {
-        cmd.stdout(Stdio::null());
-    }
-    cmd
 }
 
 fn fresh_build(root: &Path) -> io::Result<(PathBuf, (u64, u64))> {

@@ -25,6 +25,7 @@ const HELP: &str = "ccc-wave — Codex CLI Captain for macOS and Linux
   csetup verify-tools PROJECT   Test installed tools on isolated examples
   dashboard                     Print the private local dashboard URL
   status                        Check current project configuration
+  rollback                      Restore the previous runtime, keeping data
   uninstall                     Remove owned skills and runtime, keeping data
   csetup | cready | crdy | cgo | ccc  Pass arguments to the local skill runtime
   wave                          Explore languages, research and test proposals Do not share the dashboard URL.";
@@ -61,7 +62,8 @@ fn run(cmd: Action) -> io::Result<bool> {
         println!("{HELP}");
         return Ok(true);
     }
-    let base = home()?.join("Library/Application Support/CCC");
+    let home = home()?;
+    let base = home.join("Library/Application Support/CCC");
     let root = base.join("wave/current");
     if cmd == Action::Doctor {
         return Ok(doctor::check(&root));
@@ -77,7 +79,7 @@ fn run(cmd: Action) -> io::Result<bool> {
             if !setup_health::ensure(&root)? {
                 return Ok(false);
             }
-            runtime::forward(&root, false, &[], &args)
+            runtime::forward(&root, &[], &args)
         }
         Action::Setup(args) => {
             if !runtime::install(&args)? {
@@ -96,12 +98,13 @@ fn run(cmd: Action) -> io::Result<bool> {
         }
         Action::Logs(args) => match logging::parse(&args) {
             Some(mode) => logging::command(&base, &root, mode),
-            None => runtime::forward(&root, false, &["csetup".into(), "logging".into()], &args),
+            None => runtime::forward(&root, &["csetup".into(), "logging".into()], &args),
         },
-        Action::Remove => runtime::forward(&root, true, &["uninstall".into()], &[]),
+        Action::Remove => runtime::maintain(&home, false),
+        Action::Rollback => runtime::maintain(&home, true),
         Action::Run(args) => match logging::csetup_mode(&args) {
             Some(mode) => logging::command(&base, &root, mode),
-            None => runtime::forward(&root, false, &[], &args),
+            None => runtime::forward(&root, &[], &args),
         },
         _ => unreachable!(),
     }

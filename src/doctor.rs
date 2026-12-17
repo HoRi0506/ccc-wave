@@ -9,6 +9,11 @@ mod board_http;
 #[path = "viewer_probe.rs"]
 mod viewer_probe;
 
+/// Crate-visible live viewer probe; credentials stay inside viewer_probe.
+pub(crate) fn viewer_live(base: &Path) -> bool {
+    viewer_probe::live(base)
+}
+
 /// Prints fixed OK/MISSING lines and returns true only when every item passes.
 pub fn check(root: &Path) -> bool {
     let mut all = true;

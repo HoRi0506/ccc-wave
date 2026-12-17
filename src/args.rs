@@ -8,6 +8,7 @@ pub enum Action {
     Repair,
     Logs(Vec<String>),
     Remove,
+    Rollback,
     Run(Vec<String>),
 }
 
@@ -27,6 +28,7 @@ pub fn parse(args: &[String]) -> Result<Action, &'static str> {
         ("doctor", [flag]) if flag == "--repair" => Ok(Action::Repair),
         ("doctor", []) => Ok(Action::Doctor),
         ("uninstall", []) => Ok(Action::Remove),
+        ("rollback", []) => Ok(Action::Rollback),
         ("logs", []) => Ok(Action::Logs(Vec::new())),
         ("logs", [mode]) if matches!(mode.as_str(), "on" | "off" | "path") => {
             Ok(Action::Logs(tail.to_vec()))
@@ -71,11 +73,28 @@ mod tests {
         assert_eq!(parse(&strings(&["doctor", "--repair"])), Ok(Action::Repair));
         assert_eq!(parse(&strings(&["doctor"])), Ok(Action::Doctor));
         assert_eq!(parse(&strings(&["uninstall"])), Ok(Action::Remove));
+        assert_eq!(parse(&strings(&["rollback"])), Ok(Action::Rollback));
         for (command, target) in [("dashboard", "dashboard"), ("status", "check")] {
             assert_eq!(
                 parse(&strings(&[command])),
                 Ok(Action::Run(strings(&["csetup", target])))
             );
+        }
+    }
+
+    #[test]
+    fn rollback_and_uninstall_take_no_options() {
+        for command in ["rollback", "uninstall"] {
+            for extra in ["--help", "--force", "extra", "", " "] {
+                assert_eq!(parse(&strings(&[command, extra])), Err("invalid arguments"));
+            }
+            assert_eq!(
+                parse(&strings(&[command, "extra", "more"])),
+                Err("invalid arguments")
+            );
+        }
+        for input in ["rollback ", " rollback", "Rollback", "--rollback"] {
+            assert_eq!(parse(&strings(&[input])), Err("invalid arguments"));
         }
     }
 
@@ -161,6 +180,7 @@ mod tests {
             "version",
             "doctor",
             "uninstall",
+            "rollback",
             "dashboard",
             "status",
         ] {

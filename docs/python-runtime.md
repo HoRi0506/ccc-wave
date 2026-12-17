@@ -1,14 +1,15 @@
 # CCC 실행 시 Python 사용 경로
 
-기준은 `dev`의 Rust 전환 7단계 묶음 검증과 설치 후 설정 전환 작업이다. 이 문서는 CCC 자체의 실행 경로를 다룬다. 사용자가 선택한 프로젝트의 테스트와 언어 도구는 별도로 관리한다.
+기준은 `dev`의 Rust 전환 7단계 상황판 초기화와 설치 관리 전환 작업이다. 이 문서는 CCC 자체의 실행 경로를 다룬다. 사용자가 선택한 프로젝트의 테스트와 언어 도구는 별도로 관리한다.
 
 | 진입점 | 현재 실행 경로 | Python 사용 |
 | --- | --- | --- |
 | 도움말, 버전, 로그 경로 | `src/main.rs` | 없음 |
 | `logs`, `logs on/off`, `csetup logging [on/off]` | `src/logging.rs`에서 설치 흔적과 사용자 전용 디렉터리 확인 후 설정 파일 처리 | 정상 명령에는 없음. 잘못된 인수는 기존 경로로 전달 |
 | `doctor` | `src/doctor.rs` → 설치된 Rust 실행기의 CLI 버전 확인 → `viewer_probe.rs`와 `board_http.rs` | 진단 자체에는 없음. 다른 기능에서 필요한 Python 설치 여부는 계속 보고 |
-| 신규 설치, 업데이트, 자동 재설치 | `runtime.rs` → `installer.rs` → `install_guard.rs`, `activate.rs`, `package_manifest.rs`, `package.rs`, `post_install.rs`, `logging.rs` | Python 버전 확인, 실행 점검, 상황판 초기화·갱신 |
-| 제거, 기존 관리자의 수동 원복 | `manage.py` | 기존 경로 유지 |
+| 신규 설치, 업데이트, 자동 재설치 | `runtime.rs` → `installer.rs` → `install_guard.rs`, `activate.rs`, `package_manifest.rs`, `package.rs`, `post_install.rs`, `logging.rs` | Rust가 버전을 판정하고 설치된 Python 진입점의 실제 실행을 확인 |
+| 상황판 초기화·갱신 | `viewer_setup.rs` → `viewer_update.rs` | 실행 중인 서버의 인계나 상태가 불확실한 경우 `viewer_upgrade.py` 호출 |
+| `uninstall`, `rollback` | `runtime.rs` → `installer.rs` → `maintenance.rs` | 없음 |
 | `doctor --repair`, 프로젝트 `csetup` | `src/setup_health.rs` → `setup_health.py`, 필요시 재설치 → `ccc_preview.py` | 세션 복구, 프로젝트 검사, 도구 준비 |
 | 상황판 시작과 세션 변경 | `ccc_preview.py` → `dashboard.py`, `session_control.py` 등 | 서버 실행과 연결 관리. 읽기 전용 진단과 구별 |
 | 스킬과 작업 실행 | `portable.md` → `ccc_preview.py wave` → `controller.py` → 계획·실행·검수 | 명령 배정, 스레드와 프로세스 관리, 결과 저장, 복구 |
@@ -19,6 +20,12 @@
 ## 확인 방법
 
 `tests/installed/cli_native_parity.py`에 이전 CLI, 새 CLI, 기존 설치본의 `scripts` 디렉터리를 순서대로 전달한다. 스크립트는 임시 사용자 폴더에서 설정 파일과 출력을 대조한다. `--isolated-loopback`은 49364 포트가 비어 있는 격리된 Linux 시험 환경에서만 사용한다.
+
+## 설치 관리
+
+- `ccc-wave rollback`은 현재 설치본과 이전 설치본의 연결을 서로 바꾼다. 이전 설치본이 없으면 중단한다. CLI 실행 파일의 버전은 그대로 유지된다.
+- `ccc-wave uninstall`은 관리 대상 스킬 링크와 연결된 설치본만 제거한다. 프로젝트, 상황판 데이터와 기존 로그는 보존한다.
+- `install_probe.rs`는 Python 버전을 확인하고 새 설치본의 `ccc_preview.py --help` 실행에 성공해야 전환을 허용한다. 상황판이 꺼져 있거나 macOS에서 실행 중인 서버와 새 서버가 같으면 Rust가 갱신을 생략할 수 있다. Linux에서 실행 중인 서버는 기존 인계 절차를 거친다.
 
 ## 설치 회귀 검사
 

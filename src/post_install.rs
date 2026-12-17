@@ -32,7 +32,7 @@ fn say(quiet: bool, line: &str) {
 }
 
 /// Removes the legacy helper link only when it is our exact managed symlink.
-fn retire_helper(home: &Path, root: &Path) -> io::Result<Option<&'static str>> {
+pub(super) fn retire_helper(home: &Path, root: &Path) -> io::Result<Option<&'static str>> {
     let link = home.join(HELPER);
     let meta = match fs::symlink_metadata(&link) {
         Ok(meta) => meta,
