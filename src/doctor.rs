@@ -4,6 +4,11 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::Command;
 
+#[path = "board_http.rs"]
+mod board_http;
+#[path = "viewer_probe.rs"]
+mod viewer_probe;
+
 /// Prints fixed OK/MISSING lines and returns true only when every item passes.
 pub fn check(root: &Path) -> bool {
     let mut all = true;
@@ -54,17 +59,42 @@ pub fn check(root: &Path) -> bool {
     }
     let health = root.join("scripts/wave/board_health.py");
     if health.is_file() {
-        let result = Command::new("/usr/bin/python3")
-            .args(["-EsB"])
-            .arg(health)
-            .status();
-        if !result.is_ok_and(|status| status.success()) {
-            println!("Live Flow: check unavailable");
-        }
+        live_flow(root);
     } else {
         println!("Live Flow: diagnostics unavailable. Run ccc-wave setup.");
     }
     all
+}
+
+fn live_flow(root: &Path) {
+    let live = root
+        .parent()
+        .and_then(Path::parent)
+        .is_some_and(viewer_probe::live);
+    if !live {
+        println!("Live Flow: offline or not configured. Run ccc-wave dashboard.");
+    } else if let Some(version) = board_http::version() {
+        println!("Live Flow: {version} (HTTP and local socket available)");
+    } else {
+        println!("Live Flow: incompatible or unconfirmed. Finish work and restart the viewer.");
+    }
+    if session_unavailable(
+        std::env::var_os("CODEX_THREAD_ID"),
+        std::env::var_os("CCC_SESSION_ID"),
+    ) {
+        println!("Session: unavailable in this shell. Run $csetup in the Codex conversation.");
+    }
+    println!("Model responses and end-to-end delivery were not tested.");
+}
+
+fn session_unavailable(
+    primary: Option<std::ffi::OsString>,
+    fallback: Option<std::ffi::OsString>,
+) -> bool {
+    primary
+        .filter(|value| !value.is_empty())
+        .or(fallback)
+        .is_none_or(|value| value.to_string_lossy().trim().is_empty())
 }
 
 fn probe(engine: &Path, name: &str) -> Result<String, &'static str> {
@@ -147,5 +177,27 @@ mod tests {
         assert!(!reason("unknown /private/path").contains("/private"));
         assert!(reason("setup:npm-native-missing").contains("npm"));
         assert!(reason("setup:cli-missing").contains("PATH"));
+    }
+
+    #[test]
+    fn session_uses_first_nonempty_raw_value_before_trimming() {
+        assert!(session_unavailable(None, None));
+        assert!(!session_unavailable(None, Some("session".into())));
+        assert!(session_unavailable(
+            Some(" \t\n".into()),
+            Some("session".into())
+        ));
+        assert!(!session_unavailable(
+            Some("".into()),
+            Some("session".into())
+        ));
+        assert!(!session_unavailable(
+            Some("thread".into()),
+            Some(" ".into())
+        ));
+        assert!(session_unavailable(
+            Some("".into()),
+            Some("\u{2003}".into())
+        ));
     }
 }
