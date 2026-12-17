@@ -61,7 +61,9 @@ class Workbench(unittest.TestCase):
 
     @patch.object(sys, 'platform', 'darwin')
     def test_no_unsandboxed_fallback(self):
-        with patch.object(bench_tests.subprocess,'Popen',side_effect=FileNotFoundError) as start:
+        scratch = lambda *args, **kwargs: tempfile.TemporaryDirectory()
+        with patch.object(bench_tests,'TemporaryDirectory',new=scratch), \
+                patch.object(bench_tests.subprocess,'Popen',side_effect=FileNotFoundError) as start:
             with self.assertRaises(FileNotFoundError):
                 bench_tests.run(self.sources,self.task['tests'],lambda:False)
             start.assert_called_once()
@@ -70,6 +72,7 @@ class Workbench(unittest.TestCase):
                 bench_tests.run(self.sources,self.task['tests'],lambda:True)
             start.assert_called_once()
 
+    @patch.object(sys, 'platform', 'darwin')
     def test_viewer_owner_accepts_only_known_restore_flag(self):
         with patch.dict(sys.modules,{'dashboard':SimpleNamespace()}):
             import viewer_upgrade as upgrade

@@ -1,4 +1,5 @@
 """Offline contract tests. No provider, account or network access."""
+from contextlib import nullcontext
 import datetime
 import os
 from pathlib import Path
@@ -74,7 +75,9 @@ class Wave(unittest.TestCase):
             patched.start()
             self.addCleanup(patched.stop)
 
-    def test_parallel_selective(self):
+    @patch('dependencies.live_capacity', return_value=2)
+    @patch('dependencies.extra_slot', side_effect=lambda: nullcontext(True))
+    def test_parallel_selective(self, _slot, _capacity):
         Fixture.barrier = threading.Barrier(2)
         head = flow.ready(self.research,self.folder)['head']
         result = flow.go(self.folder,head)
@@ -130,7 +133,9 @@ class Wave(unittest.TestCase):
                 flow.collect(peers,self.code,roles,original)
             self.assertTrue(peers.cancel.is_set())
 
-    def test_cancel_other_lane(self):
+    @patch('dependencies.live_capacity', return_value=2)
+    @patch('dependencies.extra_slot', side_effect=lambda: nullcontext(True))
+    def test_cancel_other_lane(self, _slot, _capacity):
         peers = Fixture()
         barrier = threading.Barrier(2)
         def invalid(stage,lane,role,prompt,data):
@@ -143,6 +148,46 @@ class Wave(unittest.TestCase):
         with patch.object(peers,'call',side_effect=invalid), self.assertRaises(ValueError):
             flow.collect(peers,self.research,roles,original)
         self.assertTrue(peers.cancel.is_set())
+
+    def test_serial_dispatch_capacity_and_slot(self):
+        (self.project/'other.py').write_text('y = 1\n')
+        self.code['tasks'].append(dict(question='change y',provider='claude',files=['other.py']))
+        for spec in (self.code, self.research):
+            roles, original = plan.prepare(spec)
+            for capacity, available in ((1, True), (2, False)):
+                with self.subTest(mode=spec['mode'], capacity=capacity, slot=available):
+                    peers = Fixture()
+                    order = []
+                    Fixture.decisions = []
+                    def call(*args):
+                        order.append(('start', args[1]))
+                        answer = Fixture.call(peers, *args)
+                        order.append(('done', args[1]))
+                        return answer
+                    def invalid(*args):
+                        order.append(('start', args[1]))
+                        raise ValueError('failed')
+                    with patch('dependencies.live_capacity', return_value=capacity), \
+                         patch('dependencies.extra_slot', side_effect=lambda: nullcontext(available)):
+                        with patch.object(peers, 'call', side_effect=call):
+                            result = flow.collect(peers, spec, roles, original)
+                        self.assertEqual(order, [('start', 1), ('done', 1),
+                                                 ('start', 2), ('done', 2)])
+                        self.assertEqual([(stage, lane) for stage, lane, _ in Fixture.decisions],
+                                         [('review', 1), ('review', 2)])
+                        self.assertFalse(peers.cancel.is_set())
+                        if spec['mode'] == 'code':
+                            self.assertEqual(result['files'],
+                                             {name: body+'\n# edited\n'
+                                              for name, body in original.items()})
+                        order.clear()
+                        Fixture.decisions = []
+                        with patch.object(peers, 'call', side_effect=invalid), \
+                             self.assertRaisesRegex(ValueError, 'failed'):
+                            flow.collect(peers, spec, roles, original)
+                        self.assertEqual(order, [('start', 1)])
+                        self.assertEqual(Fixture.decisions, [])
+                        self.assertTrue(peers.cancel.is_set())
 
     def test_drift(self):
         head = flow.ready(self.code,self.folder)['head']

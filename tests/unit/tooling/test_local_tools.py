@@ -1,6 +1,8 @@
+import contextlib
 import io
 import os
 from pathlib import Path
+import sys
 import tarfile
 import tempfile
 import unittest
@@ -32,7 +34,10 @@ class LocalTools(unittest.TestCase):
             seed = Path(tmp) / 'runtime.tar.gz'
             seed.write_bytes(bundle.ARCHIVE.read_bytes())
             before = seed.read_bytes()
-            with patch.object(bundle, 'ARCHIVE', seed), patch('archive_bytes.encode', return_value=b'bad'):
+            library = (patch('metrics_build.mac_library', return_value=b'fixture')
+                       if sys.platform == 'linux' else contextlib.nullcontext())
+            with library, patch.object(bundle, 'ARCHIVE', seed), \
+                    patch('archive_bytes.encode', return_value=b'bad'):
                 with self.assertRaises(tarfile.ReadError):
                     bundle.build(Path(__file__))
             self.assertEqual(before, seed.read_bytes())

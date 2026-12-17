@@ -1,13 +1,13 @@
 # CCC 실행 시 Python 사용 경로
 
-기준은 `dev`의 Rust 전환 7단계 설치 전환 작업이다. 이 문서는 CCC 자체의 실행 경로를 다룬다. 사용자가 선택한 프로젝트의 테스트와 언어 도구는 별도로 관리한다.
+기준은 `dev`의 Rust 전환 7단계 묶음 검증과 설치 후 설정 전환 작업이다. 이 문서는 CCC 자체의 실행 경로를 다룬다. 사용자가 선택한 프로젝트의 테스트와 언어 도구는 별도로 관리한다.
 
 | 진입점 | 현재 실행 경로 | Python 사용 |
 | --- | --- | --- |
 | 도움말, 버전, 로그 경로 | `src/main.rs` | 없음 |
 | `logs`, `logs on/off`, `csetup logging [on/off]` | `src/logging.rs`에서 설치 흔적과 사용자 전용 디렉터리 확인 후 설정 파일 처리 | 정상 명령에는 없음. 잘못된 인수는 기존 경로로 전달 |
 | `doctor` | `src/doctor.rs` → 설치된 Rust 실행기의 CLI 버전 확인 → `viewer_probe.rs`와 `board_http.rs` | 진단 자체에는 없음. 다른 기능에서 필요한 Python 설치 여부는 계속 보고 |
-| 신규 설치, 업데이트, 자동 재설치 | `runtime.rs` → `installer.rs` → `install_guard.rs`, `activate.rs` | Python 버전 확인, 묶음 해시 검증과 복사, 실행 점검, 상황판 초기화·갱신, 로그 설정과 호환성 안내 |
+| 신규 설치, 업데이트, 자동 재설치 | `runtime.rs` → `installer.rs` → `install_guard.rs`, `activate.rs`, `package_manifest.rs`, `package.rs`, `post_install.rs`, `logging.rs` | Python 버전 확인, 실행 점검, 상황판 초기화·갱신 |
 | 제거, 기존 관리자의 수동 원복 | `manage.py` | 기존 경로 유지 |
 | `doctor --repair`, 프로젝트 `csetup` | `src/setup_health.rs` → `setup_health.py`, 필요시 재설치 → `ccc_preview.py` | 세션 복구, 프로젝트 검사, 도구 준비 |
 | 상황판 시작과 세션 변경 | `ccc_preview.py` → `dashboard.py`, `session_control.py` 등 | 서버 실행과 연결 관리. 읽기 전용 진단과 구별 |
@@ -24,6 +24,6 @@
 
 `tests/installed/installer_parity.py OLD NEW`는 별도 임시 홈에서 이전 CLI와 새 CLI의 종료 코드, 표준 출력, 설치 파일 내용과 권한을 대조한다. `--upgrade RELEASED NEW`로 실행하면 실제 이전 설치본에서 두 번 업데이트하며 여섯 스킬과 상황판 정보, 로그 설정, 이전 버전 정리를 확인한다.
 
-설치 잠금이 잡혀 있거나 정리할 이전 빌드가 사용 중이면 설치를 중단한다. 활성 링크를 바꾸기 전에 오류가 나면 이번 설치가 만든 스킬 링크를 제거하고 이전 링크를 원복한다. 전환 후의 오류에는 자동 원복을 보장하지 않는다. Rust가 담당하는 범위는 설치 경로·권한 검사, 잠금, 링크 전환과 실패 시 보상 처리, 오래된 빌드 정리다.
+설치 잠금이 잡혀 있거나 정리할 이전 빌드가 사용 중이면 설치를 중단한다. 활성 링크를 바꾸기 전에 오류가 나면 이번 설치가 만든 스킬 링크를 제거하고 이전 링크를 원복한다. 전환 후의 오류에는 자동 원복을 보장하지 않는다. Rust가 담당하는 범위는 설치 경로·권한 검사, 잠금, 링크 전환과 실패 시 보상 처리, 오래된 빌드 정리까지다. 설치 묶음의 파일 목록과 SHA-256 대조, 파일 복사와 권한 보존, 설치 후 로그 설정과 호환성 안내도 Rust에서 처리한다. 해시 계산에는 macOS의 `shasum`과 Linux의 `sha256sum`을 사용한다.
 
 전체 전환 완료 기준은 Python이 없는 macOS와 Ubuntu에서 설치·업데이트·복구·스킬 실행이 모두 통과하는 것이다. 현재 설치 및 복구에는 여전히 Python이 필요하다.

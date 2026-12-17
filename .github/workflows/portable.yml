@@ -2,9 +2,13 @@ name: Apple Silicon portable preview
 on:
   push:
     branches: [dev]
-    paths: [runtime/runtime.tar.gz, 'wave/**', 'tools/**/*.py', 'tests/**', .github/workflows/portable.yml]
+    paths: [runtime/runtime.tar.gz, 'src/**', Cargo.toml, Cargo.lock, 'wave/**', 'tools/**/*.py', 'tests/**', .github/workflows/portable.yml, .github/workflows/linux.yml]
+  workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   install:
     runs-on: macos-15

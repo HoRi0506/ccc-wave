@@ -1,4 +1,5 @@
 """Offline public search gates, source binding and parallel review."""
+from contextlib import nullcontext
 import json
 from pathlib import Path
 import tempfile
@@ -88,13 +89,15 @@ class Discovery(unittest.TestCase):
         roles, inputs = plan.prepare(self.plan)
         return flow.collect(self.peers, self.plan, roles, inputs)
 
-    def test_parallel_and_review_modes(self):
+    @patch('dependencies.live_capacity', return_value=2)
+    @patch('dependencies.extra_slot', side_effect=lambda: nullcontext(True))
+    def test_parallel_and_review_modes(self, _slot, _capacity):
         self.plan['tasks'].append(task('claude', 'wiki-ko'))
         for mode in ('full', 'light', 'selective'):
             self.plan['level'] = mode
             barrier = threading.Barrier(2)
             def read(host, path):
-                barrier.wait()
+                barrier.wait(timeout=5)
                 return page()
             with patch.object(web, '_read', side_effect=read):
                 result = self.run_plan()
@@ -105,6 +108,57 @@ class Discovery(unittest.TestCase):
                 self.assertEqual(json.loads(f.read_text()), result['evidence'][lane-1])
                 f.unlink()
             self.peers.reset_mock()
+
+    def test_serial_dispatch_capacity_and_slot(self):
+        self.plan['tasks'].append(task('claude', 'wiki-ko'))
+        for capacity, available in ((1, True), (2, False)):
+            with self.subTest(capacity=capacity, slot=available):
+                self.peers.reset_mock()
+                self.peers.cancel.clear()
+                order = []
+                hosts = []
+                def call(*args):
+                    stage, lane = args[:2]
+                    order.append(('explore' if stage == 'explore' else 'answer', lane))
+                    return self.call(*args)
+                def read(host, path):
+                    hosts.append(host)
+                    return page()
+                def invalid(*args):
+                    if args[0] == 'explore':
+                        return call(*args)
+                    order.append(('answer', args[1]))
+                    raise ValueError('failed')
+                self.peers.call.side_effect = call
+                with patch('dependencies.live_capacity', return_value=capacity), \
+                     patch('dependencies.extra_slot', side_effect=lambda: nullcontext(available)), \
+                     patch.object(web, '_read', side_effect=read) as external:
+                    result = self.run_plan()
+                    self.assertEqual(order, [('explore', 1), ('answer', 1),
+                                             ('explore', 2), ('answer', 2)])
+                    self.assertEqual(hosts, ['en.wikipedia.org', 'ko.wikipedia.org'])
+                    self.assertEqual(external.call_count, 2)
+                    self.assertEqual([r['lane'] for r in result['evidence']], [1, 2])
+                    self.assertEqual(self.peers.approve.call_count, 2)
+                    self.assertFalse(self.peers.cancel.is_set())
+                    for lane in (1, 2):
+                        f = self.peers.folder/f'evidence-{lane}.json'
+                        self.assertEqual(json.loads(f.read_text()), result['evidence'][lane-1])
+                        f.unlink()
+                    self.peers.reset_mock()
+                    external.reset_mock()
+                    order.clear()
+                    hosts.clear()
+                    self.peers.call.side_effect = invalid
+                    with self.assertRaisesRegex(ValueError, 'failed'):
+                        self.run_plan()
+                    self.assertEqual(order, [('explore', 1), ('answer', 1)])
+                    self.assertEqual(hosts, ['en.wikipedia.org'])
+                    self.assertEqual(external.call_count, 1)
+                    self.peers.approve.assert_not_called()
+                    self.assertTrue(self.peers.cancel.is_set())
+                for lane in (1, 2):
+                    (self.peers.folder/f'evidence-{lane}.json').unlink(missing_ok=True)
 
     def test_supplied_sources_do_not_search(self):
         self.plan['tasks'][0].pop('search')

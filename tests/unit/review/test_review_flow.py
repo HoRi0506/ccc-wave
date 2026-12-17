@@ -1,7 +1,8 @@
 """Offline timing checks use synchronization events, never model calls."""
+import contextlib
 import threading
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
 import flow
 from candidate import RevisionRequired, can_correct
@@ -9,6 +10,8 @@ from plan import prepare
 
 
 class Reviews(unittest.TestCase):
+    @patch('dependencies.live_capacity',new=lambda:2)
+    @patch('dependencies.extra_slot',new=lambda:contextlib.nullcontext(True))
     def test_reviews(self):
         for level in ('selective','full'):
             with self.subTest(level=level):
@@ -40,6 +43,8 @@ class Reviews(unittest.TestCase):
         self.assertEqual(calls,{1:'1',2:'2'})
         self.assertTrue(result['report']['conflicts'])
 
+    @patch('dependencies.live_capacity',new=lambda:2)
+    @patch('dependencies.extra_slot',new=lambda:contextlib.nullcontext(True))
     def test_code_full_parallel_review(self):
         """독립 작업의 동시 진행, 조기 교차 검수, 소스 분리와 결과 합침을 검증한다."""
         tasks = [dict(question='a',provider='codex',files=['a.py']),

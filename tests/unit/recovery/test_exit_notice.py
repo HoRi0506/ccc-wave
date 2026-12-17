@@ -1,5 +1,6 @@
 """Mock-only tests, including on hosts without kqueue."""
 
+import sys
 from types import SimpleNamespace
 import unittest
 from unittest.mock import Mock, call, patch
@@ -13,6 +14,9 @@ def event(pid):
 
 class WaitExitTests(unittest.TestCase):
     def setUp(self):
+        platform = patch.object(sys, "platform", "darwin")
+        platform.start()
+        self.addCleanup(platform.stop)
         self.queue = Mock()
         self.queue.control.return_value = []
         self.api = SimpleNamespace(

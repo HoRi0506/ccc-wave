@@ -7,29 +7,20 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
-const PREPARE: &str = r#"
-import os
-import sys
-from pathlib import Path
-os.umask(0o077)
-sys.path.insert(0, sys.argv[1])
-import manage as m
-m.build(Path(sys.argv[2]))
-m.viewer()
-"#;
+#[path = "package.rs"]
+mod package;
+#[path = "package_manifest.rs"]
+mod package_manifest;
+#[path = "post_install.rs"]
+mod post_install;
 
-const FINISH: &str = r#"
+const VIEWER: &str = r#"
 import os
 import sys
 os.umask(0o077)
 sys.path.insert(0, sys.argv[1])
 import manage as m
-m.retire_helper()
-other = m.HOME / '.codex/skills/ccc/SKILL.md'
-if other.is_file() and other.resolve() != (m.SKILLS / 'ccc/SKILL.md').resolve():
-    print('Another CCC skill is present. Select CCC Wave. No other skills removed.')
-m.configure(sys.argv[2] or None)
-print('Ready. Restart Codex, use $ccc for research or $csetup in a project.')
+m.viewer()
 "#;
 
 pub fn run(stage: &Path, args: &[String], quiet: bool) -> io::Result<bool> {
@@ -50,7 +41,11 @@ pub fn run(stage: &Path, args: &[String], quiet: bool) -> io::Result<bool> {
     {
         return Err(io::Error::other("Unsupported /usr/bin/python3 version"));
     }
-    let guard = super::install_guard::acquire(&home)?;
+    install(stage, &home, value, quiet)
+}
+
+fn install(stage: &Path, home: &Path, value: Option<&str>, quiet: bool) -> io::Result<bool> {
+    let guard = super::install_guard::acquire(home)?;
     let retired = guard
         .previous
         .as_deref()
@@ -58,10 +53,7 @@ pub fn run(stage: &Path, args: &[String], quiet: bool) -> io::Result<bool> {
         .transpose()?
         .map(|meta| (meta.dev(), meta.ino()));
     let (dest, id) = fresh_build(&guard.root)?;
-    let prepared = adapter(stage, PREPARE, quiet)
-        .arg(&dest)
-        .status()
-        .map(|s| s.success());
+    let prepared = prepare(stage, &dest, quiet);
     if !matches!(&prepared, Ok(true)) {
         remove_unreferenced(&guard.root, &dest, id);
         return prepared;
@@ -92,11 +84,28 @@ pub fn run(stage: &Path, args: &[String], quiet: bool) -> io::Result<bool> {
     {
         remove_unreferenced(&guard.root, previous, id);
     }
-    let default = if guard.current.is_some() { "" } else { "off" };
-    let status = adapter(stage, FINISH, quiet)
-        .arg(value.unwrap_or(default))
-        .status()?;
-    Ok(status.success())
+    let default = if guard.current.is_some() {
+        None
+    } else {
+        Some("off")
+    };
+    post_install::finish(home, &guard.root, value.or(default), quiet)?;
+    Ok(true)
+}
+
+fn prepare(stage: &Path, dest: &Path, quiet: bool) -> io::Result<bool> {
+    package::prepare(stage, dest)?;
+    if !Command::new("/usr/bin/python3")
+        .args(["-E", "-s", "-B"])
+        .arg(dest.join("scripts/ccc_preview.py"))
+        .arg("--help")
+        .stdout(Stdio::null())
+        .status()?
+        .success()
+    {
+        return Ok(false);
+    }
+    adapter(stage, VIEWER, quiet).status().map(|s| s.success())
 }
 
 fn logging(args: &[String]) -> io::Result<Option<&str>> {

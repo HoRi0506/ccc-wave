@@ -62,6 +62,30 @@ pub fn command(base: &Path, root: &Path, mode: Mode) -> io::Result<bool> {
     Ok(true)
 }
 
+/// Applies an installer-supplied diagnostics value. The caller holds the
+/// installer lock, so no build lease is taken here.
+pub(crate) fn apply_install_value(base: &Path, value: Option<&str>, quiet: bool) -> io::Result<()> {
+    let mode = value_mode(value).ok_or_else(|| io::Error::other("Unknown logging value"))?;
+    // SAFETY: getuid has no preconditions, touches no memory and cannot fail.
+    let uid = unsafe { getuid() };
+    let enabled = configure(base, uid, mode)?;
+    if !quiet {
+        let log = base.join(LOG);
+        let log_exists = log.exists();
+        print!("{}", report(enabled, &log, log_exists));
+    }
+    Ok(())
+}
+
+fn value_mode(value: Option<&str>) -> Option<Mode> {
+    match value {
+        None => Some(Mode::Status),
+        Some("on") => Some(Mode::On),
+        Some("off") => Some(Mode::Off),
+        Some(_) => None,
+    }
+}
+
 fn configure(base: &Path, uid: u32, mode: Mode) -> io::Result<bool> {
     if !dir_is_safe(base, uid) {
         return Err(io::Error::other("Diagnostics directory is unsafe"));

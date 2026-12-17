@@ -1,0 +1,38 @@
+name: Linux unit tests
+on:
+  push:
+    branches: [dev]
+    paths: [runtime/runtime.tar.gz, 'src/**', Cargo.toml, Cargo.lock, 'wave/**', 'tools/**/*.py', 'tests/**', .github/workflows/portable.yml, .github/workflows/linux.yml]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  unit:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Check out the revision under test
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Install stable Rust toolchain
+        run: rustup toolchain install stable --profile minimal
+      - name: Python unit tests
+        working-directory: ${{ github.workspace }}
+        run: python3 -B -m unittest discover -s tests
+      - name: Rust library and binary unit tests
+        working-directory: ${{ github.workspace }}
+        run: |
+          set -eu
+          placeholder="$RUNNER_TEMP/ccc-linux-archive.placeholder"
+          : > "$placeholder"
+          export CCC_LINUX_ARCHIVE="$placeholder"
+          cargo +stable --version
+          cargo +stable test --locked --lib --bins
