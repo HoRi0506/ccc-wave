@@ -5,6 +5,13 @@ use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+#[path = "activate.rs"]
+mod activate;
+#[path = "install_guard.rs"]
+mod install_guard;
+#[path = "installer.rs"]
+mod installer;
+
 #[cfg(target_os = "linux")]
 const ARCHIVE: &[u8] = include_bytes!(env!("CCC_LINUX_ARCHIVE"));
 #[cfg(not(target_os = "linux"))]
@@ -31,6 +38,7 @@ pub fn restore() -> io::Result<bool> {
     install_bundle(&[], true)
 }
 
+/// Share private staging and cleanup on return between setup and quiet restore.
 fn install_bundle(args: &[String], quiet: bool) -> io::Result<bool> {
     let dir = Command::new("/usr/bin/mktemp")
         .env_clear()
@@ -63,11 +71,7 @@ fn install_bundle(args: &[String], quiet: bool) -> io::Result<bool> {
     if !status.success() {
         return Err(io::Error::other("Cannot unpack runtime"));
     }
-    let mut cmd = python(&stage.0.join("manage.py"));
-    if quiet {
-        cmd.stdout(Stdio::null());
-    }
-    Ok(cmd.args(args).status()?.success())
+    installer::run(&stage.0, args, quiet)
 }
 
 pub fn forward(
