@@ -73,3 +73,17 @@ class AutoArchiveTests(unittest.TestCase):
         (dest/'unrelated').symlink_to(dest/'1')
         with self.assertRaises(ValueError):
             inventory(dest)
+
+    def test_full_rotation_and_recent_protection(self):
+        from archive_rotation import select
+        records = {str(i):i for i in range(512)}
+        seen = []
+        for _ in range(120):
+            selected = select(records,32,4)
+            seen.extend(selected)
+            for name in selected:
+                records[name] = records.pop(name)
+        self.assertEqual(seen, [str(i) for i in range(480)])
+        self.assertEqual(select(dict(a=2,b=2),1,1),['a'])
+        self.assertEqual(select(dict(b=3,a=1),0,1),['b'])
+        self.assertEqual(select(records,32,0),[])

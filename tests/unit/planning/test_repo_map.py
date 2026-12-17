@@ -46,3 +46,10 @@ class MapTests(unittest.TestCase):
         for result in results.values():
             self.assertEqual(result['extra'] + result['missed'], 0)
             self.assertGreater(result['hits'], 0)
+
+    def test_java_native_binding_is_uncertain(self):
+        from repo_map import analyze
+        for src in ('class X { native byte[] run(); }', 'class X { native int run(); }',
+                    'class X { static { System.loadLibrary("lib"); } }'):
+            self.assertTrue(analyze('X.java',src)[2])
+        self.assertFalse(analyze('X.java','class X {} // native int run();')[2])

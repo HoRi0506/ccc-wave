@@ -37,3 +37,13 @@ class OperationalEvidence(unittest.TestCase):
         self.assertEqual(compare(dict(inputs=10,cached=8),dict(inputs=5,cached=0)), (5,-3,-8))
         self.assertIsNone(trend([(1,2)], 1))
         self.assertEqual(trend([(4,1),(3,4),(9,5),(5,8),(6,7)],2), (2,6,9))
+
+    def test_batch_and_mixed(self):
+        from .selection_audit import missing
+        from .batch_delta import delta
+        self.assertEqual(missing(['z.c','z.c','A.java'],['a.java']), ['A.java','z.c'])
+        split = dict(correct=True,cost=10,milliseconds=30,calls=7)
+        grouped = dict(correct=True,cost=8,milliseconds=32,calls=4)
+        self.assertEqual(delta(split,grouped),(3,2,-2))
+        self.assertIsNone(delta(split,dict(grouped,cost=None)))
+        self.assertIsNone(delta(split,dict(grouped,correct=False)))

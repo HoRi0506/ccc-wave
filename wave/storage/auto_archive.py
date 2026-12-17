@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 
 from archive_batch import maintain
+from archive_rotation import select
 from completion import persist
 from plan import require
 from retention_window import older
@@ -39,8 +40,7 @@ def advance(base, folder):
     overflow = len(records) > MAX_PENDING
     if overflow:
         del records[older(records.items(), KEEP)[0]]
-    eligible = set(older(records.items(), KEEP))
-    selected = [name for name in records if name in eligible][:4]
+    selected = select(records, KEEP, 4)
     result = dict(state='protected', automatic_deletion=False)
     if selected:
         dest = base/'auto-archives'

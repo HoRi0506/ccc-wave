@@ -35,12 +35,16 @@ def compatibility_titles(values,endpoint):
     return captions('|'.join(values),parallel=bool(values[-1]))
 
 
+def supported(version):
+    return version in ('0.0.9','0.0.10','0.0.11','0.0.12','0.0.13','0.0.14','0.0.15')
+
+
 def diagnose():
     sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
     from dashboard import shared_viewer
     viewer = shared_viewer()
     version = probe() if viewer else 'offline'
-    if version in ('0.0.9','0.0.10', '0.0.11', '0.0.12', '0.0.13', '0.0.14', '0.0.15'):
+    if supported(version):
         print(f'Live Flow: {version} (HTTP and local socket available)')
     elif version=='offline':
         print('Live Flow: offline or not configured. Run ccc-wave dashboard.')

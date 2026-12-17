@@ -40,7 +40,11 @@ def analyze(name, source):
         return symbols, set(deps), False
     words = set(re.findall(r'\b\w+\b', source))
     words.update(headers)
-    return symbols, words, False
+    # JNI can bind via name mangling or runtime registration. A lexical
+    # match cannot establish that every native implementation is present.
+    native = (path.suffix == '.java' and bool(
+        re.search(r'\bnative\s+[\w.$<>[\]]+\s+\w+\s*\(|\bSystem\s*\.\s*load(?:Library)?\s*\(', source)))
+    return symbols, words, native
 
 
 def command(args):

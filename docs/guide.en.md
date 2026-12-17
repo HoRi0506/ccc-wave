@@ -92,7 +92,7 @@ Replace the example path and one-based line and UTF-16 column. See the [agent wo
 
 ### Provider setup
 
-Sign in to both providers. Doctor checks CLI versions and installation types. Live model access requires separate verification. Supported layouts include standalone, standard Apple Silicon package manager and standard global Codex npm installs. Optional CCC_CODEX_BIN and CCC_CLAUDE_BIN overrides must be absolute supported paths. Otherwise the resolver checks PATH before known installation directories. Unsupported wrappers are rejected.
+Sign in to both providers. Doctor checks CLI versions and installation types. The development build runs this check after installation. Each `$csetup` runs `ccc-wave doctor --repair` to check subscription sign-in and the current conversation, restore missing runtime components and reconnect a disconnected dashboard once. If sign-in is needed, sign in through the relevant CLI and repeat setup. Live model access requires separate verification. Supported layouts include standalone, standard Apple Silicon package manager and standard global Codex npm installs. Optional CCC_CODEX_BIN and CCC_CLAUDE_BIN overrides must be absolute supported paths. Otherwise the resolver checks PATH before known installation directories. Unsupported wrappers are rejected.
 
 Only the previously managed internal helper link is removed. Unrelated skills are preserved. Live execution requires access to both providers.
 
