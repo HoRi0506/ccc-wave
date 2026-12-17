@@ -39,7 +39,9 @@ def check(folder, snap, originals, result, calls, preflight=False, *, only=None,
     repaired = []
     carried_repairs = []
     if subset is not None and reuse:
-        require(preflight and set(subset)==set(reuse), 'unsupported prior attempt')
+        require(preflight and set(reuse) <= set(subset)
+                and (len(snap['roles']) > 2 or set(subset) == set(reuse)),
+                'unsupported prior attempt')
         proof = record['carry']
         carried_repairs = (proof.get('repaired_lanes', []) if 'lanes' in proof
                            else [proof['lane']] if proof.get('repaired') else [])
@@ -164,7 +166,7 @@ def check(folder, snap, originals, result, calls, preflight=False, *, only=None,
         if only is not None:
             from approved_attempt import approved_turn
             steps = [[stage,n,status] for stage,n,*_,status in observed]
-            require(preflight and not reuse and approved_turn(steps)==turn,
+            require(preflight and approved_turn(steps)==turn,
                     'unsupported prior attempt')
             require(all(path in used for stage in ('work','review')
                         for path in folder.glob(f'{stage}-{lane}*.json')),

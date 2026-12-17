@@ -81,7 +81,8 @@ def inspect(folder, old, frame, new):
     if repeated:
         proof = record['carry']
         previous_lanes = proof['lanes'] if 'lanes' in proof else [proof['lane']]
-        if set(lanes) != set(previous_lanes):
+        if (not set(previous_lanes).issubset(lanes)
+                or (count == 2 and set(lanes) != set(previous_lanes))):
             return None
     require(not any(os.path.lexists(folder/name) for name in
                     ('result.json','testing.json','integrated.json','finished.json','STOP')),

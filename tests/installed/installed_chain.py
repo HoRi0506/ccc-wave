@@ -1,4 +1,4 @@
-"""Exercise chained replans, corrected carry, drift and tamper on installed CCC."""
+"""Exercise chained replans, corrected carry, drift, tamper and reuse growth on installed CCC."""
 import json
 import os
 from pathlib import Path
@@ -18,7 +18,9 @@ def exercise(home, binary):
     from plan import load
 
     for count in (3, 4, 8):
-        for case in ('retry', 'drift', 'tamper'):
+        # Growth needs a lane after the third, so it only runs for counts 4 and 8.
+        for case in ('retry', 'drift', 'tamper') + (('growth',) if count > 3 else ()):
+            growth = case == 'growth'
             root = home/f'project-{count}-{case}'
             root.mkdir()
             tasks = []
@@ -38,6 +40,12 @@ def exercise(home, binary):
             calls = []
             saved_runs = {}
 
+            def failing(revision):
+                # Lane whose work raises in a revision; growth moves it to lane 4 on revision 2.
+                if revision == 3:
+                    return None
+                return 4 if growth and revision == 2 else 3
+
             def invoke(bundle, role, prompt, stop):
                 stage, i = role['role'], int(role['task_id'])
                 calls.append((stage, i))
@@ -47,7 +55,7 @@ def exercise(home, binary):
                     if i > 1:
                         files = data['task']['reviewed_inputs'][f'item{i-1}']['files']
                         assert files == {f'item{i-1}.py': 'value = 42\n'}
-                    if i == 3 and revision < 3:
+                    if i == failing(revision):
                         raise ValueError(f'fixture failure revision {revision}')
                     text = 'value = 42\n'
                     if revision == 1 and i == 2 and calls.count((stage, i)) == 1:
@@ -98,8 +106,12 @@ def exercise(home, binary):
                 for revision in (1, 2, 3):
                     calls.clear()
                     drift = case == 'drift' and revision == 3
+                    # Growth extends reuse to lane 3 once it passed freshly in revision 2.
+                    reused = [1, 2, 3] if growth and revision == 3 else [1, 2]
                     if revision > 1:
-                        tasks[2]['question'] = f'set value to 42, revision {revision}'
+                        # Clarify only the task whose work failed in the previous revision.
+                        clarified = failing(revision-1)
+                        tasks[clarified-1]['question'] = f'set value to 42, revision {revision}'
                         if drift:
                             tasks[0]['question'] = 'set value to 42 explicitly'
                         approval = ready('replan-ready-assigned', current)
@@ -110,7 +122,7 @@ def exercise(home, binary):
                         if drift:
                             assert 'reused_lanes' not in approval
                         else:
-                            assert approval['reused_lanes'] == [1, 2]
+                            assert approval['reused_lanes'] == reused, approval.get('reused_lanes')
                         assert_saved_runs()
                     assert_originals()
                     if revision == 3 and case == 'tamper':
@@ -135,10 +147,15 @@ def exercise(home, binary):
                             assert f'fixture failure revision {revision}' in str(exc), exc
                         else:
                             raise AssertionError('failure not detected')
+                        work = [i for stage, i in calls if stage == 'work']
                         if revision == 1:
                             assert calls.count(('work', 2)) == 2
+                        elif growth:
+                            # Fresh lane 3 passes review before lane 4 work fails.
+                            assert work == [3, 4], work
+                            assert ('review', 3) in calls, calls
                         else:
-                            assert [i for stage, i in calls if stage == 'work'] == [3]
+                            assert work == [3], work
                         assert_originals()
                         assert_saved_runs()
                         saved_runs[current.resolve()] = snapshot_run(current.resolve())
@@ -147,9 +164,13 @@ def exercise(home, binary):
                     assert_originals()
                     assert_saved_runs()
                     if not drift:
-                        assert result['reused_lanes'] == [1, 2]
-                    expected_work = list(range(1 if drift else 3, count+1))
-                    assert [i for stage, i in calls if stage == 'work'] == expected_work
+                        assert result['reused_lanes'] == reused, result.get('reused_lanes')
+                    expected_work = list(range(1 if drift else len(reused)+1, count+1))
+                    work = [i for stage, i in calls if stage == 'work']
+                    assert work == expected_work, work
+                    if growth:
+                        review = [i for stage, i in calls if stage == 'review']
+                        assert review == expected_work, review
                     sha = result['result_hash']
                     flow.integrate(current, head, sha)
                     flow.finish(current, head, sha, 'clear')
@@ -158,8 +179,10 @@ def exercise(home, binary):
                     assert pulse['tests_passed'] == 1
                     assert pulse['audit'] == 'pass'
                     if not drift:
-                        assert pulse['carried'] == [1, 2]+[0]*(count-2)
-    print('PASS three-plan retries, corrected carry, second-replan drift and original tamper (3/4/8)')
+                        carried = [1, 2, 1] if growth else [1, 2]
+                        assert pulse['carried'] == carried+[0]*(count-len(carried)), pulse['carried']
+    print('PASS three-plan retries, corrected carry, second-replan drift, original tamper (3/4/8)'
+          ' and reuse growth [1,2]->[1,2,3] (4/8)')
 
 
 if __name__ == '__main__':
