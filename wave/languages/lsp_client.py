@@ -100,12 +100,50 @@ class Client:
             self.send(id=message["id"], error={"code": -32601, "message": "unsupported"})
 
 
+_native_restrict_call = None
+_native_restrict_loaded = False
+
+
+def _native_restrict_bound(depth, kind, length):
+    """Resolve the optional bridge once and accept only its exact bounded result."""
+    global _native_restrict_call, _native_restrict_loaded
+    if not _native_restrict_loaded:
+        # Mark first so a reentrant import uses the Python fallback.
+        _native_restrict_loaded = True
+        try:
+            from native_metrics import call
+        except Exception:
+            pass
+        else:
+            _native_restrict_call = call
+    if _native_restrict_call is None:
+        return None
+    try:
+        result = _native_restrict_call("ccc_lsp", depth, kind, length)
+    except Exception:
+        return None
+    if type(result) is not int:
+        return None
+    expected = (-2 if depth > 8 else min(length, 100) if kind == 0
+                else min(length, 4096) if kind == 1 else 0)
+    return result if result == expected else None
+
+
 def restrict(value, root, depth=0):
     """Filter external locations. LSP ranges remain zero based."""
-    if depth > 8:
+    bound = None
+    if type(depth) is int and 0 <= depth <= (1 << 63) - 1:
+        if type(value) is list:
+            bound = _native_restrict_bound(depth, 0, len(value))
+        elif type(value) is str and (depth > 8 or len(value) > 4096):
+            bound = _native_restrict_bound(depth, 1, len(value))
+        elif type(value) is dict:
+            bound = _native_restrict_bound(depth, 2, 0)
+    if bound == -2 or depth > 8:
         return None
     if isinstance(value, list):
-        return [v for x in value[:100] if (v := restrict(x, root, depth+1)) is not None]
+        limit = 100 if bound is None else bound
+        return [v for x in value[:limit] if (v := restrict(x, root, depth+1)) is not None]
     if isinstance(value, dict):
         result = {}
         for key, item in value.items():
@@ -122,7 +160,9 @@ def restrict(value, root, depth=0):
                 if key == "location" and result[key] is None:
                     return None
         return result
-    return value[:4096] if isinstance(value, str) else value
+    if isinstance(value, str):
+        return value[:4096 if bound is None else bound]
+    return value
 
 
 def query(command, root, path, language, text, operation, line, col, env):
