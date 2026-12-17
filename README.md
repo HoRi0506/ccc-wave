@@ -14,7 +14,7 @@
 
 <div align="center">
 
-**한국어** · [English](docs/README.en.md) · [日本語](docs/README.ja.md)
+**한국어** · [English](docs/README.en.md) · [日本語](docs/README.ja.md) · [변경 기록](docs/releases/README.md)
 
 </div>
 
