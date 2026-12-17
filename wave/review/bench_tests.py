@@ -98,8 +98,20 @@ def integrate(plan, originals, changes, stopped):
                 bench=report(files,tests,outcome))
 
 
+_ISOLATION_FAILURE = 'isolated unittest unavailable or interrupted'
+_ISOLATION_HELP = ('Linux workbench isolation unavailable. Possible checks: bubblewrap is installed, '
+                   'libseccomp2 is installed, unprivileged user namespaces are enabled, and the '
+                   'Ubuntu 24.04 AppArmor policy permits bubblewrap. Contact your administrator, '
+                   'then retry csetup.')
+
+
 def preflight():
     if sys.platform == 'linux':
         probe = 'import unittest\nclass Probe(unittest.TestCase):\n def test_ready(self): pass\n'
-        require(run({'test_probe.py':probe}, ['test_probe.py'], lambda:False) == 'passed',
-                'Linux workbench isolation unavailable')
+        try:
+            outcome = run({'test_probe.py':probe}, ['test_probe.py'], lambda:False)
+        except ValueError as error:
+            if str(error) != _ISOLATION_FAILURE:
+                raise
+            raise ValueError(_ISOLATION_HELP) from None
+        require(outcome == 'passed', 'Linux workbench isolation unavailable')
