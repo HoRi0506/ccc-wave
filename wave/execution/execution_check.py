@@ -37,6 +37,12 @@ def check(folder, snap, originals, result, calls, preflight=False, *, only=None,
     subset = {only} if type(only) is int else only
     replayed = {}
     repaired = []
+    carried_repairs = []
+    if subset is not None and reuse:
+        require(preflight and set(subset)==set(reuse), 'unsupported prior attempt')
+        proof = record['carry']
+        carried_repairs = (proof.get('repaired_lanes', []) if 'lanes' in proof
+                           else [proof['lane']] if proof.get('repaired') else [])
 
     if review_gap is not None:
         require(review_gap in ('unsent','saved') and preflight and only is None
@@ -93,6 +99,16 @@ def check(folder, snap, originals, result, calls, preflight=False, *, only=None,
             observed = [('work',0,*profile(worker),'verified'),
                         ('review',0,*profile(reviewer),'verified')]
             require(matches_attempts(rows,lane,observed),'reuse display mismatch')
+            if only is not None:
+                require(not any(path for stage in ('work','review')
+                                for path in folder.glob(f'{stage}-{lane}*.json')),
+                        'unexpected prior receipt')
+                if type(only) is int:
+                    return reuse[lane], evidence, int(lane in carried_repairs)
+                replayed[lane] = reuse[lane]
+                if lane in carried_repairs:
+                    repaired.append(lane)
+                continue
             if not preflight:
                 require(receipt('final',lane,0,reviewer,full)==PASS,'missing fresh final')
             continue

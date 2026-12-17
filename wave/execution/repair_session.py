@@ -15,6 +15,8 @@ _TTL = 900
 _FLAGS = {"claude": "CCC_CLAUDE_REPAIR_FORK", "codex": "CCC_CODEX_REPAIR_FORK"}
 _MODULES = {"claude": "repair_transport", "codex": "codex_fork"}
 _KEY = re.compile(r"[0-9a-fA-F]{64}")
+_MIN_FLAG = "CCC_CODEX_REPAIR_MIN_BYTES"
+_DECIMAL = re.compile(r"0|[1-9][0-9]{0,5}")
 
 
 def _canonical(value):
@@ -33,6 +35,19 @@ def _digest(value):
         return hashlib.sha256(_canonical(value)).hexdigest()
     except (TypeError, ValueError, UnicodeError, RecursionError):
         return None
+
+
+def _minimum(provider):
+    """Return the Codex minimum prompt size, 0 if unset, None if invalid."""
+    if provider != "codex":
+        return 0
+    raw = os.environ.get(_MIN_FLAG)
+    if raw is None:
+        return 0
+    if not _DECIMAL.fullmatch(raw):
+        return None
+    value = int(raw)
+    return value if value <= _LIMIT else None
 
 
 def _valid_findings(findings):
@@ -218,6 +233,8 @@ def dispatch(peers, stage, lane, role, data, prompt, stopped, normal):
         fingerprint = _fingerprint(role, data, bundle["images"])
     except (TypeError, ValueError, UnicodeError, RecursionError):
         encoded, fits, fingerprint = None, False, None
+    minimum = _minimum(provider)
+    fits = fits and minimum is not None and len(encoded) >= minimum
 
     turn = peers.turn(stage, lane)
     if turn == 0:
