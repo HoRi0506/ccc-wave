@@ -79,6 +79,12 @@ class Peers:
                     self.live.data['pulse']['reuse'] = prior_lane['lane'] + (2 if prior_lane.get('repaired') else 0)
             from public_labels import public_briefs
             briefs = public_briefs(self.assignment)
+            if revision > 1 and snapshot.get('plan',{}).get('mode') == 'code':
+                try:
+                    from retry_labels import decorate
+                    briefs = decorate(folder, history, snapshot, briefs)
+                except Exception:
+                    pass
             if any(briefs):
                 self.live.data['pulse']['briefs'] = briefs
             else:
