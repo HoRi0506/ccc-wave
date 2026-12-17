@@ -206,6 +206,10 @@ def _main(args):
             require(len(args) == 2, 'expected a task list file')
             print(json.dumps(preview(load(Path(args[1])))))
             return 0
+        if args==['focus']:
+            import focus_link
+            print(json.dumps(focus_link.current()))
+            return 0
         if args[0] in ('policy','roles','assign','check-assign'):
             from assignment import command
             print(json.dumps(command(args),ensure_ascii=False))

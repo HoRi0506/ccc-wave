@@ -24,7 +24,16 @@ from unittest.mock import patch
 sys.path[:0]=[sys.argv[1]+'/wave',sys.argv[1]]
 import dashboard,setup_viewer
 with patch.object(dashboard,'shared_viewer',return_value=(sys.stdin.readline().strip(),sys.argv[2])):
-    print(setup_viewer.connect()[0])"""
+    import focus_link, session_control
+    link=setup_viewer.connect()[0]
+    private=link.rsplit(':',1)[0]
+    fixed='http://127.0.0.1:49364/'
+    observe=session_control.observe
+    def local(url, alias):
+        return observe(private, alias)
+    with patch.object(dashboard,'shared_viewer',return_value=(fixed+'#'+private.split('#')[1],sys.argv[2])), patch.object(session_control,'observe',local):
+        assert focus_link.current()==dict(state='connected',url=fixed+'#session='+link[-16:])
+    print(link)"""
         def client(name):
             return subprocess.check_output([sys.executable,'-B','-c',code,str(runtime/'scripts'),str(endpoint)],
                   env=dict(env,CODEX_THREAD_ID=name),input=address,text=True).strip()
