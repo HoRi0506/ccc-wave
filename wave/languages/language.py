@@ -29,6 +29,26 @@ IGNORE = set(("build dist target vendor out node_modules venv env __pycache__ co
               "generated third_party bin obj DerivedData").split())
 OPS = ("definition", "hover", "references", "symbols", "documentSymbol")
 
+_NATIVE_CALL = None
+
+
+def _native(name, *args):
+    """Return an exact int from the optional native bridge, else None."""
+    global _NATIVE_CALL
+    if _NATIVE_CALL is None:
+        try:
+            from native_metrics import call
+        except Exception:
+            call = False
+        _NATIVE_CALL = call
+    if not _NATIVE_CALL:
+        return None
+    try:
+        result = _NATIVE_CALL(name, *args)
+    except Exception:
+        return None
+    return result if type(result) is int else None
+
 
 def environment(root):
     entries = paths(root)
@@ -45,7 +65,20 @@ def tool(root, env, name):
     return None
 
 
+def _native_allowed(part):
+    flags = (int(part.startswith(".")), int(part in IGNORE),
+             int(part.startswith("cmake-build-")))
+    result = _native("ccc_file", *flags)
+    if result in (0, 1):
+        return result == 1
+    return None
+
+
 def allowed(part):
+    if type(part) is str:
+        result = _native_allowed(part)
+        if result is not None:
+            return result
     return not part.startswith(".") and part not in IGNORE and not part.startswith("cmake-build-")
 
 
