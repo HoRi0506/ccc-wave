@@ -29,6 +29,10 @@ _SCALAR_ARITY = {
     "ccc_cost": 6,
     "ccc_cache": 3,
     "ccc_state": 1,
+    "ccc_retry": 4,
+    "ccc_history": 5,
+    "ccc_delivery": 3,
+    "ccc_connection": 3,
 }
 _UNLOADED = object()
 _lock = threading.Lock()

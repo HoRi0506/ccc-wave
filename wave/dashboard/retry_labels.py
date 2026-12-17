@@ -6,6 +6,10 @@ from pathlib import Path
 import plan
 import public_labels
 
+try:
+    from native_metrics import call as _native_call
+except ImportError:
+    _native_call = None
 
 _REASONS = {
     "ko": {
@@ -41,6 +45,19 @@ _UNSAFE_TEXT = re.compile(
     r"[^A-Za-z0-9 \u1100-\u11ff\u3131-\u318e\uac00-\ud7a3"
     r"\u3005-\u3007\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff]"
 )
+_STATUS_CODES = {"running": 1, "verified": 2, "failed": 3, "revise": 3, "anchor": 3}
+_ODYSSEY_CODES = {"pending": 1, "revise": 2}
+_RETRY_KEYS = (None, "work", "review", "approval", "empty", "first")
+
+
+def _native(name, *args):
+    if _native_call is None:
+        return None
+    try:
+        value = _native_call(name, *(int(arg) for arg in args))
+    except Exception:
+        return None
+    return value if type(value) is int else None
 
 
 def _tasks(snapshot):
@@ -109,7 +126,7 @@ def _history_rows(frame, count):
     return rows
 
 
-def _reason(rows, lane):
+def _reason_fallback(rows, lane):
     attempts = [row for row in rows if row[2] in {"work", "review"} and row[3] == lane]
     active = [row for row in attempts if row[4] != "pending"]
     if active:
@@ -128,6 +145,22 @@ def _reason(rows, lane):
     if attempts and all(row[4] == "pending" for row in attempts):
         return "first"
     return None
+
+
+def _reason(rows, lane):
+    attempts = [row for row in rows if row[2] in {"work", "review"} and row[3] == lane]
+    odyssey = [row for row in rows if row[2] == "odyssey" and row[3] in {0, lane}]
+    latest = max(odyssey) if odyssey else None
+    ody = 0 if latest is None else _ODYSSEY_CODES.get(latest[4], 3)
+    if not attempts and ody == 1 and any(row[4] != "pending" for row in odyssey):
+        return None  # Original policy: older non-pending Odyssey rows block "first".
+    top = max((row for row in attempts if row[4] != "pending"), default=None)
+    stage = 0 if top is None else (1 if top[2] == "work" else 2)
+    status = 0 if top is None else _STATUS_CODES[top[4]]
+    code = _native("ccc_retry", stage, status, ody, 1 if attempts else 0)
+    if code is None or not 0 <= code < len(_RETRY_KEYS):
+        return _reason_fallback(rows, lane)
+    return _RETRY_KEYS[code]
 
 
 def _prefix(reason, brief):

@@ -1,5 +1,10 @@
 """Completion delivery contract."""
 
+try:
+    from native_metrics import call as _native_call
+except ImportError:
+    _native_call = None
+
 _HEX = frozenset('0123456789abcdef')
 _TERMINAL = frozenset({'anchor', 'verified', 'failed', 'revise'})
 _EXPECTED_STATUS = frozenset({'verified', 'anchor'})
@@ -55,6 +60,25 @@ def _result(frame):
     return None
 
 
+def _delivery(present, result, older):
+    if _native_call is not None:
+        try:
+            code = _native_call('ccc_delivery', present, result, older)
+        except Exception:
+            code = None
+        if type(code) is int and 0 <= code <= 2:
+            return (_MISSING, _CONFIRMED, _CONFLICT)[code]
+    if not present:
+        return _MISSING
+    if result == 2:
+        return _CONFLICT
+    if older:
+        return _MISSING
+    if result == 1:
+        return _CONFIRMED
+    return _CONFLICT
+
+
 def _match(snapshot, expected):
     # 1. expected
     if not _valid_frame(expected):
@@ -97,19 +121,18 @@ def _match(snapshot, expected):
     # 4. same revision only
     same = [f for f in frames if f['revision'] == exp_rev]
     if not same:
-        return _MISSING
+        return _delivery(0, 0, 0)
     current = same[0]
     row = _result(current)
-    # 5. terminal mismatch
-    if row is not None and row[3] in _TERMINAL and row[3] != status:
-        return _CONFLICT
-    # 6. older seq
-    if current['seq'] < expected['seq']:
-        return _MISSING
-    # 7. confirm
-    if row is not None and row[3] == status:
-        return _CONFIRMED
-    return _CONFLICT
+    # 5-7. Describe the frame and delegate the delivery decision.
+    result = 0
+    if row is not None:
+        if row[3] in _TERMINAL and row[3] != status:
+            result = 2
+        elif row[3] == status:
+            result = 1
+    older = int(current['seq'] < expected['seq'])
+    return _delivery(1, result, older)
 
 
 def match(snapshot, expected):

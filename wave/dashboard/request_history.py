@@ -2,10 +2,27 @@
 
 외부 어댑터가 명시적인 재계획을 지정한 경우에만 호출하는 순수 판정 함수입니다.
 권한 검사나 파일 접근은 하지 않으며, Python 3.9 표준 라이브러리만 사용합니다.
+선택적인 native_metrics가 있으면 최종 조건 결합만 위임하고, 없으면 Python으로 판정합니다.
 구조가 잘못된 입력(JSON 형태가 맞지 않는 값)에는 예외 대신 False를 반환합니다.
 """
 
+try:
+    from native_metrics import call as _native_call
+except ImportError:
+    _native_call = None
+
 _MODES = ('code', 'research')
+
+
+def _native(name, *args):
+    """정수 인자로 native 정책을 호출하고, 사용할 수 없으면 None을 반환합니다."""
+    if _native_call is None:
+        return None
+    try:
+        value = _native_call(name, *(int(arg) for arg in args))
+    except Exception:
+        return None
+    return value if type(value) is int else None
 
 
 def _nonempty(value):
@@ -86,15 +103,20 @@ def eligible(previous, current, frame):
     if not _frame_ok(frame):
         return False
     number = previous.get('revision', 1)
-    if not _is_int(number) or frame['revision'] != number:
-        return False
-    # scope는 추가 키를 허용하되 dict 전체가 동일해야 합니다.
-    if previous['scope'] != current['scope']:
+    if not _is_int(number):
         return False
     p_plan, c_plan = previous['plan'], current['plan']
-    if p_plan['mode'] != c_plan['mode']:
-        return False
-    if p_plan['mode'] == 'code' and p_plan['root'] != c_plan['root']:
-        return False
-    # 앞 두 제목만 같아야 하며 뒤 두 칸(작업 제목)은 달라도 됩니다.
-    return previous['titles'][:2] == current['titles'][:2]
+    # scope는 추가 키를 허용하되 dict 전체가 동일해야 합니다.
+    # research 모드는 root가 없으므로 root 조건을 참으로 둡니다(혼합 모드는 mode 조건이 거짓).
+    # 앞 두 제목만 같아야 하며 뒤 칸(작업 제목)은 달라도 됩니다.
+    checks = (
+        frame['revision'] == number,
+        previous['scope'] == current['scope'],
+        p_plan['mode'] == c_plan['mode'],
+        p_plan['mode'] != 'code' or p_plan['root'] == c_plan.get('root'),
+        previous['titles'][:2] == current['titles'][:2],
+    )
+    result = _native('ccc_history', *checks)
+    if result in (0, 1):
+        return result == 1
+    return all(checks)

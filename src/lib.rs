@@ -1,4 +1,5 @@
 mod counters;
+mod dashboard;
 mod pricing;
 mod status;
 
