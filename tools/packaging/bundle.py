@@ -200,15 +200,17 @@ def contents(dashboard=None):
 def build(dashboard=None):
     from archive_bytes import encode
     from check_payload import archive_files
+    from metrics_build import LINUX_KEY, MAC_KEY, add_library, mac_library
     dashboard = dashboard or os.environ.get('CCC_DASHBOARD_ARTIFACT')
     if not dashboard or not Path(dashboard).is_file() or not Path(dashboard).stat().st_size:
         raise ValueError('provide a built dashboard via --dashboard or CCC_DASHBOARD_ARTIFACT')
-    items = contents(dashboard)
+    library = mac_library()
+    items = add_library(contents(dashboard), MAC_KEY, LINUX_KEY, library)
     raw = encode(items)
     with tempfile.TemporaryDirectory(dir=ARCHIVE.parent) as directory:
         candidate = Path(directory) / ARCHIVE.name
         candidate.write_bytes(raw)
-        expected = json.loads(contents(dashboard)['manifest.json'][0])
+        expected = json.loads(add_library(contents(dashboard), MAC_KEY, LINUX_KEY, library)['manifest.json'][0])
         if archive_files(candidate) != expected:
             raise ValueError('source changed during packaging')
         with tarfile.open(candidate) as packed:

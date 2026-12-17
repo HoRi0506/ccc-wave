@@ -293,7 +293,18 @@ def run(root, files, overrides=None, *, expected_tree=None, lease_fd=None, creat
     except (OSError, TypeError, ValueError, RuntimeError, ET.ParseError) as exc:
         return dict(state="anchor", checks=checks, detail=type(exc).__name__)
     states = {item["state"] for item in checks}
-    state = next(s for s in ("sinking", "anchor", "verified") if s in states)
+    native_state = None
+    try:
+        from native_metrics import call
+    except ImportError:
+        pass
+    else:
+        mask = sum(bit for name, bit in (("verified", 1), ("anchor", 2),
+                                        ("sinking", 4)) if name in states)
+        native_state = call("ccc_state", mask)
+    state = {1: "verified", 2: "anchor", 4: "sinking"}.get(native_state)
+    if state is None:
+        state = next(s for s in ("sinking", "anchor", "verified") if s in states)
     return dict(state=state, checks=checks)
 
 

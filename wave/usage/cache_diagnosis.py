@@ -1,5 +1,10 @@
 """CCC orchestrator decision support."""
 
+try:
+    from native_metrics import call, count
+except ImportError:
+    call = count = None
+
 
 def diagnose(row):
     """Validate cache counters and classify observed cache use."""
@@ -8,6 +13,20 @@ def diagnose(row):
 
     input_count = row.get("input")
     cached_count = row.get("cached")
+    if call is not None:
+        written = row.get("written")
+        native_state = call("ccc_cache", count(input_count), count(cached_count),
+                            -2 if written is None else count(written))
+        if native_state is not None:
+            if native_state == -1:
+                return None
+            uncached = input_count - cached_count
+            return {
+                "state": ("empty", "reused", "unknown_writes", "write_only",
+                          "uncached")[native_state],
+                "uncached": uncached,
+                "fresh": None if written is None else uncached - written,
+            }
     if type(input_count) is not int or type(cached_count) is not int:
         return None
     if not 0 <= cached_count <= input_count <= 10**12:

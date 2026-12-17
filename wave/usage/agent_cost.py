@@ -6,6 +6,11 @@ https://platform.claude.com/docs/en/about-claude/pricing
 from dataclasses import dataclass
 import json
 
+try:
+    from native_metrics import call, count
+except ImportError:
+    call = count = None
+
 
 @dataclass(frozen=True)
 class Rates:
@@ -32,6 +37,11 @@ PRICES = {
     ('claude', 'claude-opus-5-5'): ((0, Rates(40, 2, 200, 50, 80, require_writes=True)),),
 }
 
+_MODEL_IDS = {
+    ('codex', 'gpt-6.1-sol'): 1,
+    ('claude', 'claude-opus-5-5'): 2,
+}
+
 
 def estimate(role, usage):
     if not isinstance(role, dict) or not isinstance(usage, dict):
@@ -45,8 +55,17 @@ def estimate(role, usage):
             written = usage.get('cache_write')
             if written is None and not rates.require_writes:
                 written = 0
-            return rates.calculate(total, usage.get('cached'), usage.get('output'),
-                                   written, usage.get('cache_hour', 0))
+            cached = usage.get('cached')
+            output = usage.get('output')
+            hour = usage.get('cache_hour', 0)
+            if call is not None:
+                model = _MODEL_IDS.get(identity)
+                if model is not None:
+                    result = call('ccc_cost', model, count(total), count(cached),
+                                  count(output), count(written), count(hour))
+                    if result is not None:
+                        return None if result == -1 else result
+            return rates.calculate(total, cached, output, written, hour)
     return None
 
 

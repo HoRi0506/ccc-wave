@@ -1,0 +1,195 @@
+"""Single-load ctypes adapter for the shared ccc_metrics library (ABI v1).
+
+The library is looked up only at a fixed path under the installed payload
+root (payload/target/ccc-shared/libccc_metrics.{dylib,so}). The current
+directory and environment are never consulted. A missing ctypes, a missing,
+symlinked or incompatible library, or a missing symbol makes every call
+return None so callers can fall back to pure Python.
+"""
+
+import os
+import sys
+import threading
+from pathlib import Path
+
+try:
+    import ctypes as _ctypes
+except Exception:  # pragma: no cover - ctypes unavailable
+    _ctypes = None
+
+ABI_VERSION = 1
+COUNT_LIMIT = 10 ** 12
+_I64_MIN = -(2 ** 63)
+_I64_MAX = 2 ** 63 - 1
+_ROW_WIDTH = 4
+_CELL_BYTES = 8
+_SUM = "ccc_sum"
+_SCALAR_ARITY = {
+    "ccc_version": 0,
+    "ccc_cost": 6,
+    "ccc_cache": 3,
+    "ccc_state": 1,
+}
+_UNLOADED = object()
+_lock = threading.Lock()
+_functions = _UNLOADED
+
+
+def count(value):
+    """Return value when it is an exact int in 0..10**12, else -1."""
+    if type(value) is int and 0 <= value <= COUNT_LIMIT:
+        return value
+    return -1
+
+
+def _is_i64(value):
+    return type(value) is int and _I64_MIN <= value <= _I64_MAX
+
+
+def _library_path():
+    if sys.platform == "darwin":
+        suffix = ".dylib"
+    elif sys.platform.startswith("linux"):
+        suffix = ".so"
+    else:
+        return None
+    root = Path(__file__).resolve().parents[2]
+    return root / "target" / "ccc-shared" / ("libccc_metrics" + suffix)
+
+
+def _safe_library(path):
+    try:
+        if not path.is_absolute() or path.is_symlink() or not path.is_file():
+            return False
+        return os.path.realpath(str(path)) == str(path)
+    except (OSError, ValueError):
+        return False
+
+
+def _bind(library):
+    c_int64 = _ctypes.c_int64
+    functions = {}
+    for name, arity in _SCALAR_ARITY.items():
+        function = getattr(library, name)
+        function.argtypes = [c_int64] * arity
+        function.restype = c_int64
+        functions[name] = function
+    function = getattr(library, _SUM)
+    function.argtypes = [c_int64, c_int64, _ctypes.POINTER(c_int64)]
+    function.restype = c_int64
+    functions[_SUM] = function
+    return functions
+
+
+def _open():
+    if _ctypes is None:
+        return None
+    try:
+        path = _library_path()
+    except (IndexError, OSError, ValueError):
+        return None
+    if path is None or not _safe_library(path):
+        return None
+    try:
+        functions = _bind(_ctypes.CDLL(str(path)))
+        if functions["ccc_version"]() != ABI_VERSION:
+            return None
+    except (OSError, AttributeError, TypeError, ValueError):
+        return None
+    return functions
+
+
+def _load():
+    global _functions
+    if _functions is _UNLOADED:
+        with _lock:
+            if _functions is _UNLOADED:
+                _functions = _open()
+    return _functions
+
+
+def available():
+    """Return True when a compatible library is loaded."""
+    return _load() is not None
+
+
+def _invoke(function, args):
+    try:
+        result = function(*args)
+    except (_ctypes.ArgumentError, TypeError, ValueError, OverflowError):
+        return -1
+    return result if _is_i64(result) else -1
+
+
+def _is_row_array(value, rows):
+    """Check element type and real buffer capacity, never overridable len."""
+    if not isinstance(value, _ctypes.Array):
+        return False
+    if getattr(type(value), "_type_", None) is not _ctypes.c_int64:
+        return False
+    if _ctypes.sizeof(_ctypes.c_int64) != _CELL_BYTES:
+        return False
+    try:
+        capacity = _ctypes.sizeof(value)
+    except (TypeError, ValueError):
+        return False
+    if type(capacity) is not int:
+        return False
+    return capacity >= _ROW_WIDTH * rows * _CELL_BYTES
+
+
+def _call_sum(function, args):
+    if len(args) != 3:
+        return -1
+    field, rows, array = args
+    if not (_is_i64(field) and _is_i64(rows)) or rows < 0:
+        return -1
+    if not _is_row_array(array, rows):
+        return -1
+    return _invoke(function, args)
+
+
+def call(name, *args):
+    """Call a ccc_ export by full name; return int, or None if unavailable."""
+    if type(name) is not str:
+        return None
+    if name != _SUM and name not in _SCALAR_ARITY:
+        return None
+    functions = _load()
+    if functions is None:
+        return None
+    if name == _SUM:
+        return _call_sum(functions[name], args)
+    if len(args) != _SCALAR_ARITY[name]:
+        return -1
+    if not all(_is_i64(arg) for arg in args):
+        return -1
+    return _invoke(functions[name], args)
+
+
+def _valid_rows(rows):
+    for row in rows:
+        if type(row) is not tuple or len(row) != _ROW_WIDTH:
+            return False
+        if not all(_is_i64(cell) for cell in row):
+            return False
+    return True
+
+
+def sum_columns(rows, fields):
+    """Return a tuple of raw ccc_sum results per field, or None.
+
+    rows is a non-empty list of 4-tuples of i64 cells in the order
+    [input, output, cached, cache_write]. None means the library is
+    unavailable or the rows are malformed; -1 marks an invalid sum.
+    """
+    if _ctypes is None or type(rows) is not list or not rows:
+        return None
+    if not _valid_rows(rows) or _load() is None:
+        return None
+    cells = [cell for row in rows for cell in row]
+    array = (_ctypes.c_int64 * len(cells))(*cells)
+    results = tuple(call(_SUM, field, len(rows), array) for field in fields)
+    if any(result is None for result in results):
+        return None
+    return results

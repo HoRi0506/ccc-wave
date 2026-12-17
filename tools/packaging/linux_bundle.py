@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 from archive_bytes import encode
 from bundle import contents
+from metrics_build import LINUX_KEY, MAC_KEY, add_library, linux_library
 
 TARGETS = {'arm64': 183, 'x86_64': 62}
 BINARIES = {
@@ -33,6 +34,7 @@ def build(root, arch, output):
         data = (root/relative).read_bytes()
         verify_elf(data, arch)
         items['payload/target/'+name] = data, 0o700
+    add_library(items, LINUX_KEY, MAC_KEY, linux_library(arch))
     for name, (data, mode) in list(items.items()):
         if name.startswith('payload/target/'):
             verify_elf(data, arch)
