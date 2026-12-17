@@ -64,10 +64,14 @@ _SCALAR_ARITY = {
 _OPTIONAL_SCALAR_ARITY = {
     "ccc_handoff": 3,
     "ccc_child_grace": 4,
+    "ccc_exit_register": 3,
+    "ccc_exit_release": 1,
     "ccc_exit_wait": 3,
+    "ccc_exit_many": 9,
     "ccc_viewer_busy": 3,
     "ccc_group_exists": 1,
     "ccc_setup_checks": 5,
+    "ccc_setup_ready": 4,
 }
 _UNLOADED = object()
 _lock = threading.Lock()

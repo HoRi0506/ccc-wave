@@ -111,7 +111,7 @@ class DarwinNativeExitTests(unittest.TestCase):
 
     def test_legacy_queues_and_unsupported_inputs(self):
         cases = ((None, [41]), (Mock(), [41]), (True, [41]),
-                 (2 ** 31, [41]), (7, [2 ** 31]), (7, [41, 42, 43]))
+                 (2 ** 31, [41]), (7, [2 ** 31]), (7, list(range(41, 50))))
         for fd, pids in cases:
             with self.subTest(pids=pids, fd=fd), darwin_wait(pids, 1, fd) as (run, queue, native):
                 self.assertTrue(run())
@@ -171,8 +171,8 @@ class LinuxNativeExitTests(unittest.TestCase):
                 poller.unregister.assert_called_once_with(70)
                 native.assert_called_once_with("ccc_exit_wait", -1, 70, -1)
 
-    def test_owner_directory_and_three_leaders_use_legacy(self):
-        for pids, owner, paths in (([41, 42, 43], None, ()), ([41], 9, ()), ([41], None, ("/watched",))):
+    def test_owner_directory_and_nine_leaders_use_legacy(self):
+        for pids, owner, paths in ((list(range(41, 50)), None, ()), ([41], 9, ()), ([41], None, ("/watched",))):
             with self.subTest(owner=owner, paths=paths, pids=pids):
                 with linux_watch(pids, 1, owner=owner, paths=paths) as (wait, poller, native, closed):
                     self.assertEqual(wait(), [41])

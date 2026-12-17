@@ -42,6 +42,19 @@ def _report_status(report):
     return bool(mask & 1), bool(mask & 2)
 
 
+def _ready_exit(codex_ok, claude_ok, model_ok, session_code):
+    args = (codex_ok, claude_ok, model_ok, session_code)
+    expected = 0 if (all(type(value) is int for value in args)
+                     and args[:3] == (1, 1, 1) and session_code in (1, 2)) else 1
+    try:
+        result = native_metrics.call('ccc_setup_ready', *args)
+    except Exception:
+        result = None
+    if type(result) is not int or result not in (0, 1) or result != expected:
+        return expected
+    return result
+
+
 def subscriptions(engine):
     try:
         result = subprocess.run([engine, 'csetup', 'subscription-status'], cwd='/',
@@ -96,18 +109,20 @@ def main():
         message = 'OK' if ok else 'unconfirmed; check CLI installation and subscription login'
         print(name+' subscription: '+message, file=sys.stderr)
     import codex_catalog
+    model_ok = True
     try:
         model = codex_catalog.selected()
         evidence = 'local catalog' if codex_catalog.available() else 'catalog unavailable'
         print(f'Codex plan: {model} ({evidence}, access unverified)', file=sys.stderr)
     except (ValueError, OSError):
         print('Codex model unavailable. Check /model and worker-policy.json.', file=sys.stderr)
-        statuses = (False, statuses[1])
+        model_ok = False
     status = connection()
     if status == 'needs_session':
         print('Run $csetup inside the original Codex conversation.', file=sys.stderr)
     print('Live Flow session: '+status, file=sys.stderr)
-    return 0 if all(statuses) and status in ('connected','reconnected') else 1
+    session_code = {'connected': 1, 'reconnected': 2}.get(status, 0)
+    return _ready_exit(int(statuses[0]), int(statuses[1]), int(model_ok), session_code)
 
 
 if __name__ == '__main__':

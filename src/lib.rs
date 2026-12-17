@@ -3,6 +3,7 @@ mod counters;
 mod dashboard;
 mod discovery;
 mod execution;
+mod exit_registration;
 mod exit_wait;
 #[cfg(unix)]
 mod group_probe;
@@ -12,6 +13,7 @@ mod pricing;
 mod recovery;
 mod session_listing;
 mod setup_checks;
+mod setup_ready;
 mod status;
 mod viewer_busy;
 
@@ -36,9 +38,36 @@ pub extern "C" fn ccc_child_grace(
     child_exit::grace(linux_or_mac, had_leaders, remaining, index)
 }
 
+/// Register an exit using a borrowed queue or a token-owned Linux pidfd.
+#[unsafe(no_mangle)]
+pub extern "C" fn ccc_exit_register(queue: i64, pid: i64, token: i64) -> i64 {
+    exit_registration::register(queue, pid, token)
+}
+
+/// Release only the descriptor owned by this token; repeated release is safe.
+#[unsafe(no_mangle)]
+pub extern "C" fn ccc_exit_release(token: i64) -> i64 {
+    exit_registration::release(token)
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn ccc_exit_wait(queue: i64, a: i64, b: i64) -> i64 {
     exit_wait::wait(queue, a, b)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ccc_exit_many(
+    queue: i64,
+    a: i64,
+    b: i64,
+    c: i64,
+    d: i64,
+    e: i64,
+    f: i64,
+    g: i64,
+    h: i64,
+) -> i64 {
+    exit_wait::many(queue, [a, b, c, d, e, f, g, h])
 }
 
 #[unsafe(no_mangle)]
@@ -95,6 +124,17 @@ pub extern "C" fn ccc_setup_checks(
     setup_checks::checks(schema_ok, scope_ok, calls_zero, codex_bits, claude_bits)
 }
 
+/// Return zero only when subscriptions, model lookup, and session are ready.
+#[unsafe(no_mangle)]
+pub extern "C" fn ccc_setup_ready(
+    codex_ok: i64,
+    claude_ok: i64,
+    model_ok: i64,
+    session_code: i64,
+) -> i64 {
+    setup_ready::ready(codex_ok, claude_ok, model_ok, session_code)
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn ccc_cache(input: i64, cached: i64, written: i64) -> i64 {
     status::cache(input, cached, written)
@@ -120,12 +160,19 @@ mod tests {
         #[cfg(unix)]
         assert_eq!(ccc_group_exists(1), -1);
         assert_eq!(ccc_child_grace(1, 1, 1, 0), 10);
+        assert_eq!(ccc_exit_register(-2, 2, 1), -1);
+        assert_eq!(ccc_exit_release(0), -1);
         assert_eq!(ccc_exit_wait(-2, -1, -1), -1);
+        assert_eq!(ccc_exit_many(-2, 2, 3, 4, -1, -1, -1, -1, -1), -1);
         assert_eq!(ccc_cost(1, 1, 0, 0, 0, 0), 20);
         assert_eq!(ccc_setup_checks(1, 1, 1, 7, 7), 3);
         assert_eq!(ccc_setup_checks(1, 1, 1, 7, 5), 1);
         assert_eq!(ccc_setup_checks(1, 1, 0, 7, 7), 0);
         assert_eq!(ccc_setup_checks(1, 1, 1, 8, 7), -1);
+        assert_eq!(ccc_setup_ready(1, 1, 1, 1), 0);
+        assert_eq!(ccc_setup_ready(1, 1, 1, 2), 0);
+        assert_eq!(ccc_setup_ready(1, 1, 0, 1), 1);
+        assert_eq!(ccc_setup_ready(1, 1, 1, 3), 1);
         assert_eq!(ccc_cache(1, 0, -2), 2);
         assert_eq!(ccc_state(7), 4);
         assert_eq!(ccc_viewer_busy(1, 0, 1), 1);
