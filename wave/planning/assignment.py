@@ -11,6 +11,33 @@ from session_scope import active, allowed, session
 META = {'skills','id','kind','size','done','depends_on','brief'}
 
 
+def _ready_rows(needs):
+    if not 1 <= len(needs) <= 8:
+        return None
+    if any(dep not in needs for deps in needs.values() for dep in deps):
+        return None
+    numbers = {key: i for i, key in enumerate(needs)}
+    return [sum(1 << numbers[dep] for dep in deps)
+            for deps in needs.values()]
+
+
+def _ready_mask(rows, done):
+    lo = sum(row << (8 * i) for i, row in enumerate(rows[:4]))
+    hi = sum(row << (8 * i) for i, row in enumerate(rows[4:]))
+    try:
+        from native_metrics import call
+        mask = call('ccc_ready', len(rows), lo, hi, done, 0)
+        if type(mask) is not int or not 0 <= mask < (1 << len(rows)):
+            return None
+        for i, row in enumerate(rows):
+            eligible = not (done & (1 << i)) and (row & done) == row
+            if bool(mask & (1 << i)) != eligible:
+                return None
+        return mask
+    except Exception:
+        return None
+
+
 def order(tasks):
     needs = {}
     for task in tasks:
@@ -21,9 +48,18 @@ def order(tasks):
         require(isinstance(deps,list) and all(isinstance(d,str) for d in deps)
                 and len(set(deps))==len(deps),'invalid dependencies')
         needs[key] = set(deps)
+    rows = _ready_rows(needs)
+    ids = list(needs) if rows is not None else []
     stages = []
     while needs:
-        ready = [key for key,deps in needs.items() if not deps]
+        mask = None
+        if rows is not None:
+            done = sum(1 << i for i, key in enumerate(ids) if key not in needs)
+            mask = _ready_mask(rows, done)
+        if mask is None:
+            ready = [key for key,deps in needs.items() if not deps]
+        else:
+            ready = [key for i, key in enumerate(ids) if mask & (1 << i)]
         require(ready,'cycle or unknown dependency')
         stages.append(ready)
         needs = {key:deps.difference(ready) for key,deps in needs.items() if key not in ready}

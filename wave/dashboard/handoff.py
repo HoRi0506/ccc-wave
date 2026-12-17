@@ -40,15 +40,62 @@ def _validate_nodes(nodes, count):
     return ids, deps
 
 
+def _ready_rows(ids, deps):
+    if type(ids) is not list or type(deps) is not list:
+        return None
+    if not 1 <= len(ids) <= 8 or len(deps) != len(ids):
+        return None
+    if any(type(node_id) is not str or not node_id for node_id in ids):
+        return None
+    if len(set(ids)) != len(ids):
+        return None
+    numbers = {node_id: i for i, node_id in enumerate(ids)}
+    rows = []
+    for node_deps in deps:
+        if type(node_deps) is not list:
+            return None
+        if any(type(dep) is not str or dep not in numbers for dep in node_deps):
+            return None
+        if len(set(node_deps)) != len(node_deps):
+            return None
+        rows.append(sum(1 << numbers[dep] for dep in node_deps))
+    return rows
+
+
+def _ready_mask(rows, done):
+    lo = sum(row << (8 * i) for i, row in enumerate(rows[:4]))
+    hi = sum(row << (8 * i) for i, row in enumerate(rows[4:]))
+    try:
+        from native_metrics import call
+        mask = call('ccc_ready', len(rows), lo, hi, done, 0)
+        if type(mask) is not int or not 0 <= mask < (1 << len(rows)):
+            return None
+        for i, row in enumerate(rows):
+            eligible = not (done & (1 << i)) and (row & done) == row
+            if bool(mask & (1 << i)) != eligible:
+                return None
+        return mask
+    except Exception:
+        return None
+
+
 def _levels(ids, deps):
+    rows = _ready_rows(ids, deps)
     done = set()
     levels = []
     while len(done) < len(ids):
-        ready = [
-            node_id
-            for node_id, node_deps in zip(ids, deps)
-            if node_id not in done and all(d in done for d in node_deps)
-        ]
+        mask = None
+        if rows is not None:
+            completed = sum(1 << i for i, node_id in enumerate(ids) if node_id in done)
+            mask = _ready_mask(rows, completed)
+        if mask is None:
+            ready = [
+                node_id
+                for node_id, node_deps in zip(ids, deps)
+                if node_id not in done and all(d in done for d in node_deps)
+            ]
+        else:
+            ready = [node_id for i, node_id in enumerate(ids) if mask & (1 << i)]
         _require(len(ready) > 0, "dependency cycle")
         levels.append(ready)
         done.update(ready)

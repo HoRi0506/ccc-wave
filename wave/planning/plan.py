@@ -93,8 +93,26 @@ def _create_conflicts(names):
 def selection(provider, review=False):
     require(provider in ('codex', 'claude'), 'provider')
     from codex_catalog import selected
-    model, effort = ((selected(), 'xhigh' if review else 'high') if provider == 'codex'
-                     else ('claude-opus-5-5', 'high' if review else 'medium'))
+    if provider == 'codex':
+        model = selected()
+        effort = 'xhigh' if review else 'high'
+    else:
+        model = 'claude-opus-5-5'
+        effort = 'high' if review else 'medium'
+    if type(provider) is str and type(review) is bool:
+        try:
+            from native_metrics import call
+        except ImportError:
+            call = None
+        native = None
+        if call is not None:
+            try:
+                native = call('ccc_effort', 1 if provider == 'codex' else 2,
+                              1 if review else 0)
+            except Exception:
+                native = None
+        if type(native) is int and native in (1, 2, 3):
+            effort = ('medium', 'high', 'xhigh')[native - 1]
     return dict(provider=provider, model=model, effort=effort)
 
 
