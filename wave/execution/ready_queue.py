@@ -109,14 +109,31 @@ def _next_ready(deps, results, running_lanes):
     return None
 
 
+def _native_action(name, expected, *flags):
+    """Use a native action only when it matches the independent Python decision."""
+    if _native_call is None:
+        return expected
+    try:
+        action = _native_call(name, *flags)
+    except Exception:
+        return expected
+    if type(action) is not int or action != expected:
+        return expected
+    return action
+
+
 def _collect(done, running, results, error):
     """Consume a whole completion batch. Return the first observed error."""
     for fut in sorted(done, key=lambda f: running[f]):
         lane = running.pop(fut)
         exc = fut.exception()
-        if exc is None:
+        expected = 1 if exc is None else 2 if error is None else 0
+        action = _native_action(
+            "ccc_collect", expected, int(exc is not None), int(error is not None)
+        )
+        if action == 1:
             results[lane] = fut.result()
-        elif error is None:
+        elif action == 2:
             error = exc
     return error
 
@@ -158,25 +175,40 @@ def run_ready(deps, accepted, worker, cancel, *, capacity=None, slot=None):
                     break
                 done, _ = wait(list(running), return_when=FIRST_COMPLETED)
             error = _collect(done, running, results, error)
-            if error is not None:
+            has_error = error is not None
+            cancelled = False if has_error else bool(cancel.is_set())
+            expected = 2 if has_error else 1 if cancelled else 0
+            action = _native_action(
+                "ccc_after", expected, int(has_error), int(cancelled)
+            )
+            if action == 2:
                 cancel.set()
                 stopped = True
                 break
-            if cancel.is_set():
+            if action == 1:
                 stopped = True
                 break
         while running:
             done, _ = wait(list(running), return_when=FIRST_COMPLETED)
             error = _collect(done, running, results, error)
-    if error is not None:
+    has_error = error is not None
+    terminal_stopped = False
+    unresolved = False
+    if not has_error:
+        terminal_stopped = stopped or bool(cancel.is_set())
+        if not terminal_stopped:
+            unresolved = any(lane not in results for lane in deps)
+    expected = 3 if has_error else 2 if terminal_stopped else 1 if unresolved else 0
+    action = _native_action(
+        "ccc_end", expected, int(has_error), int(terminal_stopped), int(unresolved)
+    )
+    if action == 3:
         cancel.set()
         assert cancel.is_set()
         raise error
-    if stopped:
+    if action == 2:
         raise RuntimeError("cancelled")
-    if cancel.is_set():
-        raise RuntimeError("cancelled")
-    if any(lane not in results for lane in deps):
+    if action == 1:
         raise RuntimeError("stalled graph: unresolved lanes with no ready work")
     if cancel.is_set():
         raise RuntimeError("cancelled")
