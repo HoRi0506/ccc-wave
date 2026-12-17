@@ -57,9 +57,6 @@ def invoke(bundle, role, prompt, stopped, cwd, parent=None):
     if failure_signal is not None:
         failure_signal.check(raw)
 
-    import cgo_usage
-
-    cgo_usage.observe('codex', raw)
     session, reply = api.parse_codex(raw)
     if not _canonical_uuid(session):
         raise ValueError('Session must be a canonical lowercase UUID')
@@ -67,4 +64,12 @@ def invoke(bundle, role, prompt, stopped, cwd, parent=None):
         raise ValueError('Fork session must differ from parent')
     if not isinstance(reply, dict):
         raise ValueError('Reply must be a dict')
+
+    from fork_usage import incremental
+
+    usage_raw = incremental(raw, session, parent)
+    if usage_raw is not None:
+        import cgo_usage
+
+        cgo_usage.observe('codex', usage_raw)
     return session, reply
