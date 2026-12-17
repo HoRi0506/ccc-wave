@@ -38,7 +38,7 @@ S storage auto on 또는 off는 사용자의 요청이 있을 때만 사용한�
 
 선택한 기록의 원본 정리는 기본 꺼짐이다. 사용자가 명시적으로 요청할 때만 S storage compact on 또는 S storage compact off로 바꾼다. 최소 보관 기간은 1일이다. 기간이나 용량 한도를 변경하면 다시 꺼진다. 켜도 전체 기록을 검색하거나 백그라운드에서 지우지 않는다. 별도로 원본 정리를 요청한 기록만 portable.md의 archive-compact 절차를 따른다.
 
-## 0.0.15 우선 분기
+## 0.0.16 우선 분기
 {{CCC_SCOPE}}
 조사·비교·분석, Rust 전용 통합 조건 밖의 개발, Python, C, C++, Java, JS/TS, Go, 혼합 프로젝트와 LSP 탐색은 아래 파일을 먼저 읽고 해당 스킬의 wave 절차만 수행한다.
 `$HOME/Library/Application Support/CCC/wave/current/.agents/skills/ccc/portable.md`

@@ -3,7 +3,7 @@ name: ccc
 description: CCC Wave. Explicit research, comparison or multi-language development with Codex and Claude.
 ---
 
-## 0.0.15 우선 분기
+## 0.0.16 우선 분기
 {{CCC_SCOPE}}
 앱의 계획·실행 요청에서는 아래 portable.md의 ‘현재 대화의 상황판’ 안내를 따른다.
 조사·비교·분석, Rust 전용 통합 조건 밖의 개발, Python, C, C++, Java, JS/TS, Go, 혼합 프로젝트와 LSP 탐색은 아래 파일을 먼저 읽고 해당 스킬의 wave 절차만 수행한다.

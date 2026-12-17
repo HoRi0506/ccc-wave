@@ -54,7 +54,7 @@ class HealthTests(unittest.TestCase):
         viewer = Mock(side_effect=[None,('private','/tmp/example')])
         with patch.dict(sys.modules, dashboard=SimpleNamespace(shared_viewer=viewer)), \
                 patch.dict(os.environ, dict(CODEX_THREAD_ID='test'),clear=True), \
-                patch('board_health.probe',return_value='0.0.15'), \
+                patch('board_health.probe',return_value='0.0.16'), \
                 patch('presence.register',return_value=True) as register, \
                 patch('session_control.observe',return_value={'current':'unknown'}):
             self.assertEqual(setup_health.connection(),'unconfirmed')

@@ -46,7 +46,7 @@ def build(root, arch, output):
             if name == 'manage.py':
                 data = data.replace(b'dest.chmod(0o700)', b"dest.chmod(0o700)\n    (dest/'target/ccc-shared').chmod(0o700)")
             if name.endswith('SKILL.md') and b'portable.md' in data:
-                data = data.replace(b'## 0.0.15 ', 'Linux 환경에서는 Rust도 portable.md를 사용한다. Python workbench는 Ubuntu 22.04 / 24.04의 Bubblewrap 격리 사전 검사 통과 시에만 사용한다.\n\n## 0.0.15 '.encode())
+                data = data.replace(b'## 0.0.16 ', 'Linux 환경에서는 Rust도 portable.md를 사용한다. Python workbench는 Ubuntu 22.04 / 24.04의 Bubblewrap 격리 사전 검사 통과 시에만 사용한다.\n\n## 0.0.16 '.encode())
             items[name] = data, mode
     manifest = {k[8:]: hashlib.sha256(b).hexdigest()
                 for k,(b,_) in items.items() if k.startswith('payload/')}

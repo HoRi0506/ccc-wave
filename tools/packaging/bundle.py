@@ -167,7 +167,7 @@ def contents(dashboard=None):
 """)
     import setup_overlay
     items[key] = setup_overlay.protect_entry(setup_overlay.apply(items, script)).encode(), 0o600
-    manager = items['manage.py'][0].replace(b'ccc-wave 0.0.11', b'ccc-wave 0.0.15')
+    manager = items['manage.py'][0].replace(b'ccc-wave 0.0.11', b'ccc-wave 0.0.16')
     manager = manager.replace(b"'crdy', 'cgo')", b"'crdy', 'cgo', 'cclose')")
     hook = b"    if previous and previous != dest and previous != current:"
     if b'viewer_upgrade.py' not in manager:
@@ -176,9 +176,10 @@ def contents(dashboard=None):
         subprocess.run([sys.executable, '-EsB', dest/'scripts/wave/viewer_upgrade.py'])
 """ + hook)
     assert b"'cclose'" in manager
-    manager = manager.replace(b'ccc-wave 0.0.12', b'ccc-wave 0.0.15')
-    manager = manager.replace(b'ccc-wave 0.0.13', b'ccc-wave 0.0.15')
-    manager = manager.replace(b'ccc-wave 0.0.14', b'ccc-wave 0.0.15')
+    manager = manager.replace(b'ccc-wave 0.0.12', b'ccc-wave 0.0.16')
+    manager = manager.replace(b'ccc-wave 0.0.13', b'ccc-wave 0.0.16')
+    manager = manager.replace(b'ccc-wave 0.0.14', b'ccc-wave 0.0.16')
+    manager = manager.replace(b'ccc-wave 0.0.15', b'ccc-wave 0.0.16')
     manager = setup_overlay.protect_manager(setup_overlay.defaults(manager))
     items['manage.py'] = manager, 0o600
     items['manage.py'] = items['manage.py'][0].replace(
