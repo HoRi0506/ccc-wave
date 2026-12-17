@@ -15,16 +15,16 @@ from storage_preview import batch
 
 
 def inventory(dest):
+    """Stream the archive directory. Only the selected snapshots need name lookups."""
     used = 0
-    names = set()
-    for item in dest.iterdir():
-        info = item.lstat()
-        require(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid()
-                and not info.st_mode & 0o077 and info.st_nlink == 1,
-                'use a dedicated private archive directory')
-        names.add(item.name)
-        used += info.st_size
-    return used, names
+    with os.scandir(dest) as entries:
+        for item in entries:
+            info = item.stat(follow_symlinks=False)
+            require(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid()
+                    and not info.st_mode & 0o077 and info.st_nlink == 1,
+                    'use a dedicated private archive directory')
+            used += info.st_size
+    return used
 
 
 def check_existing(path, row):
@@ -47,7 +47,7 @@ def maintain(dest, paths, *, compact=False):
     fd = os.open(dest, os.O_DIRECTORY | os.O_NOFOLLOW | os.O_RDONLY)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        used, names = inventory(dest)
+        used = inventory(dest)
         report = batch(folders)
         policy = report['policy']
         if compact:
@@ -65,7 +65,7 @@ def maintain(dest, paths, *, compact=False):
                 row['state'] = 'duplicate'
                 continue
             seen.add(key)
-            if key + '.gz' in names:
+            if os.path.lexists(dest/(key+'.gz')):
                 check_existing(dest/(key+'.gz'), row)
             else:
                 candidates.append(row)

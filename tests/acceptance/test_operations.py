@@ -30,3 +30,10 @@ class OperationalEvidence(unittest.TestCase):
         self.assertEqual(drift(rows,2), (-2,1))
         for width in (True,3,0):
             self.assertIsNone(drift(rows,width))
+
+    def test_real_inputs_and_server_samples(self):
+        from .map_savings import compare
+        from .board_window import trend
+        self.assertEqual(compare(dict(inputs=10,cached=8),dict(inputs=5,cached=0)), (5,-3,-8))
+        self.assertIsNone(trend([(1,2)], 1))
+        self.assertEqual(trend([(4,1),(3,4),(9,5),(5,8),(6,7)],2), (2,6,9))

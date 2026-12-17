@@ -6,6 +6,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from acceptance.cache_balance import weighted
+from acceptance.map_savings import compare
 from acceptance.linux_pair import paired
 from acceptance.soak_window import drift
 from acceptance.session_drift import drift as mean_change
@@ -23,13 +24,19 @@ def read(path):
 def cache(path):
     samples = [json.loads(line) for line in path.read_text().splitlines()]
     totals = samples.pop()
+    if samples and 'selected' in samples[0]:
+        metadata = samples.pop(0)
+        validate(0 < len(metadata['selected'])+1 < metadata['total'])
+        validate(set(samples.pop(0)) == {'A','B'})
     validate(all(r['valid'] is True for r in samples))
     result = weighted([(r['case'], r['usage']['input'], r['usage']['cached']) for r in samples])
     validate(result is not None)
     for name, (cached, count) in result.items():
         summary = totals[name]
         validate((summary['cached'], summary['inputs'], summary['calls']) == (cached, count, 4))
-    return {key: dict(inputs=n, cached=c, hit=round(100*c/n, 2)) for key, (c,n) in result.items()}
+    report = {key: dict(inputs=n, cached=c, hit=round(100*c/n, 2)) for key, (c,n) in result.items()}
+    saved, uncached, delta = compare(report['A'], report['B'])
+    return dict(**report, inputs_saved=saved, uncached_saved=uncached, cached_delta=delta)
 
 
 def memory(path):

@@ -70,3 +70,17 @@ class GroupingTests(unittest.TestCase):
         self.tasks[1]['files'] = self.tasks[0]['files']
         with self.assertRaises(ValueError):
             preview(self.plan)
+
+    def test_avoid_stranding_two_larger_partners(self):
+        for name in ('third', 'fourth'):
+            self.add_task(name)
+            (self.root/(name+'.py')).write_text('#' * 5300)
+        before = draft(self.plan)
+        result = preview(self.plan)
+        self.assertEqual(result['pairs'], [['left','third'],['right','fourth']])
+        self.assertEqual((result['max_calls'],result['hypothetical_max_calls']), (21,11))
+        self.assertEqual(draft(self.plan), before)
+
+    def test_different_guidance_kept_separate(self):
+        self.tasks[0]['skills'] = 'auto'
+        self.assertEqual(preview(self.plan)['pairs'], [])
