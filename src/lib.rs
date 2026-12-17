@@ -1,6 +1,7 @@
 mod counters;
 mod dashboard;
 mod discovery;
+mod execution;
 mod planning;
 mod pricing;
 mod recovery;

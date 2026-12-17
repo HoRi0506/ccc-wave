@@ -1,0 +1,191 @@
+"""Replay calls and queue outcomes against an earlier portable installation."""
+from collections import Counter
+from concurrent.futures import Future
+from contextlib import nullcontext
+from importlib.util import module_from_spec, spec_from_file_location
+from itertools import product
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Event
+from types import SimpleNamespace
+from unittest.mock import patch
+import json
+import sys
+
+
+def load(root, name):
+    spec = spec_from_file_location('test_' + name, root / (name + '.py'))
+    obj = module_from_spec(spec)
+    spec.loader.exec_module(obj)
+    return obj
+
+
+def outcome(fn, *args):
+    try:
+        value = fn(*args)
+        return type(value), value
+    except Exception as exc:
+        return type(exc), str(exc)
+
+
+def replay(module, provider, scenario):
+    with TemporaryDirectory() as tmp:
+        folder = Path(tmp)
+        calls = []
+        cancel = Event()
+        marker = folder / 'STOP'
+        if scenario == 'cancel':
+            cancel.set()
+        if scenario == 'stop':
+            marker.touch()
+
+        def dispatch(*args):
+            calls.append(args[3]['provider'])
+            if scenario == 'late_cancel':
+                cancel.set()
+            if scenario == 'late_stop':
+                marker.touch()
+            if scenario == 'exit':
+                raise ValueError('CLI exit or stream failure')
+            return 'test-session', [] if scenario == 'malformed' else {'ok': True}
+
+        def saved(path, value):
+            calls.append(path.name if path.parent == folder else 'session')
+
+        stubs = dict(cgo_peer=SimpleNamespace(invoke=None),
+                     repair_session=SimpleNamespace(dispatch=dispatch),
+                     pulse=SimpleNamespace(measure=lambda *args: nullcontext()),
+                     child_watch=SimpleNamespace(tracking=lambda *args: nullcontext()),
+                     answer_format=SimpleNamespace(worker_answers=lambda *args: nullcontext()),
+                     prompt_bytes=SimpleNamespace(prompt_bytes=lambda *a, **kw: b'input'))
+        obj = SimpleNamespace(cancel=cancel, folder=folder, sessions=folder/'sessions',
+                              assignment=None, event=lambda *a: 1, repair_answers=False,
+                              turn=lambda *a: 0, reason=None)
+        role = dict(provider=provider, model='test', effort='high')
+        with patch.dict(sys.modules, stubs), patch.object(module, 'save', saved):
+            result = outcome(module.Peers.call, obj, 'work', 1, role, 'test', {})
+        assert calls.count(provider) == int(scenario not in ('cancel', 'stop'))
+        assert (folder/'.call-1-saved').exists() == (scenario == 'ok')
+        return result, calls, obj.reason
+
+
+def batch(module, prior, left, right):
+    running, results = {}, {}
+    for lane, failed in ((2, right), (1, left)):
+        future = Future()
+        if failed:
+            future.set_exception(ValueError(str(lane)))
+        else:
+            future.set_result(lane)
+        running[future] = lane
+    error = module._collect(set(running), running, results, ValueError('prior') if prior else None)
+    return str(error), results, len(running)
+
+
+def run(module, scenario):
+    calls, cancel = [], Event()
+    if scenario == 'preset':
+        cancel.set()
+
+    def worker(lane, inputs):
+        calls.append(lane)
+        if scenario in ('cancel', 'both'):
+            cancel.set()
+        if scenario in ('error', 'both'):
+            raise ValueError('worker')
+        return lane
+
+    deps = {1: (), 2: (1,), 3: (2,)}
+    if scenario == 'stall':
+        deps[1] = (3,)
+    accepted = {1: 1} if scenario == 'accepted' else {}
+    result = outcome(module.run_ready, deps, accepted, worker, cancel)
+    assert not set(accepted).intersection(calls) and len(calls) == len(set(calls))
+    return result, calls, cancel.is_set()
+
+
+def cases(module, name):
+    values = (-1, 0, 1, 2, 3, 7, 8, 9, 255, 256, True, None)
+    flags = (False, True, 0, None)
+    if name == 'dispatch_route':
+        for args in product(values, values, flags):
+            yield outcome(module.next_command, *args)
+    if name == 'queue_policy':
+        for args in product(values, values, values, flags):
+            yield outcome(module.decision, *args)
+    if name == 'ready_queue':
+        for args in product((False, True), repeat=3):
+            yield batch(module, *args)
+        for mode in ('preset', 'ok', 'accepted', 'error', 'cancel', 'both', 'stall'):
+            yield run(module, mode)
+    if name == 'peers':
+        modes = ('ok', 'cancel', 'stop', 'late_cancel', 'late_stop', 'exit', 'malformed')
+        for args in product(('codex', 'claude'), modes):
+            yield replay(module, *args)
+    if name == 'failure_signal':
+        for text in ('MODEL_NOT_FOUND', 'model not found', 'model is not supported',
+                     'token_expired', 'authentication_error', 'please log in',
+                     'refresh_token_reused', 'token_expired model_not_found', 'ok'):
+            yield outcome(module.classify, text)
+            for kind in ('error', 'turn.failed', 'result'):
+                for error in (False, True):
+                    raw = json.dumps(dict(type=kind, is_error=error, text=text)).encode()
+                    yield outcome(module.check, b'bad json\n' + raw)
+
+
+def oracle(key, args):
+    if key == 'ccc_route':
+        rev, lanes, bench = args
+        return 2 if rev == 1 and lanes >= 2 and not bench else 1
+    if key == 'ccc_admit':
+        rank, active, cap, stop = args
+        return 0 if stop else 2 if rank == 0 and active < cap else 1
+    if key == 'ccc_collect':
+        return 1 if not args[0] else 0 if args[1] else 2
+    if key in ('ccc_after', 'ccc_diagnostic'):
+        return 2 if args[0] else args[1]
+    if key == 'ccc_end':
+        return 3 if args[0] else 2 if args[1] else args[2]
+    if key == 'ccc_peer':
+        cancel, marker, phase, valid = args
+        return 0 if cancel or marker else 2 if phase and not valid else 1
+    raise AssertionError(key)
+
+
+def compare(new, old, name, mode):
+    import native_metrics
+    raw = native_metrics.call
+    calls = Counter()
+    errors = []
+
+    def traced(key, *args):
+        if key == 'ccc_ready':
+            return raw(key, *args)
+        calls[key] += 1
+        if mode == 'exception':
+            raise RuntimeError('unavailable')
+        if mode != 'native':
+            return mode
+        result = raw(key, *args)
+        if type(result) is not int or result != oracle(key, args):
+            errors.append((key, args, result))
+        return result
+
+    before = list(cases(load(old, name), name))
+    with patch.object(native_metrics, 'call', traced), patch.dict(sys.modules):
+        sys.modules.pop('provider_gate', None)
+        after = list(cases(load(new, name), name))
+    assert len(before) == len(after)
+    for i, (a, b) in enumerate(zip(before, after)):
+        assert a == b, (name, mode, i, a, b)
+    assert not errors and calls, (name, errors[:3], calls)
+    if name == 'ready_queue':
+        assert all(calls[k] for k in ('ccc_collect', 'ccc_after', 'ccc_end'))
+    print('PASS', name, mode, len(after), dict(calls))
+
+
+if __name__ == '__main__':
+    current, baseline = map(Path, sys.argv[1:3])
+    sys.path[:0] = [str(current), str(current.parent)]
+    for scenario in ('native', None, 'exception', -1, 0, 1, 2, 3, True, 255):
+        compare(current, baseline, sys.argv[3], scenario)

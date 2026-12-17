@@ -50,6 +50,13 @@ _SCALAR_ARITY = {
     "ccc_interrupt": 2,
     "ccc_apply": 3,
     "ccc_rollback": 2,
+    "ccc_route": 3,
+    "ccc_admit": 4,
+    "ccc_collect": 2,
+    "ccc_after": 2,
+    "ccc_end": 3,
+    "ccc_peer": 4,
+    "ccc_diagnostic": 2,
 }
 _UNLOADED = object()
 _lock = threading.Lock()
