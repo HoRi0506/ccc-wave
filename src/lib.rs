@@ -3,6 +3,7 @@ mod dashboard;
 mod discovery;
 mod planning;
 mod pricing;
+mod recovery;
 mod status;
 
 #[unsafe(no_mangle)]

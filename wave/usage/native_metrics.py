@@ -43,6 +43,13 @@ _SCALAR_ARITY = {
     "ccc_lsp": 3,
     "ccc_env": 3,
     "ccc_resume": 4,
+    "ccc_turn": 4,
+    "ccc_reuse": 4,
+    "ccc_retryable": 4,
+    "ccc_remove": 2,
+    "ccc_interrupt": 2,
+    "ccc_apply": 3,
+    "ccc_rollback": 2,
 }
 _UNLOADED = object()
 _lock = threading.Lock()
