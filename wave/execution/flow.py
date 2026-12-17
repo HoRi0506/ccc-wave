@@ -199,6 +199,9 @@ def finish(folder, head, result_hash, status, *, expected_scope=None):
         return dict(state=status, delivery=delivery, replayed=not fresh)
 
 
+from ownership import validate_owners
+
+
 def integrate(folder, head, result_hash, *, expected_tree=None):
     import checks
     snap, originals = bound(folder, head)
@@ -211,7 +214,18 @@ def integrate(folder, head, result_hash, *, expected_tree=None):
         save(folder/'testing.json', result_hash)
         peers = Peers(folder, snap['images'], budget(plan, roles), True)
         try:
+            validate_owners(plan['tasks'], roles, result['files'])
             peers.verify(snap, originals, result, True)
+            import structure_audit
+            report = structure_audit.evaluate(originals, result['files'])
+            import poly_review
+            report = poly_review.extend(report, result['files'])
+            save(folder/'structure.json', report)
+            peers.live.data['pulse']['structure'] = [
+                report['checked_files'], len(report['large_files']),
+                len(report['large_functions']), len(report['new_cycles']),
+                len(report['unparsed'])]
+            require(not report['new_cycles'], 'new Python import cycle')
             peers.event('checks','running')
             if plan.get('workbench'):
                 import bench, bench_tests

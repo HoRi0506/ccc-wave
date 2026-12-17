@@ -78,7 +78,7 @@ def supervise(args):
     cmd = [sys.executable, '-EsB', str(Path(ccc_preview.__file__).resolve()), 'wave', 'go', *args]
     with subprocess.Popen(cmd) as owner:
         status = owner.wait()
-    if status != -signal.SIGKILL:
+    if status not in (-signal.SIGKILL, -signal.SIGABRT, -signal.SIGSEGV):
         return status if status >= 0 else 128-status
     ccc_preview.connect_viewer()
     result = resume(folder, args[1], owner.pid)

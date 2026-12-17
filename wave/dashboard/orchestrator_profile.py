@@ -5,7 +5,7 @@ from pathlib import Path
 import stat
 from uuid import UUID
 
-MODELS = {'gpt-6.1-sol', 'gpt-6.3-astra', 'gpt-6.2', 'gpt-6.1', 'gpt-6.3', 'gpt-6'}
+MODELS = {'gpt-6.1-sol', 'gpt-6.2-sol', 'gpt-6.3-astra', 'gpt-6.2', 'gpt-6.1', 'gpt-6.3', 'gpt-6'}
 EFFORTS = {'none', 'minimal', 'low', 'medium', 'high', 'xhigh'}
 MAX_TAIL = 8 * 1024 * 1024
 

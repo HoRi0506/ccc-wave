@@ -41,7 +41,8 @@ def source(root, name):
 
 def selection(provider, review=False):
     require(provider in ('codex', 'claude'), 'provider')
-    model, effort = (('gpt-6.1-sol', 'xhigh' if review else 'high') if provider == 'codex'
+    from codex_catalog import selected
+    model, effort = ((selected(), 'xhigh' if review else 'high') if provider == 'codex'
                      else ('claude-opus-5-5', 'high' if review else 'medium'))
     return dict(provider=provider, model=model, effort=effort)
 

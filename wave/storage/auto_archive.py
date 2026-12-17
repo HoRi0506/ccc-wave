@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 
 from archive_batch import maintain
+from archive_rotation import select
 from completion import persist
 from plan import require
 from retention_window import older
@@ -36,11 +37,10 @@ def advance(base, folder):
     # Only observed, delivered runs enter the queue. Snapshot verification
     # independently checks approvals, locks, age and eligibility before copying.
     records[str(folder)] = (folder/'finished.json').stat().st_mtime_ns
-    if len(records) > MAX_PENDING:
+    overflow = len(records) > MAX_PENDING
+    if overflow:
         del records[older(records.items(), KEEP)[0]]
-    candidates = older(records.items(), KEEP)
-    eligible = set(candidates)
-    selected = [name for name in records if name in eligible][:4]
+    selected = select(records, KEEP, 4)
     result = dict(state='protected', automatic_deletion=False)
     if selected:
         dest = base/'auto-archives'
@@ -51,7 +51,10 @@ def advance(base, folder):
             tick = records.pop(name)
             if item['state'] not in ('copied','exists'):
                 records[name] = tick
-        result.update(state='checked', states=report['totals']['states'])
+        result.update(state='checked', states=report['totals']['states'],
+                      archive_bytes=report['archive_bytes'], limit_bytes=report['limit_bytes'])
+    result.update(tracked=len(records), queue_limit=MAX_PENDING, dropped_from_queue=overflow,
+                  waiting=max(0, len(records)-KEEP))
     # Store as pairs to preserve retry order under canonical serialization.
     persist(index, list(records.items()))
     return result

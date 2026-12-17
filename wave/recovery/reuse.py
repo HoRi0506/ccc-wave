@@ -59,19 +59,30 @@ def inspect(folder, old, frame, new):
     from execution_check import check
     from flow import bound
     record = old.get('assignment')
-    if (not record or 'carry' in record or not new.get('assignment')
+    if (not record or not new.get('assignment')
             or len(old['roles'])<2 or len(old['roles'])!=len(new['roles']) or old['plan'].get('workbench')):
         return None
+    repeated = 'carry' in record
+    if repeated:
+        _, revision = identity(folder,old)
+        if not 2 <= revision <= 3:
+            return None
     count = len(old['roles'])
     lanes,failed = selection(record,frame['rows'],count)
     resumed_pending = False
-    if not lanes and count == 2 and frame.get('pulse',{}).get('interruption') == 1:
+    if (not lanes and not repeated and count == 2
+            and frame.get('pulse',{}).get('interruption') == 1):
         from pending_carry import approved_before_dispatch
         lane = approved_before_dispatch(folder, old, frame, schedule(record,count))
         if lane:
             lanes, failed, resumed_pending = (lane,), set(), True
     if not lanes or not same_contract(old,new,failed):
         return None
+    if repeated:
+        proof = record['carry']
+        previous_lanes = proof['lanes'] if 'lanes' in proof else [proof['lane']]
+        if set(lanes) != set(previous_lanes):
+            return None
     require(not any(os.path.lexists(folder/name) for name in
                     ('result.json','testing.json','integrated.json','finished.json','STOP')),
             'previous run already advanced or stopped')

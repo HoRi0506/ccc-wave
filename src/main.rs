@@ -2,6 +2,7 @@
 mod args;
 mod doctor;
 mod runtime;
+mod setup_health;
 
 use args::Action;
 use std::io;
@@ -11,6 +12,7 @@ use std::process::ExitCode;
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 const HELP: &str = "ccc-wave — Codex CLI Captain for macOS and Linux
   setup [--logging on|off]     Install the runtime and user skills (new logs off by default)
+  doctor --repair               Check subscriptions, restore runtime and reconnect current session
   doctor                        Check local tools and provider CLI versions
   logs [on|off|path]            Inspect or change diagnostics
   csetup select ROOT DIR...     Select relative folders for this Codex conversation
@@ -69,7 +71,24 @@ fn run(cmd: Action) -> io::Result<bool> {
         ));
     }
     match cmd {
-        Action::Setup(args) => runtime::install(&args),
+        Action::Repair => setup_health::ensure(&root),
+        Action::Run(args) if args == ["csetup"] => {
+            if !setup_health::ensure(&root)? {
+                return Ok(false);
+            }
+            runtime::forward(&root, false, &[], &args)
+        }
+        Action::Setup(args) => {
+            if !runtime::install(&args)? {
+                return Ok(false);
+            }
+            if !doctor::check(&root) {
+                eprintln!(
+                    "CCC installed with warnings. Check the missing tools, then run $csetup in Codex."
+                );
+            }
+            Ok(true)
+        }
         Action::Logs(args) if args.first().is_some_and(|a| a == "path") => {
             println!("{}", base.join("diagnostics.jsonl").display());
             Ok(true)

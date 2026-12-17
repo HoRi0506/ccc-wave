@@ -35,13 +35,13 @@
 curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install.sh | /bin/sh
 ```
 
-**Ubuntu 22.04 · ARM64 / x86-64 · system Python 3.10+**
+**Ubuntu 22.04 / 24.04 · ARM64 / x86-64 · system Python 3.10+**
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install-linux.sh | /bin/sh
 ```
 
-Isolated Python tests run on macOS and Ubuntu 22.04. [Linux prerequisites](guide.en.md#linux-python-tests)
+Isolated Python tests run on macOS and Ubuntu 22.04 / 24.04. [Linux prerequisites](guide.en.md#linux-python-tests)
 
 ## First run
 
@@ -84,7 +84,7 @@ $ccc Show the worker settings file location and each worker’s current model an
 
 `path` shows the settings file location. `effective` shows the active settings. If the file is missing, CCC uses `defaults`.
 
-Model IDs are fixed. Supported reasoning levels (Codex / Claude) are `high / medium` (default) and `xhigh / high`.
+Codex defaults to `gpt-6.1-sol`. A new plan can select `gpt-6.2-sol` if a recent local catalog lacks a compatible 6.1 profile. Setting `codex.model` pins your choice. Supported reasoning levels (Codex / Claude) are `high / medium` (default) and `xhigh / high`.
 
 **Example change**
 

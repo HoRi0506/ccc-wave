@@ -15,6 +15,7 @@ from urllib.parse import urlsplit
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from acceptance.resource_window import summarize
+from acceptance.board_window import trend
 
 
 def snapshot(url):
@@ -95,7 +96,7 @@ def exercise(home, binary, requests=64, sessions=1, interval=0):
                 assert (run/'approved.json').is_file()
                 if i == 0 or (i+1) % 64 == 0 or i+1 == requests:
                     state = snapshot(url)
-                    assert state['entries'] and viewer.poll() is None
+                    assert 1 <= len(state['entries']) <= 32 and viewer.poll() is None
                     rss = int(subprocess.check_output(['ps', '-p', str(viewer.pid), '-o', 'rss=']))
                     runners.append(1024 * int(subprocess.check_output(
                         ['ps', '-p', str(os.getpid()), '-o', 'rss='])))
@@ -112,7 +113,7 @@ def exercise(home, binary, requests=64, sessions=1, interval=0):
     install()
     assert not old.exists()
     print(json.dumps(dict(elapsed=round(time.monotonic()-start, 2), requests=requests, sessions=sessions, runner_rss=runners, retained=len(state['entries']),
-                          window=summarize(samples), samples=samples)))
+                          trend=trend(samples, max(1, len(samples)//4)), window=summarize(samples), samples=samples)))
 
 
 if __name__ == '__main__':

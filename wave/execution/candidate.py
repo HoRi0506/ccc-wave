@@ -49,7 +49,7 @@ def propose(peers, lane, roles, task, sources, instruction, repair):
             peers.next_turn(lane)
             packet['format_retry'] = True
             continue
-        reply = validate(raw,sources)
+        reply = validate(raw,{p:sources[p] for p in task['files'] if p in sources})
         if 'previous' in packet:
             require(reply != packet['previous'],'unchanged correction')
         report = None

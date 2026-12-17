@@ -133,7 +133,7 @@ def dispatch(args, *, watch_id=None):
     raise ValueError('invalid arguments')
 
 
-def main(args):
+def _main(args):
     from plan_feedback import PlanRevision
     os.umask(0o077)
     if not args or args[0] in ('--help','help'):
@@ -206,6 +206,10 @@ def main(args):
             require(len(args) == 2, 'expected a task list file')
             print(json.dumps(preview(load(Path(args[1])))))
             return 0
+        if args==['focus']:
+            import focus_link
+            print(json.dumps(focus_link.current()))
+            return 0
         if args[0] in ('policy','roles','assign','check-assign'):
             from assignment import command
             print(json.dumps(command(args),ensure_ascii=False))
@@ -246,3 +250,22 @@ def main(args):
         reason = str(exc)[:140] if type(exc).__name__ in ('EvidenceError','ValueError') else type(exc).__name__
         print(json.dumps(dict(state='anchor', reason=reason)))
         return 1
+
+
+def main(args):
+    def emit_notice():
+        import delegation_guard
+        import delegation_rules
+
+        print(json.dumps(delegation_guard.route("anchor")), file=sys.stderr)
+        print(delegation_rules.notice(), file=sys.stderr)
+
+    try:
+        code = _main(args)
+    except Exception:
+        emit_notice()
+        raise
+
+    if code != 0:
+        emit_notice()
+    return code

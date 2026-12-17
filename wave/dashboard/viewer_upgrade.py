@@ -1,4 +1,4 @@
-"""Handoff of a managed macOS viewer. No worker or editor process control."""
+"""Handoff of a managed local viewer. No worker or editor process control."""
 import ctypes
 import hashlib
 from http.client import HTTPConnection
@@ -19,6 +19,9 @@ import dashboard
 
 def owner(server, endpoint, port):
     """Require a unique listener, exact executable, owner and socket directory."""
+    if sys.platform == 'linux':
+        from linux_listener import owner as linux_owner
+        return linux_owner(server, endpoint, port)
     result = subprocess.check_output(
         ['/usr/sbin/lsof','-nP','-t','-a',f'-iTCP:{port}','-sTCP:LISTEN'],
         stderr=subprocess.DEVNULL, timeout=5)
@@ -124,7 +127,11 @@ def handoff(fd, old, viewer, pid):
         return False
     if owner(old,endpoint,addr.port) != pid or idle(url,False) != state:
         return False
-    os.kill(pid, signal.SIGTERM)
+    if sys.platform == 'linux':
+        from linux_listener import retire
+        retire(pid, old, endpoint, addr.port)
+    else:
+        os.kill(pid, signal.SIGTERM)
     for _ in range(100):
         if dashboard._probe(endpoint) != 'live':
             break
@@ -152,7 +159,9 @@ def upgrade(wait=False):
     if previous.parent != root.parent or not previous.name.startswith('build-'):
         raise ValueError()
     old = previous/'target/ccc-shared/ccc_dashboard'
-    if old.read_bytes() == dashboard.SERVER.read_bytes():
+    # Identical bytes only short-circuit off Linux: on Linux every setup creates a
+    # new build path and retires the previous one, so the full handoff must run.
+    if not sys.platform.startswith('linux') and old.read_bytes() == dashboard.SERVER.read_bytes():
         return 'unchanged'
     pid = owner(old, viewer[1], urlsplit(viewer[0]).port)
     if idle(viewer[0],wait) is None:

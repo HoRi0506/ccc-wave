@@ -27,7 +27,8 @@ def marker(folder):
 
 @contextmanager
 def owner(folder, snap, phase):
-    with exclusive(folder):
+    from file_claim import claim
+    with exclusive(folder), claim(snap['plan'], phase):
         current(folder,snap)
         require(not marker(folder) and not (folder/'interrupted.json').exists(),
                 'interrupted runner; recover before replanning')

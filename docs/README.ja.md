@@ -35,13 +35,13 @@
 curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install.sh | /bin/sh
 ```
 
-**Ubuntu 22.04 · ARM64 / x86-64 · システムの Python 3.10 以上**
+**Ubuntu 22.04 / 24.04 · ARM64 / x86-64 · システムの Python 3.10 以上**
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install-linux.sh | /bin/sh
 ```
 
-macOS と Ubuntu 22.04 で Python の隔離テストに対応しています。[Linux の準備](guide.ja.md#linux-python-tests)
+macOS と Ubuntu 22.04 / 24.04 で Python の隔離テストに対応しています。[Linux の準備](guide.ja.md#linux-python-tests)
 
 ## はじめに
 
@@ -84,7 +84,7 @@ $ccc 設定ファイルの場所と各作業エージェントの現在のモデ
 
 `path` は設定ファイルの場所、`effective` は適用中の設定です。ファイルがない場合は `defaults` が使われます。
 
-モデル ID は固定です。推論レベルは Codex / Claude の順で `high / medium`（既定）または `xhigh / high` を指定できます。
+Codex は通常 `gpt-6.1-sol` を使います。最近のローカル一覧に適合する 6.1 がない場合、新しい計画で `gpt-6.2-sol` を選択できます。`codex.model` を指定すると自動変更しません。推論レベルは Codex / Claude の順で `high / medium`（既定）または `xhigh / high` を指定できます。
 
 **変更例**
 

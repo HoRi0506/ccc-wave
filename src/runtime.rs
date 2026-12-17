@@ -24,6 +24,14 @@ fn python(script: &Path) -> Command {
 }
 
 pub fn install(args: &[String]) -> io::Result<bool> {
+    install_bundle(args, false)
+}
+
+pub fn restore() -> io::Result<bool> {
+    install_bundle(&[], true)
+}
+
+fn install_bundle(args: &[String], quiet: bool) -> io::Result<bool> {
     let dir = Command::new("/usr/bin/mktemp")
         .env_clear()
         .args([
@@ -56,6 +64,9 @@ pub fn install(args: &[String]) -> io::Result<bool> {
         return Err(io::Error::other("Cannot unpack runtime"));
     }
     let mut cmd = python(&stage.0.join("manage.py"));
+    if quiet {
+        cmd.stdout(Stdio::null());
+    }
     Ok(cmd.args(args).status()?.success())
 }
 

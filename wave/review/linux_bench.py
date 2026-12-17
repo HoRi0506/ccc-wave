@@ -1,4 +1,4 @@
-"""Ubuntu 22.04 Python workbench. Never dispatch a test outside Bubblewrap."""
+"""Ubuntu 22.04 / 24.04 Python workbench. Never dispatch a test outside Bubblewrap."""
 from pathlib import Path
 
 from linux_bench_args import command
@@ -32,6 +32,8 @@ restrict()
 
 def launch(driver):
     require(Path('/usr/bin/bwrap').is_file(),
-            'Python workbench requires bubblewrap on Ubuntu 22.04')
-    require(Path('/usr/bin/python3.10').is_file(), 'workbench requires system Python 3.10')
-    return command(Path('/lib64').is_dir()) + [GUARD + driver]
+            'Python workbench requires bubblewrap on Ubuntu 22.04 / 24.04')
+    binary = Path('/usr/bin/python3').resolve(strict=True)
+    require(str(binary) in ('/usr/bin/python3.10', '/usr/bin/python3.12'),
+            'workbench requires system Python 3.10 or 3.12')
+    return command(Path('/lib64').is_dir(), binary.name[6:]) + [GUARD + driver]

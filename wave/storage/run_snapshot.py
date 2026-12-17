@@ -15,7 +15,7 @@ LIMIT = 16 * 1024 * 1024
 LOCK = re.compile(r'\.child-[a-f0-9]{32}\.lock')
 # Empty observation markers are transient. Aggregate counts live in frame.json.
 CALL = re.compile(r'\.call-[1-9][0-9]?-(?:started|sent|saved)')
-RECORD = re.compile(r'(?:plan|approved|reserved|result|testing|checks|integrated|finished|'
+RECORD = re.compile(r'(?:plan|approved|reserved|result|testing|checks|structure|integrated|finished|'
                     r'frame|delivery|odyssey-0|confirm-0|(?:work|review|final)-[1-8](?:-repair)?)\.json')
 
 

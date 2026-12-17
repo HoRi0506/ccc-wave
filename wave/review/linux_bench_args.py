@@ -1,8 +1,10 @@
 """CCC orchestrator decision support."""
 
 
-def command(lib64: bool) -> list[str]:
+def command(lib64: bool, version: str = "3.10") -> list[str]:
     """Return the sandbox argv for the separately supplied Python driver."""
+    if version not in ("3.10", "3.12"):
+        raise ValueError("unsupported system Python")
     argv = [
         "/usr/bin/bwrap",
         "--unshare-all",
@@ -12,8 +14,8 @@ def command(lib64: bool) -> list[str]:
         "--clearenv",
         "--setenv", "HOME", "/work",
         "--setenv", "PATH", "/usr/bin",
-        "--ro-bind", "/usr/bin/python3.10", "/usr/bin/python3.10",
-        "--ro-bind", "/usr/lib/python3.10", "/usr/lib/python3.10",
+        "--ro-bind", f"/usr/bin/python{version}", f"/usr/bin/python{version}",
+        "--ro-bind", f"/usr/lib/python{version}", f"/usr/lib/python{version}",
         "--ro-bind", "/lib", "/lib",
     ]
     if lib64:
@@ -23,6 +25,6 @@ def command(lib64: bool) -> list[str]:
         "--chdir", "/work",
         "--remount-ro", "/",
         "--",
-        "/usr/bin/python3.10", "-I", "-B", "-S", "-c",
+        f"/usr/bin/python{version}", "-I", "-B", "-S", "-c",
     ])
     return argv

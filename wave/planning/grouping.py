@@ -2,6 +2,7 @@
 from pathlib import Path
 
 from assignment import compile_plan
+from pair_capacity import pair_indices
 
 # Bound the additional context a worker may have to read. This is a byte
 # heuristic, not a token estimate or a guarantee of cheaper execution.
@@ -15,7 +16,7 @@ def _key(node, linked):
     file = Path(node['files'][0])
     chosen = node['candidates'][0]
     return (node['done'], file.parent, file.suffix, chosen['worker']['id'],
-            chosen['reviewer']['id'])
+            chosen['reviewer']['id'], tuple(node.get('skills', ())))
 
 
 def preview(plan):
@@ -24,9 +25,8 @@ def preview(plan):
     nodes = table['nodes']
     linked = {key for node in nodes if node['depends_on']
               for key in [node['id'], *node['depends_on']]}
-    waiting = {}
-    pairs = []
-    for node, task in zip(nodes, clean['tasks']):
+    groups = {}
+    for index, (node, task) in enumerate(zip(nodes, clean['tasks'])):
         key = _key(node, linked)
         if not key or plan.get('workbench') or len(task['question']) > 2000:
             continue
@@ -34,13 +34,14 @@ def preview(plan):
                    (sources[node['files'][0]], task['question'], node['done']))
         if size > PAIR_BYTES:
             continue
-        previous = waiting.get(key)
-        if previous is None or previous[1] + size > PAIR_BYTES:
-            if previous is None or size < previous[1]:
-                waiting[key] = (node['id'], size)
-            continue
-        pairs.append([previous[0], node['id']])
-        del waiting[key]
+        groups.setdefault(key, []).append((index, size))
+
+    # At most eight lanes. A small-small pair can strand two larger partners.
+    indices = []
+    for group in groups.values():
+        for left, right in pair_indices([size for _, size in group], PAIR_BYTES):
+            indices.append((group[left][0], group[right][0]))
+    pairs = [[nodes[i]['id'], nodes[j]['id']] for i, j in sorted(indices)]
 
     from flow import budget
     return dict(state='consider_grouping' if pairs else 'keep_split', pairs=pairs,

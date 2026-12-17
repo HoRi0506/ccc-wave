@@ -5,6 +5,7 @@ pub enum Action {
     Version,
     Setup(Vec<String>),
     Doctor,
+    Repair,
     Logs(Vec<String>),
     Remove,
     Run(Vec<String>),
@@ -23,6 +24,7 @@ pub fn parse(args: &[String]) -> Result<Action, &'static str> {
         {
             Ok(Action::Setup(tail.to_vec()))
         }
+        ("doctor", [flag]) if flag == "--repair" => Ok(Action::Repair),
         ("doctor", []) => Ok(Action::Doctor),
         ("uninstall", []) => Ok(Action::Remove),
         ("logs", []) => Ok(Action::Logs(Vec::new())),
@@ -66,6 +68,7 @@ mod tests {
 
     #[test]
     fn standalone_commands_and_aliases() {
+        assert_eq!(parse(&strings(&["doctor", "--repair"])), Ok(Action::Repair));
         assert_eq!(parse(&strings(&["doctor"])), Ok(Action::Doctor));
         assert_eq!(parse(&strings(&["uninstall"])), Ok(Action::Remove));
         for (command, target) in [("dashboard", "dashboard"), ("status", "check")] {

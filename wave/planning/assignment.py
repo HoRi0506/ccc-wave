@@ -88,6 +88,13 @@ def compile_plan(plan, *, legacy=False):
     clean = {k:v for k,v in plan.items() if k!='titles'}
     clean['tasks'] = list(normalized)
     roles,originals = prepare(clean, assigned=True)
+    if not legacy:
+        from workload_hint import resize
+        adjusted = resize(tasks, originals)
+        if adjusted != tasks:
+            nodes, normalized = zip(*(lane(task,scope,policy) for task in adjusted))
+            clean['tasks'] = list(normalized)
+            roles, originals = prepare(clean, assigned=True)
     main = describe('planner','codex')
     odyssey = describe('claude-odyssey','claude')
     selected = {main['id'],odyssey['id']}
