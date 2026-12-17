@@ -36,10 +36,14 @@ def validate(policy):
 def read():
     if not os.path.lexists(PATH):
         return defaults()
+    return validate(read_raw())
+
+
+def read_raw():
     info = PATH.lstat()
     require(info.st_uid==os.getuid() and not info.st_mode & 0o022
             and info.st_nlink==1 and info.st_size<=4096,'unsafe policy file')
-    return validate(load(PATH))
+    return load(PATH)
 
 
 def select_rank(policy, choices):

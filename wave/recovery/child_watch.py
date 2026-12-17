@@ -65,16 +65,24 @@ def groups(folder):
 
 
 def await_children(folder):
-    """Wait for recorded leaders after recovery, without granting replay authority."""
+    import sys
+    import time
     from recovery import recover
     from exit_notice import wait_exit
-    held = recover(folder)
-    if not held.get('children_remaining'):
-        return held
-    leaders = [pid for pid in groups(folder) if group_exists(pid)]
-    wait_exit(leaders,lambda: outstanding(folder))
-    # Descendants may still hold a lease after their process group leader exits.
-    return recover(folder)
+
+    state = recover(folder)
+    if not state.get("children_remaining"):
+        return state
+    leaders = [pid for pid in groups(folder) if group_exists(pid)]  # noqa: F821
+    wait_exit(leaders, lambda: outstanding(folder))  # noqa: F821
+    state = recover(folder)
+    if sys.platform.startswith("linux") and leaders:
+        for delay in (0.01, 0.02, 0.04, 0.08, 0.16):
+            if not state.get("children_remaining"):
+                break
+            time.sleep(delay)
+            state = recover(folder)
+    return state
 
 
 def sent():

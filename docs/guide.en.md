@@ -13,9 +13,9 @@ curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install.sh |
 ~/.local/ccc-wave/bin/ccc-wave doctor
 ```
 
-**Linux** · Ubuntu 22.04 · Python 3.10+
+**Linux** · Ubuntu 22.04 / 24.04 · Python 3.10+
 
-On Ubuntu 22.04 ARM64 and x86-64 we tested installation and parallel execution with simulated providers. Live subscriptions remain unverified on Linux.
+On Ubuntu 22.04 / 24.04 ARM64 and x86-64 we tested installation and parallel execution with simulated providers. Live subscriptions remain unverified on Linux.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install-linux.sh | /bin/sh
@@ -81,7 +81,7 @@ Run `ccc-wave csetup` for a read-only inventory and `ccc-wave csetup verify-tool
 - Scan Python, C, C++, Java, JavaScript, TypeScript, Rust and Go projects. For semantic queries, use a trusted checkout with pyright-langserver, clangd, jdtls, typescript-language-server, rust-analyzer or gopls in PATH. Missing servers or empty results fall back to labeled text search. Servers are optional and installed separately.
 - For Java, match the JDK to your server. JDT LS 1.64.0 worked with JDK 25 in our definition lookup test and failed to start with JDK 21. Check JAVA_HOME and PATH in the Codex environment.
 - JavaScript and TypeScript definition lookup worked with typescript-language-server 6.1.0 and TypeScript 6.0.3. The tested TypeScript 7.0.2 package lacked tsserver.js, so this combination fell back to text search.
-- Portable roles use fixed models without automatic fallback or project-specific overrides. Private run folders can contain source code and evidence. Inspect them before sharing.
+- For model errors check `/model` in Codex and replan after `$csetup`. The local list cannot prove account access. Private run folders can contain source code and evidence. Inspect them before sharing.
 
 ```sh
 ~/.local/ccc-wave/bin/ccc-wave wave scan "$PWD"
@@ -111,9 +111,11 @@ Local diagnostics are off by default and never uploaded automatically. Run `~/.l
 Run `~/.local/ccc-wave/bin/ccc-wave uninstall` and then delete that executable. Project history, dashboard keys and logs remain.
 
 <a id="linux-python-tests"></a>
-## Isolated Python tests on Ubuntu 22.04
+## Isolated Python tests on Ubuntu 22.04 / 24.04
 
-This optional feature requires system Python 3.10, Bubblewrap, libseccomp2 and user namespaces. An administrator can install missing packages with the following command.
+On Ubuntu 24.04, AppArmor may block Bubblewrap. Isolated tests require a successful preflight. CCC stops before running tests if isolation is unavailable.
+
+This optional feature requires system Python 3.10 / 3.12, Bubblewrap, libseccomp2 and user namespaces. An administrator can install missing packages with the following command.
 
 ```sh
 sudo apt install bubblewrap libseccomp2

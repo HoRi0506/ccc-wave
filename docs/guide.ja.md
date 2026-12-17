@@ -13,9 +13,9 @@ curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install.sh |
 ~/.local/ccc-wave/bin/ccc-wave doctor
 ```
 
-**Linux** · Ubuntu 22.04 · Python 3.10+
+**Linux** · Ubuntu 22.04 / 24.04 · Python 3.10+
 
-Ubuntu 22.04 の ARM64 と x86-64 でインストールと模擬応答による並列実行を確認しました。Linux での実アカウントによる呼び出しは未検証です。
+Ubuntu 22.04 / 24.04 の ARM64 と x86-64 でインストールと模擬応答による並列実行を確認しました。Linux での実アカウントによる呼び出しは未検証です。
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install-linux.sh | /bin/sh
@@ -54,9 +54,11 @@ $ccc 物体検出モデルを二つ選び、公式資料で必要なメモリ容
 `~/.local/ccc-wave/bin/ccc-wave uninstall` を実行してから、その実行ファイルを削除します。プロジェクト履歴、ダッシュボードのキー、診断ログは残ります。
 
 <a id="linux-python-tests"></a>
-## Ubuntu 22.04 での Python 隔離テスト
+## Ubuntu 22.04 / 24.04 での Python 隔離テスト
 
-このオプションにはシステムの Python 3.10、Bubblewrap、libseccomp2、ユーザー名前空間が必要です。不足するパッケージは管理者が以下のコマンドでインストールできます。
+Ubuntu 24.04 では AppArmor が Bubblewrap を制限する場合があります。隔離テストは事前チェックに合格した場合のみ実行します。
+
+このオプションにはシステムの Python 3.10 / 3.12、Bubblewrap、libseccomp2、ユーザー名前空間が必要です。不足するパッケージは管理者が以下のコマンドでインストールできます。
 
 ```sh
 sudo apt install bubblewrap libseccomp2

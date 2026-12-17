@@ -35,13 +35,13 @@
 curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install.sh | /bin/sh
 ```
 
-**Ubuntu 22.04 · ARM64 / x86-64 · 시스템 Python 3.10 이상**
+**Ubuntu 22.04 / 24.04 · ARM64 / x86-64 · 시스템 Python 3.10 이상**
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install-linux.sh | /bin/sh
 ```
 
-격리된 Python 테스트는 macOS와 Ubuntu 22.04에서 지원합니다. [Linux 준비 사항](docs/guide.ko.md#linux-python-tests)
+격리된 Python 테스트는 macOS와 Ubuntu 22.04 / 24.04에서 지원합니다. [Linux 준비 사항](docs/guide.ko.md#linux-python-tests)
 
 ## 처음 사용하기
 
@@ -84,7 +84,7 @@ $ccc 작업자 설정 파일 위치와 현재 작업자별 모델·추론 강도
 
 `path`에서 파일 위치를, `effective`에서 적용값을 확인하세요. 파일이 없으면 `defaults`가 적용됩니다.
 
-모델 ID는 고정입니다. 추론 강도는 Codex / Claude 순서로 `high / medium`(기본) 또는 `xhigh / high`를 지원합니다.
+Codex는 기본적으로 `gpt-6.1-sol`을 사용합니다. 모델을 지정하지 않았고 최근 로컬 목록에 적합한 6.1이 없으면 새 계획에서 `gpt-6.2-sol`도 선택할 수 있습니다. `codex.model`을 직접 지정하면 자동 전환하지 않습니다. 추론 강도는 Codex / Claude 순서로 `high / medium`(기본) 또는 `xhigh / high`를 지원합니다.
 
 **변경 예시**
 

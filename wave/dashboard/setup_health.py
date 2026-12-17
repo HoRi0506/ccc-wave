@@ -71,6 +71,14 @@ def main():
     for name, ok in zip(('codex','claude'), statuses):
         message = 'OK' if ok else 'unconfirmed; check CLI installation and subscription login'
         print(name+' subscription: '+message, file=sys.stderr)
+    import codex_catalog
+    try:
+        model = codex_catalog.selected()
+        evidence = 'local catalog' if codex_catalog.available() else 'catalog unavailable'
+        print(f'Codex plan: {model} ({evidence}, access unverified)', file=sys.stderr)
+    except (ValueError, OSError):
+        print('Codex model unavailable. Check /model and worker-policy.json.', file=sys.stderr)
+        statuses = (False, statuses[1])
     status = connection()
     if status == 'needs_session':
         print('Run $csetup inside the original Codex conversation.', file=sys.stderr)

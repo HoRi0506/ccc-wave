@@ -210,6 +210,7 @@ class Peers:
                              worker_provider=role['provider'] if stage == 'work' else None,
                              review_provider=role['provider'] if stage == 'review' else None)
         from pulse import measure
+        import failure_signal
         from child_watch import tracking
         from answer_format import worker_answers
         first_attempt = stage == 'work' and self.repair_answers and not self.turn(stage,lane)
@@ -217,9 +218,10 @@ class Peers:
             try:
                 session, reply = invoke(dict(images=self.pins), dict(role, task_id=str(lane), role=display),
                                         prompt, stopped)
-            except Exception:
+            except Exception as exc:
                 if not stopped():
                     self.reason = 'provider'
+                    failure_signal.report(exc, role, stage)
                 raise
         save(self.sessions / digest(session), dict(stage=stage,lane=lane))
         require(not stopped() and isinstance(reply, dict), 'stopped or malformed reply')

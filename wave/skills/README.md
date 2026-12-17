@@ -12,3 +12,20 @@
 테스트와 수정 작업에는 [검증 근거](agents/verification-evidence/SKILL.md)를 우선 배정한다. 대상과 참고 파일이 합쳐서 둘 이상이면 [코드 지도](agents/repo-map/SKILL.md)를 고려하고, 그중 .py, .rs, .c, .cpp, .java가 있으면 [언어 서버 탐색](agents/lsp-navigation/SKILL.md)을 먼저 고려한다.
 
 상황판 노드 상세의 ‘작업자 배정 스킬’은 해당 작업자의 지시문에 포함된 스킬이다. 실제 도구 호출 여부나 검수자의 스킬을 나타내지 않는다. 구형 서버이거나 전송 용량이 부족하면 표시를 생략한다.
+
+## 개발 규칙을 찾는 곳
+
+개발 작업은 선택한 스킬 본문을 작업 지시에 포함한다. 구현자와 반대 플랫폼 검수자는 동일한 작업 지시를 받는다. 제약을 추가할 때는 해당 스킬 한 곳에서 관리한다. 선택 조건이 겹치면 배정표의 실제 선택 목록을 확인한다.
+
+| 작업 | 에이전트용 규칙 | 확인할 내용 |
+| --- | --- | --- |
+| 구현 | [implementation](agents/implementation/SKILL.md) | 파일 크기, 기능별 모듈, 함수와 상태의 경계 |
+| 오류 수정 | [systematic-debugging](agents/systematic-debugging/SKILL.md) | 원인, 최소 수정, 재발 방지 |
+| 테스트 | [test-design](agents/test-design/SKILL.md) | 책임별 분류, 경계 조건 |
+| 검증 | [verification-evidence](agents/verification-evidence/SKILL.md) | 검사 근거와 크기 예외 |
+| 파일 배치 | [repo-map](agents/repo-map/SKILL.md) | 기능별 디렉터리와 의존 방향 |
+| 여러 파일 변경 | [interface-change](agents/interface-change/SKILL.md) | 호출부, 공개 인터페이스, 호환성 |
+
+직접 작성한 코드의 250줄 기준은 구조 검토에 사용한다. 저장소가 정한 엄격한 제한은 그대로 적용한다. 새 파일이나 디렉터리가 필요하지만 배정 범위를 벗어날 때는 오케스트레이터가 범위를 다시 계획하고 검토받는다. 기존 승인에 다른 지침을 끼워 넣지 않는다.
+
+[OmO의 조건별 규칙 적용 방식](https://github.com/code-yeongyu/oh-my-openagent/blob/dev/docs/reference/features.md)을 참고했다. CCC는 패키지에 포함된 스킬만 선택한다.

@@ -27,9 +27,9 @@
 curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install.sh | /bin/sh
 ```
 
-**Linux** · Ubuntu 22.04 · Python 3.10+
+**Linux** · Ubuntu 22.04 / 24.04 · Python 3.10+
 
-Linux는 Ubuntu 22.04 ARM64와 x86-64에서 설치와 모의 병렬 실행을 검사했습니다. 실제 구독 계정 호출은 검증 전입니다.
+Linux는 Ubuntu 22.04 / 24.04 ARM64와 x86-64에서 설치와 모의 병렬 실행을 검사했습니다. 실제 구독 계정 호출은 검증 전입니다.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/HoRi0506/ccc-wave/main/install-linux.sh | /bin/sh
@@ -85,7 +85,7 @@ $ccc 물체 탐지 모델 두 가지의 구동 조건을 공식 자료로 조사
 - JavaScript와 TypeScript 정의 조회는 typescript-language-server 6.1.0과 TypeScript 6.0.3 조합으로 확인했습니다. 시험한 TypeScript 7.0.2 패키지에는 tsserver.js가 없어 텍스트 검색으로 전환됐습니다.
 - 다중 언어 개발은 작업자 최대 2명이 서로 겹치지 않는 기존 파일의 변경안을 만듭니다. 반대 플랫폼 검수 후 신뢰한 코드만 임시 복사본에서 테스트할 수 있습니다. 테스트가 통과하면 통합본도 검수합니다. 테스트가 없거나 도구가 누락되면 완료로 보지 않습니다. 자동 반영과 새 파일 생성은 이 경로에서 지원하지 않습니다. 복사본은 보안 격리 환경이 아닙니다.
 - 조사에서는 제공한 자료 외에 계획에서 지정한 공개 GitHub 문서(커밋과 줄 번호 고정), Wikipedia 도입부, Crossref 서지 정보도 조회할 수 있습니다. 작업자는 제공된 근거에서 주장을 추출합니다. 일반 조사는 메인이 검토하며 비교는 충돌·중요 항목을, 전체 검수는 모든 주장을 반대 플랫폼에서 확인합니다. 결과에 불확실성과 비교 조건을 남깁니다. 웹 접근은 호스트 기능에 따라 달라집니다.
-- 새 경로는 고정 모델 구성을 사용합니다. 프로젝트별 모델 설정과 자동 대체는 지원하지 않습니다. 계획과 결과는 비공개 실행 폴더에 저장되며 코드나 발췌문이 포함될 수 있습니다. 공유 전 내용을 확인하세요.
+- 모델 오류가 나면 Codex에서 `/model`로 계정에 열려 있는 모델을 확인하고 `$csetup` 후 다시 계획하세요. 로컬 목록만으로 호출 권한을 확인할 수 없습니다. 계획과 결과는 비공개 실행 폴더에 저장되며 코드나 발췌문이 포함될 수 있습니다. 공유 전 내용을 확인하세요.
 
 ```sh
 ~/.local/ccc-wave/bin/ccc-wave wave scan "$PWD"
@@ -118,9 +118,11 @@ $ccc 경계값 테스트를 제안하고 교차 검수해줘. 원본에는 반�
 삭제할 때는 `~/.local/ccc-wave/bin/ccc-wave uninstall`을 실행한 뒤 해당 실행 파일을 삭제하세요. 진단 기록과 프로젝트 이력, 상황판 키는 남습니다.
 
 <a id="linux-python-tests"></a>
-## Ubuntu 22.04에서 Python 격리 테스트 사용
+## Ubuntu 22.04 / 24.04에서 Python 격리 테스트 사용
 
-Ubuntu 22.04의 선택 기능입니다. 시스템 Python 3.10, Bubblewrap, libseccomp2와 사용자 네임스페이스가 필요합니다. 패키지가 없다면 관리자가 아래 명령으로 설치할 수 있습니다.
+Ubuntu 24.04에서는 AppArmor가 Bubblewrap을 차단할 수 있습니다. 이 경우 격리 테스트는 사전 검사에서 중단되며 격리 없이 실행하지 않습니다.
+
+Ubuntu 22.04 / 24.04의 선택 기능입니다. 시스템 Python 3.10 / 3.12, Bubblewrap, libseccomp2와 사용자 네임스페이스가 필요합니다. 패키지가 없다면 관리자가 아래 명령으로 설치할 수 있습니다.
 
 ```sh
 sudo apt install bubblewrap libseccomp2
