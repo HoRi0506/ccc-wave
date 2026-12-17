@@ -1,6 +1,7 @@
 //! Local installer and command gateway. No build script or network bootstrap.
 mod args;
 mod doctor;
+mod logging;
 mod runtime;
 mod setup_health;
 
@@ -93,11 +94,15 @@ fn run(cmd: Action) -> io::Result<bool> {
             println!("{}", base.join("diagnostics.jsonl").display());
             Ok(true)
         }
-        Action::Logs(args) => {
-            runtime::forward(&root, false, &["csetup".into(), "logging".into()], &args)
-        }
+        Action::Logs(args) => match logging::parse(&args) {
+            Some(mode) => logging::command(&base, &root, mode),
+            None => runtime::forward(&root, false, &["csetup".into(), "logging".into()], &args),
+        },
         Action::Remove => runtime::forward(&root, true, &["uninstall".into()], &[]),
-        Action::Run(args) => runtime::forward(&root, false, &[], &args),
+        Action::Run(args) => match logging::csetup_mode(&args) {
+            Some(mode) => logging::command(&base, &root, mode),
+            None => runtime::forward(&root, false, &[], &args),
+        },
         _ => unreachable!(),
     }
 }
