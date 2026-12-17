@@ -216,8 +216,9 @@ class Peers:
         first_attempt = stage == 'work' and self.repair_answers and not self.turn(stage,lane)
         with measure(self, display, role, lane), tracking(self.folder, ordinal), worker_answers(first_attempt):
             try:
-                session, reply = invoke(dict(images=self.pins), dict(role, task_id=str(lane), role=display),
-                                        prompt, stopped)
+                from repair_session import dispatch
+                session, reply = dispatch(self, stage, lane, dict(role, task_id=str(lane), role=display),
+                                          data, prompt, stopped, invoke)
             except Exception as exc:
                 if not stopped():
                     self.reason = 'provider'
