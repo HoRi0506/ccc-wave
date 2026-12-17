@@ -1,8 +1,36 @@
 """Admission of additional work."""
 
+try:
+    from native_metrics import call as _native_call
+except Exception:
+    _native_call = None
+
+_ADMIT_CODES = {0: "stop", 1: "wait", 2: "start"}
+
 
 def _exact_int(value):
     return type(value) is int
+
+
+def _python_decision(rank, active, capacity, stopped):
+    if stopped:
+        return "stop"
+    if rank == 0 and active < capacity:
+        return "start"
+    return "wait"
+
+
+def _native_decision(rank, active, capacity, stopped):
+    """Return the decoded native answer, or None when unusable."""
+    if _native_call is None:
+        return None
+    try:
+        code = _native_call("ccc_admit", rank, active, capacity, int(stopped))
+    except Exception:
+        return None
+    if type(code) is not int:
+        return None
+    return _ADMIT_CODES.get(code)
 
 
 def decision(rank, active, capacity, stopped):
@@ -16,8 +44,8 @@ def decision(rank, active, capacity, stopped):
         return "stop"
     if not 0 <= active <= 2:
         return "stop"
-    if stopped:
-        return "stop"
-    if rank == 0 and active < capacity:
-        return "start"
-    return "wait"
+    expected = _python_decision(rank, active, capacity, stopped)
+    native = _native_decision(rank, active, capacity, stopped)
+    if native is not None and native == expected:
+        return native
+    return expected
