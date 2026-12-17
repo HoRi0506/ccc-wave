@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "wave": {
+      "command": "bash",
+      "args": ["${PLUGIN_ROOT}/bin/ccc-wave-mcp"],
+      "env": {
+        "CCC_WAVE_DATA_DIR": "${PLUGIN_DATA}"
+      }
+    }
+  }
+}

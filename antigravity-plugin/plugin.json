@@ -1,0 +1,13 @@
+{
+  "name": "ccc-wave",
+  "displayName": "CCC Wave",
+  "version": "0.2.0",
+  "description": "Full non-redundant Antigravity adapter for CCC Wave: project tool inspection/verification, LSP symbol navigation, budgeted context packing, DAG simulation, isolated offline checks, evidence-pinned research merge, cross-vendor review (Claude/Codex), and a side-pane MCP App dashboard.",
+  "logo": "assets/logo.svg",
+  "repository": "https://github.com/HoRi0506/ccc-wave",
+  "suggestedPrompts": [
+    "이 프로젝트의 언어, LSP 서버, 누락 개발 도구를 wave_scan과 wave_tools_inspect로 진단해 줘",
+    "지금 세운 계획이나 변경안을 격리 테스트와 함께 Claude(또는 Codex)에게 교차 검수받아 줘",
+    "CCC Wave 대시보드(wave_dashboard)를 열어서 최근 교차 검수 이력과 must_fix를 보여 줘"
+  ]
+}
