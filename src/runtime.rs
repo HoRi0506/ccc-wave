@@ -7,6 +7,8 @@ use std::process::{Command, Stdio};
 
 #[path = "activate.rs"]
 mod activate;
+#[path = "entry.rs"]
+mod entry;
 #[path = "install_guard.rs"]
 mod install_guard;
 #[path = "installer.rs"]
@@ -79,10 +81,18 @@ fn install_bundle(args: &[String], quiet: bool) -> io::Result<bool> {
     installer::run(&stage.0, args, quiet)
 }
 
+/// Exec the Rust-selected adapter route when installed, else the original preview script.
 pub fn forward(root: &Path, leading: &[String], args: &[String]) -> io::Result<bool> {
     let path = root.join("scripts/ccc_preview.py");
     if !path.is_file() {
         return Err(io::Error::other("Run ccc-wave setup first"));
+    }
+    let argv: Vec<String> = leading.iter().chain(args).cloned().collect();
+    let cwd = std::env::current_dir()
+        .ok()
+        .and_then(|dir| dir.into_os_string().into_string().ok());
+    if let Some((adapter, route)) = entry::plan(root, &argv, cwd.as_deref()) {
+        return Err(python(&adapter).args(route).exec());
     }
     Err(python(&path).args(leading).args(args).exec())
 }

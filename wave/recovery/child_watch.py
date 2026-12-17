@@ -64,6 +64,24 @@ def groups(folder):
         yield group
 
 
+def _child_grace(linux_or_mac, had_leaders, remaining, index):
+    """Validate the optional native decision against its bounded fallback."""
+    flags = (linux_or_mac, had_leaders, remaining)
+    if any(type(flag) is not int or flag not in (0, 1) for flag in flags):
+        return -1
+    if type(index) is not int or not 0 <= index <= 5:
+        return -1
+    expected = 0
+    if all(flags) and index < 5:
+        expected = (10, 20, 40, 80, 160)[index]
+    try:
+        from native_metrics import call
+        result = call('ccc_child_grace', *flags, index)
+    except Exception:
+        return expected
+    return result if type(result) is int and result == expected else expected
+
+
 def await_children(folder):
     import sys
     import time
@@ -76,11 +94,17 @@ def await_children(folder):
     leaders = [pid for pid in groups(folder) if group_exists(pid)]  # noqa: F821
     wait_exit(leaders, lambda: outstanding(folder))  # noqa: F821
     state = recover(folder)
-    if sys.platform.startswith("linux") and leaders:
-        for delay in (0.01, 0.02, 0.04, 0.08, 0.16):
+    if leaders:
+        for index in range(5):
             if not state.get("children_remaining"):
                 break
-            time.sleep(delay)
+            delay = _child_grace(
+                int(sys.platform.startswith("linux") or sys.platform == "darwin"),
+                1, 1, index,
+            )
+            if delay <= 0:
+                break
+            time.sleep(delay / 1000)
             state = recover(folder)
     return state
 

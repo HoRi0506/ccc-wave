@@ -1,7 +1,9 @@
+mod child_exit;
 mod counters;
 mod dashboard;
 mod discovery;
 mod execution;
+mod handoff;
 mod planning;
 mod pricing;
 mod recovery;
@@ -10,6 +12,16 @@ mod status;
 #[unsafe(no_mangle)]
 pub extern "C" fn ccc_version() -> i64 {
     1
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ccc_child_grace(
+    linux_or_mac: i64,
+    had_leaders: i64,
+    remaining: i64,
+    index: i64,
+) -> i64 {
+    child_exit::grace(linux_or_mac, had_leaders, remaining, index)
 }
 
 #[unsafe(no_mangle)]
@@ -53,6 +65,7 @@ mod tests {
     #[test]
     fn exported_abi_delegates() {
         assert_eq!(ccc_version(), 1);
+        assert_eq!(ccc_child_grace(1, 1, 1, 0), 10);
         assert_eq!(ccc_cost(1, 1, 0, 0, 0, 0), 20);
         assert_eq!(ccc_cache(1, 0, -2), 2);
         assert_eq!(ccc_state(7), 4);

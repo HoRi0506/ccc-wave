@@ -3,8 +3,9 @@
 The library is looked up only at a fixed path under the installed payload
 root (payload/target/ccc-shared/libccc_metrics.{dylib,so}). The current
 directory and environment are never consulted. A missing ctypes, a missing,
-symlinked or incompatible library, or a missing symbol makes every call
-return None so callers can fall back to pure Python.
+symlinked or incompatible library, or a missing required symbol makes every
+call return None so callers can fall back to pure Python. Optional symbols
+are unavailable individually when absent from an older compatible library.
 """
 
 import os
@@ -58,6 +59,7 @@ _SCALAR_ARITY = {
     "ccc_peer": 4,
     "ccc_diagnostic": 2,
 }
+_OPTIONAL_SCALAR_ARITY = {"ccc_handoff": 3, "ccc_child_grace": 4}
 _UNLOADED = object()
 _lock = threading.Lock()
 _functions = _UNLOADED
@@ -97,8 +99,13 @@ def _safe_library(path):
 def _bind(library):
     c_int64 = _ctypes.c_int64
     functions = {}
-    for name, arity in _SCALAR_ARITY.items():
-        function = getattr(library, name)
+    for name, arity in {**_SCALAR_ARITY, **_OPTIONAL_SCALAR_ARITY}.items():
+        try:
+            function = getattr(library, name)
+        except AttributeError:
+            if name in _OPTIONAL_SCALAR_ARITY:
+                continue
+            raise
         function.argtypes = [c_int64] * arity
         function.restype = c_int64
         functions[name] = function
@@ -181,14 +188,15 @@ def call(name, *args):
     """Call a ccc_ export by full name; return int, or None if unavailable."""
     if type(name) is not str:
         return None
-    if name != _SUM and name not in _SCALAR_ARITY:
+    arity = _SCALAR_ARITY.get(name, _OPTIONAL_SCALAR_ARITY.get(name))
+    if name != _SUM and arity is None:
         return None
     functions = _load()
-    if functions is None:
+    if functions is None or name not in functions:
         return None
     if name == _SUM:
         return _call_sum(functions[name], args)
-    if len(args) != _SCALAR_ARITY[name]:
+    if len(args) != arity:
         return -1
     if not all(_is_i64(arg) for arg in args):
         return -1

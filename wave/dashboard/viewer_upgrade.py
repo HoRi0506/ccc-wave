@@ -115,39 +115,11 @@ def restore_aliases(state, endpoint):
 
 
 def handoff(fd, old, viewer, pid):
-    url, endpoint = viewer
-    addr = urlsplit(url)
-    if not dashboard._lock(fd) or dashboard.shared_viewer() != viewer:
-        return False
-    root = SCRIPTS.parent
-    if (root.parent/'current').resolve() != root or not dashboard._server():
-        return False
-    state = idle(url,False)
-    if state is None or not saved(fd,addr.fragment,state):
-        return False
-    if owner(old,endpoint,addr.port) != pid or idle(url,False) != state:
-        return False
-    if sys.platform == 'linux':
-        from linux_listener import retire
-        retire(pid, old, endpoint, addr.port)
+    if __package__:
+        from .handoff_steps import run
     else:
-        os.kill(pid, signal.SIGTERM)
-    for _ in range(100):
-        if dashboard._probe(endpoint) != 'live':
-            break
-        time.sleep(.02)
-    else:
-        return False
-    key_path = str(Path.home().joinpath(*dashboard.SHARED_PARTS,'key'))
-    try:
-        if dashboard._recover(endpoint,addr.fragment,key_path):
-            restore_aliases(state, endpoint)
-            return True
-    finally:
-        if dashboard._probe(endpoint) != 'live':
-            dashboard.SERVER = old
-            dashboard._recover(endpoint,addr.fragment,key_path)
-    return False
+        from handoff_steps import run
+    return run(fd, old, viewer, pid, sys.modules[__name__])
 
 
 def upgrade(wait=False):
