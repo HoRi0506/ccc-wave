@@ -194,9 +194,10 @@ class Peers:
 
     def call(self, stage, lane, role, instruction, data):
         from cgo_peer import invoke
+        from provider_gate import launch_ready, reply_ready
         def stopped():
             return self.cancel.is_set() or os.path.lexists(self.folder / 'STOP')
-        require(not stopped(), 'stop requested')
+        require(launch_ready(self.cancel, self.folder), 'stop requested')
         if self.assignment:
             from assigned_run import packet
             data = packet(self.assignment,stage,lane,role,data)
@@ -231,7 +232,7 @@ class Peers:
                     failure_signal.report(exc, role, stage)
                 raise
         save(self.sessions / digest(session), dict(stage=stage,lane=lane))
-        require(not stopped() and isinstance(reply, dict), 'stopped or malformed reply')
+        require(reply_ready(self.cancel, self.folder, reply), 'stopped or malformed reply')
         suffix = '-repair' if self.turn(stage,lane) and stage in ('work','review') else ''
         save(self.folder / f'{stage}-{lane}{suffix}.json', dict(role=role, ordinal=ordinal, session=digest(session),
              request=digest(data), reply=reply))
