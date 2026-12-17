@@ -1,6 +1,6 @@
 # CCC 실행 시 Python 사용 경로
 
-기준은 `dev`의 Rust 전환 7단계 상황판 교체 조건, CLI 세션 판정과 잔여 프로세스 확인 작업이다. 이 문서는 CCC 자체의 실행 경로를 다룬다. 사용자가 선택한 프로젝트의 테스트와 언어 도구는 별도로 관리한다.
+기준은 `dev`의 Rust 전환 7단계 구독 상태 확인, 세션 분류 최적화와 종료 통지 처리 전환 작업이다. 이 문서는 CCC 자체의 실행 경로를 다룬다. 사용자가 선택한 프로젝트의 테스트와 언어 도구는 별도로 관리한다.
 
 | 진입점 | 현재 실행 경로 | Python 사용 |
 | --- | --- | --- |
@@ -10,10 +10,11 @@
 | 신규 설치, 업데이트, 자동 재설치 | `runtime.rs` → `installer.rs` → `install_guard.rs`, `activate.rs`, `package_manifest.rs`, `package.rs`, `post_install.rs`, `logging.rs` | Rust가 버전을 판정하고 설치된 Python 진입점의 실제 실행을 확인 |
 | 상황판 초기화·갱신 | `viewer_setup.rs` → `viewer_update.rs` | 실행 중인 서버의 인계나 상태가 불확실한 경우 `viewer_upgrade.py`가 소켓과 복구를 처리하고 `handoff.rs`가 다음 단계를 판정. `viewer_busy.rs`가 작업 상태를 보고 교체 보류 여부를 판정 |
 | `uninstall`, `rollback` | `runtime.rs` → `installer.rs` → `maintenance.rs` | 없음 |
-| `doctor --repair`, 프로젝트 `csetup` | `src/setup_health.rs` → `setup_health.py`, 필요시 재설치 → 명령별 진입점 | 세션 복구, 프로젝트 검사, 도구 준비 |
+| `doctor --repair`, 프로젝트 `csetup` | `src/setup_health.rs` → `setup_health.py`, 필요시 재설치 → 명령별 진입점 | 구독 CLI 실행 및 응답 해석, 세션 복구, 프로젝트 검사와 도구 준비. `setup_checks.rs`가 구독 상태 응답을 판정 |
 | CLI 명령 분기 | `runtime.rs` → `entry.rs` → `entry_adapter.py` | `wave`, `cclose`, `csetup`의 도구 및 세션·저장소 명령 처리. 구 설치본이나 그 외 경로는 `ccc_preview.py` 유지 |
-| 병렬 작업 중단 후 회수 | `child_watch.py` → `group_probe.rs`, `child_exit.rs` | 종료 통지 수신과 잠금 검사. Rust가 신호 0으로 프로세스 그룹의 존재를 확인한다. 잔여 작업이 사라지면 대기 전에 복구 상태를 다시 읽는다. macOS·Linux에서 종료 통지 뒤 상태 반영 지연만 최대 5회 재확인하며 잔여 작업이 있으면 보류 |
-| `csetup sessions`, `cclose`, `wave focus` | `session_control.py` → `session_listing.py` → `session_listing.rs` | 연결 정보 수신과 종료 요청. Rust에서 식별자 중복과 현재 세션 소속을 판정하고 Python으로 대조 |
+| 작업 종료 통지 | `exit_notice.py`, `linux_events.py` → `exit_wait.rs` | Python이 등록과 정리, 잔여 작업 확인을 맡는다. Rust는 macOS ARM64의 kqueue와 Linux 64비트의 pidfd에서 프로세스 1~2개의 종료 통지를 시간 제한 없이 기다린다. 더 많은 프로세스나 구버전 라이브러리에는 기존 경로를 사용한다. |
+| 병렬 작업 중단 후 회수 | `child_watch.py` → `group_probe.rs`, `child_exit.rs` | 잠금과 잔여 상태 검사. Rust가 신호 0으로 프로세스 그룹의 존재를 확인한다. 잔여 작업이 사라지면 대기 전에 복구 상태를 다시 읽는다. macOS·Linux에서 종료 통지 뒤 상태 반영 지연만 최대 5회 재확인하며 잔여 작업이 있으면 보류 |
+| `csetup sessions`, `cclose`, `wave focus` | `session_control.py` → `session_listing.py` → `session_listing.rs` | 연결 정보 수신과 종료 요청. Rust가 고정 크기 배열에서 식별자 중복과 소속을 판정. Python은 정상 입력의 중복과 소속만 대조하고 불일치 시 전체 검증 |
 | 상황판 시작과 세션 변경 | `ccc_preview.py` → `dashboard.py`, `session_control.py` 등 | 서버 실행과 연결 관리. 읽기 전용 진단과 구별 |
 | 스킬과 작업 실행 | `portable.md` → `ccc_preview.py wave` → `controller.py` → 계획·실행·검수 | 명령 배정, 스레드와 프로세스 관리, 결과 저장, 복구 |
 | 제공자 호출 | `peers.py` → `repair_session.py` → `cgo_peer.py` 또는 플랫폼별 수정 세션 → 전송 모듈 | 프로세스·스트림·세션 관리. Rust는 호출과 회수 조건을 판정 |

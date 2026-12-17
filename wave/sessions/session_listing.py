@@ -1,9 +1,9 @@
 """Summarize session membership without exposing aliases.
 
-Exact builtin inputs are also classified by the optional native export
-ccc_session_listing. During this migration stage the original Python
-validation cross-checks every native candidate and stays authoritative:
-a missing library, an error, -1 or any differing result uses Python only.
+Exact builtin inputs use the optional native export ccc_session_listing.
+A native candidate is accepted after a combined uniqueness check and an
+independent membership check. Other inputs and missing, invalid or
+inconsistent native responses use the original Python validation.
 """
 
 import re
@@ -104,12 +104,29 @@ def _python_summary(snapshot, current):
 
 def summarize(snapshot, current):
     """Return counts and current membership, or raise ValueError."""
-    if not isinstance(snapshot, dict) or not _is_alias(current):
+    if not isinstance(snapshot, dict):
         raise ValueError(_ERROR)
     candidate = _native_membership(snapshot, current)
-    summary = _python_summary(snapshot, current)
-    # The native candidate is accepted only when the Python cross-check
-    # agrees, so a wrong in-range native answer can never be reported.
-    if candidate is not None and candidate == summary["current"]:
-        summary["current"] = candidate
-    return summary
+    if candidate is not None:
+        # Packing checked exact builtin types, limits and each alias format.
+        sessions = snapshot["sessions"]
+        disconnected = snapshot["disconnected"]
+        listed = sessions + disconnected
+        # The current lookup key is excluded from duplicate detection.
+        if len(set(listed)) == len(listed):
+            membership = "unknown"
+            if current in sessions:
+                membership = "connected"
+            elif current in disconnected:
+                membership = "disconnected"
+            if candidate == membership:
+                return {
+                    "connected": len(sessions),
+                    "disconnected": len(disconnected),
+                    "current": membership,
+                }
+    # Preserve the original validation order and exceptions on every fallback,
+    # including subclasses and wrong in-range native membership responses.
+    if not _is_alias(current):
+        raise ValueError(_ERROR)
+    return _python_summary(snapshot, current)

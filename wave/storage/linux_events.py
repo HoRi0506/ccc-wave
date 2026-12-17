@@ -3,9 +3,14 @@ from contextlib import contextmanager, ExitStack
 import ctypes
 import os
 import select
+from types import BuiltinFunctionType
 
+import native_metrics
 from linux_inotify import removed
 from linux_poll import classify
+
+_PIDFD_OPEN = getattr(os, "pidfd_open", None)
+_POLL_FACTORY = getattr(select, "poll", None)
 
 
 def _checked(fd):
@@ -13,6 +18,36 @@ def _checked(fd):
         code = ctypes.get_errno()
         raise OSError(code, os.strerror(code))
     return fd
+
+
+def _native_sources():
+    """Only real, unchanged factories establish borrowed pidfd provenance."""
+    return (
+        getattr(os, "pidfd_open", None) is _PIDFD_OPEN
+        and getattr(select, "poll", None) is _POLL_FACTORY
+        and type(_PIDFD_OPEN) is BuiltinFunctionType
+        and type(_POLL_FACTORY) is BuiltinFunctionType
+    )
+
+
+def _native_events(processes):
+    if not 1 <= len(processes) <= 2 or not _native_sources():
+        return None
+    descriptors = tuple(processes)
+    mask = native_metrics.call(
+        "ccc_exit_wait", -1, descriptors[0],
+        descriptors[1] if len(descriptors) == 2 else -1,
+    )
+    if mask == -2:
+        raise OSError("native exit wait consumed an unexpected event")
+    if type(mask) is not int or not 0 < mask < 1 << len(descriptors):
+        return None
+    # Native poll accepts POLLIN/ERR/HUP only. Keep classification and
+    # unregistering in Python, using equivalent readiness notifications.
+    return [
+        (fd, select.POLLIN)
+        for index, fd in enumerate(descriptors) if mask & (1 << index)
+    ]
 
 
 @contextmanager
@@ -44,7 +79,13 @@ def watch(paths=(), owner=None, pids=()):
         def wait():
             if not processes and directory is None:
                 return []
-            changed, exited = classify(poller.poll(), directory, owner, processes)
+            events = (
+                _native_events(processes)
+                if directory is None and owner is None else None
+            )
+            if events is None:
+                events = poller.poll()
+            changed, exited = classify(events, directory, owner, processes)
             if changed and removed(os.read(directory, 65536)):
                 raise ValueError('directory changed or event stream lost')
             for fd, pid in list(processes.items()):

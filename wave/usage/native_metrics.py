@@ -14,7 +14,6 @@ import os
 import sys
 import threading
 from pathlib import Path
-
 try:
     import ctypes as _ctypes
 except Exception:  # pragma: no cover - ctypes unavailable
@@ -65,8 +64,10 @@ _SCALAR_ARITY = {
 _OPTIONAL_SCALAR_ARITY = {
     "ccc_handoff": 3,
     "ccc_child_grace": 4,
+    "ccc_exit_wait": 3,
     "ccc_viewer_busy": 3,
     "ccc_group_exists": 1,
+    "ccc_setup_checks": 5,
 }
 _UNLOADED = object()
 _lock = threading.Lock()
@@ -79,10 +80,8 @@ def count(value):
         return value
     return -1
 
-
 def _is_i64(value):
     return type(value) is int and _I64_MIN <= value <= _I64_MAX
-
 
 def _library_path():
     if sys.platform == "darwin":
@@ -94,7 +93,6 @@ def _library_path():
     root = Path(__file__).resolve().parents[2]
     return root / "target" / "ccc-shared" / ("libccc_metrics" + suffix)
 
-
 def _safe_library(path):
     try:
         if not path.is_absolute() or path.is_symlink() or not path.is_file():
@@ -102,7 +100,6 @@ def _safe_library(path):
         return os.path.realpath(str(path)) == str(path)
     except (OSError, ValueError):
         return False
-
 
 def _bind_listing(library, functions):
     """Bind the optional pointer export; older libraries simply lack it."""
@@ -112,7 +109,6 @@ def _bind_listing(library, functions):
     function.argtypes = [_ctypes.c_char_p] + [_ctypes.c_int64] * 3
     function.restype = _ctypes.c_int64
     functions[_LISTING] = function
-
 
 def _bind(library):
     c_int64 = _ctypes.c_int64
@@ -134,7 +130,6 @@ def _bind(library):
     _bind_listing(library, functions)
     return functions
 
-
 def _open():
     if _ctypes is None:
         return None
@@ -152,7 +147,6 @@ def _open():
         return None
     return functions
 
-
 def _load():
     global _functions
     if _functions is _UNLOADED:
@@ -161,11 +155,9 @@ def _load():
                 _functions = _open()
     return _functions
 
-
 def available():
     """Return True when a compatible library is loaded."""
     return _load() is not None
-
 
 def _invoke(function, args):
     try:
@@ -173,7 +165,6 @@ def _invoke(function, args):
     except (_ctypes.ArgumentError, TypeError, ValueError, OverflowError):
         return -1
     return result if _is_i64(result) else -1
-
 
 def _is_row_array(value, rows):
     """Check element type and real buffer capacity, never overridable len."""
@@ -191,7 +182,6 @@ def _is_row_array(value, rows):
         return False
     return capacity >= _ROW_WIDTH * rows * _CELL_BYTES
 
-
 def _call_sum(function, args):
     if len(args) != 3:
         return -1
@@ -201,7 +191,6 @@ def _call_sum(function, args):
     if not _is_row_array(array, rows):
         return -1
     return _invoke(function, args)
-
 
 def call(name, *args):
     """Call a ccc_ export by full name; return int, or None if unavailable."""
@@ -221,7 +210,6 @@ def call(name, *args):
         return -1
     return _invoke(functions[name], args)
 
-
 def _valid_rows(rows):
     for row in rows:
         if type(row) is not tuple or len(row) != _ROW_WIDTH:
@@ -229,7 +217,6 @@ def _valid_rows(rows):
         if not all(_is_i64(cell) for cell in row):
             return False
     return True
-
 
 def sum_columns(rows, fields):
     """Return a tuple of raw ccc_sum results per field, or None.

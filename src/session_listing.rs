@@ -42,41 +42,57 @@ fn layout(connected: i64, disconnected: i64) -> Option<(usize, usize)> {
     Some(((1 + connected + disconnected) * ALIAS_BYTES, connected))
 }
 
-fn is_alias_byte(byte: u8) -> bool {
-    byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)
+/// Decodes exactly 16 lowercase ASCII hex bytes without collisions.
+fn decode_alias(alias: &[u8]) -> Option<u64> {
+    if alias.len() != ALIAS_BYTES {
+        return None;
+    }
+    let mut key = 0_u64;
+    for &byte in alias {
+        let digit = match byte {
+            b'0'..=b'9' => byte - b'0',
+            b'a'..=b'f' => byte - b'a' + 10,
+            _ => return None,
+        };
+        key = (key << 4) | u64::from(digit);
+    }
+    Some(key)
 }
 
 fn classify_bytes(bytes: &[u8], connected: usize) -> i64 {
-    if !bytes.iter().all(|&byte| is_alias_byte(byte)) {
+    let mut aliases = bytes.chunks_exact(ALIAS_BYTES);
+    if !aliases.remainder().is_empty() {
         return INVALID;
     }
-    let chunks = bytes.chunks_exact(ALIAS_BYTES);
-    if !chunks.remainder().is_empty() {
-        return INVALID;
-    }
-    let aliases: Vec<&[u8]> = chunks.collect();
-    let Some((current, listed)) = aliases.split_first() else {
+    let Some(current) = aliases.next().and_then(decode_alias) else {
         return INVALID;
     };
-    if connected > listed.len() || has_duplicate(listed) {
+    let count = aliases.len();
+    let mut keys = [0_u64; 64];
+    if count > keys.len() || connected > count {
         return INVALID;
     }
-    let (sessions, disconnected) = listed.split_at(connected);
-    if sessions.contains(current) {
-        CONNECTED
-    } else if disconnected.contains(current) {
-        DISCONNECTED
-    } else {
-        UNKNOWN
+    let mut membership = UNKNOWN;
+    for (index, alias) in aliases.enumerate() {
+        let Some(key) = decode_alias(alias) else {
+            return INVALID;
+        };
+        keys[index] = key;
+        if key == current {
+            membership = if index < connected {
+                CONNECTED
+            } else {
+                DISCONNECTED
+            };
+        }
     }
-}
-
-/// Detects duplicates within and between both lists (at most 64 aliases).
-fn has_duplicate(aliases: &[&[u8]]) -> bool {
-    aliases
-        .iter()
-        .enumerate()
-        .any(|(index, alias)| aliases[index + 1..].contains(alias))
+    // Only listed aliases participate; the current alias is a lookup key.
+    let keys = &mut keys[..count];
+    keys.sort_unstable();
+    if keys.windows(2).any(|pair| pair[0] == pair[1]) {
+        return INVALID;
+    }
+    membership
 }
 
 #[cfg(test)]
@@ -154,7 +170,16 @@ mod tests {
     #[test]
     fn rejects_invalid_ascii() {
         let base = pack(1, &[1], &[]);
-        for (offset, byte) in [(3, b'A'), (20, b'F'), (5, b'g'), (0, b' '), (31, 0xff)] {
+        for (offset, byte) in [
+            (3, b'A'),
+            (20, b'F'),
+            (5, b'g'),
+            (0, b' '),
+            (31, 0xff),
+            (16, 0),
+            (17, b'\n'),
+            (18, 0x80),
+        ] {
             let mut bytes = base.clone();
             bytes[offset] = byte;
             assert_eq!(run(&bytes, 1, 0), INVALID);
@@ -169,5 +194,29 @@ mod tests {
         assert_eq!(run(&pack(9, &[], &[2, 2]), 0, 2), INVALID);
         assert_eq!(run(&pack(9, &[1, 2], &[3, 2]), 2, 2), INVALID);
         assert_eq!(run(&pack(2, &[2], &[2]), 1, 1), INVALID);
+        assert_eq!(run(&pack(1, &[1, 1], &[]), 2, 0), INVALID);
+    }
+
+    #[test]
+    fn decodes_exact_full_width_keys() {
+        assert_eq!(
+            decode_alias(b"0123456789abcdef"),
+            Some(0x0123_4567_89ab_cdef)
+        );
+        assert_eq!(decode_alias(b"0000000000000000"), Some(0));
+        assert_eq!(decode_alias(b"8000000000000000"), Some(1_u64 << 63));
+        assert_eq!(decode_alias(b"ffffffffffffffff"), Some(u64::MAX));
+        assert_eq!(decode_alias(b"000000000000000"), None);
+        assert_eq!(decode_alias(b"00000000000000000"), None);
+    }
+
+    #[test]
+    fn distinguishes_full_width_keys_and_ignores_unused_slots() {
+        let bytes = b"ffffffffffffffff00000000000000008000000000000000ffffffffffffffff";
+        assert_eq!(run(bytes, 2, 1), DISCONNECTED);
+        assert_eq!(run(bytes, 3, 0), CONNECTED);
+        let bytes = b"00000000000000000000000000000000";
+        assert_eq!(run(bytes, 1, 0), CONNECTED);
+        assert_eq!(run(bytes, 0, 1), DISCONNECTED);
     }
 }

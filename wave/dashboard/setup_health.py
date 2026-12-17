@@ -11,6 +11,36 @@ if __name__ == '__main__':
 
 from connection_action import action
 
+try:
+    import native_metrics
+except ImportError:
+    from usage import native_metrics
+
+
+def _provider_bits(provider):
+    if not isinstance(provider, dict):
+        return 0
+    return (1 | (2 if provider.get('subscription_reported') is True else 0)
+            | (4 if provider.get('failure') is None else 0))
+
+
+def _report_status(report):
+    if not isinstance(report, dict):
+        return False, False
+    flags = (int(report.get('schema') == 'ccc.subscription-status.v1'),
+             int(report.get('scope') == 'authentication_status_only'),
+             int(report.get('model_calls') == 0))
+    providers = tuple(_provider_bits(report.get(name)) for name in ('codex', 'claude'))
+    expected = ((int(providers[0] == 7) | (int(providers[1] == 7) << 1))
+                if all(flags) else 0)
+    try:
+        mask = native_metrics.call('ccc_setup_checks', *flags, *providers)
+    except Exception:
+        mask = None
+    if type(mask) is not int or not 0 <= mask <= 3 or mask != expected:
+        mask = expected
+    return bool(mask & 1), bool(mask & 2)
+
 
 def subscriptions(engine):
     try:
@@ -18,13 +48,7 @@ def subscriptions(engine):
                                 stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                                 stderr=subprocess.DEVNULL, check=True)
         report = json.loads(result.stdout)
-        if (not isinstance(report, dict) or report.get('schema') != 'ccc.subscription-status.v1'
-                or report.get('scope') != 'authentication_status_only'
-                or report.get('model_calls') != 0):
-            return False, False
-        return tuple(isinstance(report.get(name), dict)
-                     and report[name].get('subscription_reported') is True
-                     and report[name].get('failure') is None for name in ('codex','claude'))
+        return _report_status(report)
     except (OSError, ValueError, subprocess.SubprocessError):
         return False, False
 
