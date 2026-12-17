@@ -1,0 +1,32 @@
+import unittest
+
+from .cache_balance import weighted
+from .linux_pair import paired
+from .soak_window import drift
+
+
+class OperationalEvidence(unittest.TestCase):
+    def test_pairs(self):
+        rows = [('work','codex',1), ('work','claude',2),
+                ('review','codex',2), ('review','claude',1)]
+        self.assertTrue(paired(rows))
+        for invalid in ([], rows[:-1], rows[::-1], rows + [rows[-1]],
+                        [rows[0], ('review','codex',1)]):
+            self.assertFalse(paired(invalid))
+
+    def test_balanced_order(self):
+        class Label(str):
+            pass
+
+        for order in ('ABBABAAB','BAABABBA'):
+            rows = [(Label(label), i+1, i) for i,label in enumerate(order)]
+            self.assertEqual(weighted(rows), dict(A=(14,18), B=(14,18)))
+            self.assertIsNone(weighted(rows[:-1]))
+            for inputs,cached in ((1,True),(0,0),(2,3),(4,-1)):
+                self.assertIsNone(weighted([(order[0],inputs,cached)]+rows[1:]))
+
+    def test_signed_peak_changes(self):
+        rows = [(1,8),(4,2),(2,9),(1,4)]
+        self.assertEqual(drift(rows,2), (-2,1))
+        for width in (True,3,0):
+            self.assertIsNone(drift(rows,width))

@@ -56,6 +56,12 @@ def prompt_bytes(contract, data, *, final_lane=None, review_provider=None, worke
         if worker_provider in ('codex', 'claude') and _size(body) >= 4096:
             from stable_context import worker_input
             body = worker_input(body, worker_provider)
+            if worker_provider == 'codex':
+                from source_suffix import compact_suffixes, NOTE
+                reduced = compact_suffixes(body)
+                if reduced is not body and _size(reduced) + len(NOTE) < _size(body):
+                    body = reduced
+                    contract += NOTE
     # Only Claude deduplicates originals. Codex keeps the original prefix intact.
     if (review_provider == 'claude' and final_lane is None and
             {'task', 'candidate', 'originals'} <= body.keys()):
