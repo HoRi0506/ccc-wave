@@ -16,6 +16,14 @@ SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 import dashboard
 
+try:
+    import native_metrics as _native_metrics
+except Exception:
+    try:
+        from usage import native_metrics as _native_metrics
+    except Exception:
+        _native_metrics = None
+
 
 def owner(server, endpoint, port):
     """Require a unique listener, exact executable, owner and socket directory."""
@@ -41,6 +49,18 @@ def owner(server, endpoint, port):
     return pid
 
 
+def _busy_frame(active, started, terminal):
+    if _native_metrics is not None:
+        try:
+            result = _native_metrics.call(
+                'ccc_viewer_busy', int(active), int(started), int(terminal))
+            if type(result) is int and result in (0, 1):
+                return bool(result)
+        except Exception:
+            pass
+    return active or (started and not terminal)
+
+
 def busy(snapshot):
     # Only a verified later revision of this exact request can supersede
     # a missing terminal event. Never infer completion from elapsed time.
@@ -56,14 +76,17 @@ def busy(snapshot):
         if completed.get(key, 0) > frame.get('revision', 0):
             continue
         rows = frame['rows']
-        if any(r[3] in ('running', 'reserved', 'saved') for r in rows):
-            return True
-        # Worker completion and the next review are different events. The
-        # absence of a running row between them is not a terminal receipt.
-        started = any(r[0] in ('work', 'review', 'checks', 'final', 'confirm') for r in rows)
-        terminal = any(r[3] in ('anchor', 'failed', 'revise') or
-                       (r[0] == 'result' and r[3] == 'verified') for r in rows)
-        if started and not terminal:
+        active = any(r[3] in ('running', 'reserved', 'saved') for r in rows)
+        if active:
+            # Preserve the active-row short circuit, including malformed rows.
+            started = terminal = False
+        else:
+            # Worker completion and the next review are different events. The
+            # absence of a running row between them is not a terminal receipt.
+            started = any(r[0] in ('work', 'review', 'checks', 'final', 'confirm') for r in rows)
+            terminal = any(r[3] in ('anchor', 'failed', 'revise') or
+                           (r[0] == 'result' and r[3] == 'verified') for r in rows)
+        if _busy_frame(active, started, terminal):
             return True
     return False
 

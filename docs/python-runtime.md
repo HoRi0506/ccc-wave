@@ -1,6 +1,6 @@
 # CCC 실행 시 Python 사용 경로
 
-기준은 `dev`의 Rust 전환 7단계 상황판 인계, CLI 분기와 중단 복구 전환 작업이다. 이 문서는 CCC 자체의 실행 경로를 다룬다. 사용자가 선택한 프로젝트의 테스트와 언어 도구는 별도로 관리한다.
+기준은 `dev`의 Rust 전환 7단계 상황판 교체 조건, CLI 세션 판정과 잔여 프로세스 확인 작업이다. 이 문서는 CCC 자체의 실행 경로를 다룬다. 사용자가 선택한 프로젝트의 테스트와 언어 도구는 별도로 관리한다.
 
 | 진입점 | 현재 실행 경로 | Python 사용 |
 | --- | --- | --- |
@@ -8,16 +8,17 @@
 | `logs`, `logs on/off`, `csetup logging [on/off]` | `src/logging.rs`에서 설치 흔적과 사용자 전용 디렉터리 확인 후 설정 파일 처리 | 정상 명령에는 없음. 잘못된 인수는 기존 경로로 전달 |
 | `doctor` | `src/doctor.rs` → 설치된 Rust 실행기의 CLI 버전 확인 → `viewer_probe.rs`와 `board_http.rs` | 진단 자체에는 없음. 다른 기능에서 필요한 Python 설치 여부는 계속 보고 |
 | 신규 설치, 업데이트, 자동 재설치 | `runtime.rs` → `installer.rs` → `install_guard.rs`, `activate.rs`, `package_manifest.rs`, `package.rs`, `post_install.rs`, `logging.rs` | Rust가 버전을 판정하고 설치된 Python 진입점의 실제 실행을 확인 |
-| 상황판 초기화·갱신 | `viewer_setup.rs` → `viewer_update.rs` | 실행 중인 서버의 인계나 상태가 불확실한 경우 `viewer_upgrade.py`가 소켓과 복구를 처리하고 `handoff.rs`가 다음 단계를 판정 |
+| 상황판 초기화·갱신 | `viewer_setup.rs` → `viewer_update.rs` | 실행 중인 서버의 인계나 상태가 불확실한 경우 `viewer_upgrade.py`가 소켓과 복구를 처리하고 `handoff.rs`가 다음 단계를 판정. `viewer_busy.rs`가 작업 상태를 보고 교체 보류 여부를 판정 |
 | `uninstall`, `rollback` | `runtime.rs` → `installer.rs` → `maintenance.rs` | 없음 |
 | `doctor --repair`, 프로젝트 `csetup` | `src/setup_health.rs` → `setup_health.py`, 필요시 재설치 → 명령별 진입점 | 세션 복구, 프로젝트 검사, 도구 준비 |
 | CLI 명령 분기 | `runtime.rs` → `entry.rs` → `entry_adapter.py` | `wave`, `cclose`, `csetup`의 도구 및 세션·저장소 명령 처리. 구 설치본이나 그 외 경로는 `ccc_preview.py` 유지 |
-| 병렬 작업 중단 후 회수 | `child_watch.py` → `child_exit.rs` | 종료 통지 수신과 잔여 상태 재검사. macOS·Linux에서 종료 통지 뒤 상태 반영 지연만 최대 5회 재확인하며 잔여 작업이 있으면 보류 |
+| 병렬 작업 중단 후 회수 | `child_watch.py` → `group_probe.rs`, `child_exit.rs` | 종료 통지 수신과 잠금 검사. Rust가 신호 0으로 프로세스 그룹의 존재를 확인한다. 잔여 작업이 사라지면 대기 전에 복구 상태를 다시 읽는다. macOS·Linux에서 종료 통지 뒤 상태 반영 지연만 최대 5회 재확인하며 잔여 작업이 있으면 보류 |
+| `csetup sessions`, `cclose`, `wave focus` | `session_control.py` → `session_listing.py` → `session_listing.rs` | 연결 정보 수신과 종료 요청. Rust에서 식별자 중복과 현재 세션 소속을 판정하고 Python으로 대조 |
 | 상황판 시작과 세션 변경 | `ccc_preview.py` → `dashboard.py`, `session_control.py` 등 | 서버 실행과 연결 관리. 읽기 전용 진단과 구별 |
 | 스킬과 작업 실행 | `portable.md` → `ccc_preview.py wave` → `controller.py` → 계획·실행·검수 | 명령 배정, 스레드와 프로세스 관리, 결과 저장, 복구 |
 | 제공자 호출 | `peers.py` → `repair_session.py` → `cgo_peer.py` 또는 플랫폼별 수정 세션 → 전송 모듈 | 프로세스·스트림·세션 관리. Rust는 호출과 회수 조건을 판정 |
 
-상황판 인계와 회수 판단은 Python에서도 결과를 대조한다. 구 라이브러리에 해당 함수가 없거나 결과가 다르면 Python 판단을 유지한다.
+세션 소속, 상황판 인계 단계와 회수 대기 판단은 Python에서도 결과를 대조한다. 구 라이브러리에 해당 함수가 없거나 결과가 다르면 Python 판단을 유지한다.
 
 실행 묶음에는 Python 파일 231개가 들어 있다. `wave/`의 203개와 나머지 28개다. 파일 수는 호출 횟수나 전환율을 뜻하지 않는다. `tools/packaging/`의 빌드 도구와 `tests/`의 검증 도구는 사용자 실행 의존성에서 제외한다.
 

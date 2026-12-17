@@ -6,6 +6,8 @@ directory and environment are never consulted. A missing ctypes, a missing,
 symlinked or incompatible library, or a missing required symbol makes every
 call return None so callers can fall back to pure Python. Optional symbols
 are unavailable individually when absent from an older compatible library.
+The optional pointer export ccc_session_listing is bound for direct use by
+its adapter and is never reachable through call().
 """
 
 import os
@@ -25,6 +27,7 @@ _I64_MAX = 2 ** 63 - 1
 _ROW_WIDTH = 4
 _CELL_BYTES = 8
 _SUM = "ccc_sum"
+_LISTING = "ccc_session_listing"
 _SCALAR_ARITY = {
     "ccc_version": 0,
     "ccc_cost": 6,
@@ -59,7 +62,12 @@ _SCALAR_ARITY = {
     "ccc_peer": 4,
     "ccc_diagnostic": 2,
 }
-_OPTIONAL_SCALAR_ARITY = {"ccc_handoff": 3, "ccc_child_grace": 4}
+_OPTIONAL_SCALAR_ARITY = {
+    "ccc_handoff": 3,
+    "ccc_child_grace": 4,
+    "ccc_viewer_busy": 3,
+    "ccc_group_exists": 1,
+}
 _UNLOADED = object()
 _lock = threading.Lock()
 _functions = _UNLOADED
@@ -96,6 +104,16 @@ def _safe_library(path):
         return False
 
 
+def _bind_listing(library, functions):
+    """Bind the optional pointer export; older libraries simply lack it."""
+    function = getattr(library, _LISTING, None)
+    if function is None:
+        return
+    function.argtypes = [_ctypes.c_char_p] + [_ctypes.c_int64] * 3
+    function.restype = _ctypes.c_int64
+    functions[_LISTING] = function
+
+
 def _bind(library):
     c_int64 = _ctypes.c_int64
     functions = {}
@@ -113,6 +131,7 @@ def _bind(library):
     function.argtypes = [c_int64, c_int64, _ctypes.POINTER(c_int64)]
     function.restype = c_int64
     functions[_SUM] = function
+    _bind_listing(library, functions)
     return functions
 
 

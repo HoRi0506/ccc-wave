@@ -3,6 +3,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 import os
 import subprocess
+import sys
 
 from child_hold import lease, remaining
 from plan import save, load, require
@@ -43,6 +44,16 @@ def launch(*args, **kwargs):
 
 def group_exists(group):
     # Signal zero only checks existence. Never terminate a group based on saved IDs.
+    if (type(group) is int and 1 < group <= 2 ** 31 - 1
+            and (sys.platform.startswith('linux') or sys.platform == 'darwin')):
+        try:
+            from native_metrics import call
+            result = call('ccc_group_exists', group)
+        except Exception:
+            pass
+        else:
+            if type(result) is int and result in (0, 1):
+                return bool(result)
     try:
         os.killpg(group,0)
     except ProcessLookupError:
@@ -98,6 +109,10 @@ def await_children(folder):
         for index in range(5):
             if not state.get("children_remaining"):
                 break
+            if not outstanding(folder):
+                state = recover(folder)
+                if not state.get("children_remaining"):
+                    return state
             delay = _child_grace(
                 int(sys.platform.startswith("linux") or sys.platform == "darwin"),
                 1, 1, index,
