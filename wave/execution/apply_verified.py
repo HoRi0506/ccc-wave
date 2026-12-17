@@ -13,13 +13,54 @@ def _require(condition, message):
         raise ValueError(message)
 
 
+def _native_answer(name, *flags):
+    """Optional native scalar; None on any unsupported or failed call."""
+    try:
+        from native_metrics import call
+        value = call(name, *(1 if flag else 0 for flag in flags))
+    except Exception:
+        return None
+    if type(value) is not int or value == -1:
+        return None
+    return value
+
+
+def _original_ordinary(snap, plan):
+    return (isinstance(plan, dict) and plan.get('mode') == 'code'
+            and 'workbench' not in plan and 'extension' not in snap)
+
+
+def _plain(snap, plan):
+    """Exact dicts with exact str keys and an exact str or absent mode."""
+    if type(plan) is not dict or type(snap) is not dict:
+        return False
+    if not all(type(key) is str for key in plan):
+        return False
+    if not all(type(key) is str for key in snap):
+        return False
+    mode = plan.get('mode')
+    return mode is None or type(mode) is str
+
+
+def _ordinary(snap, plan):
+    """Ordinary code plan check; native answer never widens the Python rule."""
+    if not _plain(snap, plan):
+        return _original_ordinary(snap, plan)
+    code = plan.get('mode') == 'code'
+    workbench = code and 'workbench' in plan
+    extension = code and not workbench and 'extension' in snap
+    expected = code and not workbench and not extension
+    answer = _native_answer('ccc_apply', code, workbench, extension)
+    if answer is not None and answer == (1 if expected else 0):
+        return answer == 1
+    return expected
+
+
 def _scope(folder, snap, plan, root):
     import addition_queue
     import extensions
     import runner_state
-    _require(isinstance(plan, dict) and plan.get('mode') == 'code'
-             and 'workbench' not in plan and 'extension' not in snap,
-             'ordinary code run required')
+    _require(_ordinary(snap, plan), 'ordinary code run required')
     for marker in ('interrupted.json', 'combined.json', 'STOP'):
         _require(not os.path.lexists(folder / marker), 'run not applicable: ' + marker)
     _require(not runner_state.marker(folder), 'runner marker present')
