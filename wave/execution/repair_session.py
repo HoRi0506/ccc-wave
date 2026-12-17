@@ -1,115 +1,164 @@
 """Private single-use repair sessions."""
 
-import copy
 import hashlib
+import importlib
 import json
 import os
+import re
 import tempfile
 import threading
 import time
+import weakref
 
 _LIMIT = 131072
 _TTL = 900
+_FLAGS = {"claude": "CCC_CLAUDE_REPAIR_FORK", "codex": "CCC_CODEX_REPAIR_FORK"}
+_MODULES = {"claude": "repair_transport", "codex": "codex_fork"}
+_KEY = re.compile(r"[0-9a-fA-F]{64}")
+
+
+def _canonical(value):
+    return json.dumps(value, sort_keys=True, separators=(",", ":"),
+                      ensure_ascii=False, allow_nan=False).encode("utf-8")
 
 
 def _fingerprint(role, data, pins):
     stable = {key: value for key, value in data.items()
               if key not in ("previous", "findings")}
-    encoded = json.dumps([role, stable, pins], sort_keys=True,
-                         separators=(",", ":"), ensure_ascii=False,
-                         allow_nan=False).encode("utf-8")
-    return hashlib.sha256(encoded).hexdigest()
+    return hashlib.sha256(_canonical([role, stable, pins])).hexdigest()
 
 
-def _cleanup(directory, timer=None):
+def _digest(value):
+    try:
+        return hashlib.sha256(_canonical(value)).hexdigest()
+    except (TypeError, ValueError, UnicodeError, RecursionError):
+        return None
+
+
+def _valid_findings(findings):
+    return (isinstance(findings, list) and bool(findings)
+            and all(isinstance(item, str) and item.strip()
+                    for item in findings))
+
+
+def _cancel(timer):
     try:
         if timer is not None:
             timer.cancel()
     except Exception:
         pass
+
+
+def _cleanup(directory, timer=None):
+    _cancel(timer)
     try:
         directory.cleanup()
     except Exception:
         pass
 
 
-def _expire(peers, lane, state):
+def _reference(peers):
+    try:
+        return weakref.ref(peers)
+    except TypeError:
+        return lambda: peers
+
+
+def _expire(reference, lane, state):
+    peers = reference()
+    if peers is None:
+        _cleanup(state["directory"])
+        return
     with peers.lock:
-        states = peers._ccc_repair_sessions
-        expired = states.get(lane) is state
-        if expired:
+        states = getattr(peers, "_ccc_repair_sessions", None)
+        won = isinstance(states, dict) and states.get(lane) is state
+        if won:
             states.pop(lane)
-    if expired:
+    if won:
         _cleanup(state["directory"])
 
 
-def dispatch(peers, stage, lane, role, data, prompt, stopped, normal):
-    bundle = dict(images=peers.pins if peers is not None else {})
-    if (peers is None or os.environ.get("CCC_CLAUDE_REPAIR_FORK") != "1"
-            or stage != "work" or not isinstance(role, dict)
-            or role.get("provider") != "claude"
+def _states(peers):
+    states = getattr(peers, "_ccc_repair_sessions", None)
+    if states is None:
+        states = {}
+        peers._ccc_repair_sessions = states
+    return states
+
+
+def _invoker(provider):
+    return importlib.import_module(_MODULES[provider]).invoke
+
+
+def _delta():
+    return importlib.import_module("repair_delta")
+
+
+def _selected(peers, stage, role, data):
+    if peers is None or stage != "work" or not isinstance(role, dict):
+        return None
+    provider = role.get("provider")
+    if not isinstance(provider, str) or provider not in _FLAGS:
+        return None
+    if (os.environ.get(_FLAGS[provider]) != "1"
+            or role.get("role", "work") != "work"
             or getattr(peers, "repair_answers", False) is not True
             or not getattr(peers, "assignment", None)
             or not isinstance(data, dict)
             or not isinstance(data.get("task"), dict)
             or not isinstance(data.get("sources"), dict)
             or "tests" in data["task"]):
-        return normal(bundle, role, prompt, stopped)
+        return None
+    return provider
 
+
+def _publish(peers, lane, states, pending, state):
+    timer = None
     try:
-        encoded = prompt.encode("utf-8") if isinstance(prompt, str) else prompt
-        fits = isinstance(encoded, bytes) and len(encoded) <= _LIMIT
-        fingerprint = _fingerprint(role, data, bundle["images"])
-    except (TypeError, ValueError, UnicodeError):
-        fits, fingerprint = False, None
+        if state["reply"] is not None:
+            timer = threading.Timer(_TTL, _expire,
+                                    args=(_reference(peers), lane, state))
+            timer.daemon = True
+            state["timer"] = timer
+        with peers.lock:
+            retained = timer is not None and states.get(lane) is pending
+            if retained:
+                states[lane] = state
+            elif states.get(lane) is pending:
+                states.pop(lane)
+        if retained:
+            timer.start()
+            return
+    except BaseException:
+        with peers.lock:
+            current = states.get(lane)
+            if current is pending or current is state:
+                states.pop(lane)
+    _cleanup(state["directory"], timer)
 
-    turn = peers.turn(stage, lane)
-    pending = None
-    state = stale = None
+
+def _first(peers, lane, provider, call, normal, encoded, fits, fingerprint):
+    key = _delta().initial(encoded) if fits else None
+    if not (isinstance(key, str) and _KEY.fullmatch(key)):
+        key = None
+    pending = object() if key is not None else None
     with peers.lock:
-        states = getattr(peers, "_ccc_repair_sessions", None)
-        if states is None:
-            states = {}
-            peers._ccc_repair_sessions = states
-        if turn == 0:
-            candidate = states.pop(lane, None)
-            if isinstance(candidate, dict):
-                stale = candidate
-            if fits:
-                pending = object()
-                states[lane] = pending
-        elif turn == 1:
-            candidate = states.pop(lane, None)
-            if isinstance(candidate, dict):
-                state = candidate
-    if stale is not None:
-        _cleanup(stale["directory"], stale.get("timer"))
-
-    if state is not None:
-        try:
-            if (fits and fingerprint == state["fingerprint"]
-                    and time.monotonic() - state["created"] < _TTL
-                    and "previous" in data
-                    and data["previous"] == state["reply"]
-                    and isinstance(data.get("findings"), list)
-                    and data["findings"]):
-                from repair_transport import invoke
-                return invoke(bundle, role, prompt, stopped,
-                              cwd=state["directory"].name,
-                              parent=state["session"])
-        finally:
-            _cleanup(state["directory"], state.get("timer"))
-        return normal(bundle, role, prompt, stopped)
-
+        states = _states(peers)
+        candidate = states.pop(lane, None)
+        if pending is not None:
+            states[lane] = pending
+    if isinstance(candidate, dict):
+        _cleanup(candidate["directory"], candidate.get("timer"))
     if pending is None:
-        return normal(bundle, role, prompt, stopped)
+        return normal(*call)
 
     directory = None
     try:
         directory = tempfile.TemporaryDirectory()
-        from repair_transport import invoke
-        session, reply = invoke(bundle, role, prompt, stopped,
-                                cwd=directory.name)
+        bundle, role, _, stopped = call
+        result = _invoker(provider)(bundle, role, encoded, stopped,
+                                    cwd=directory.name)
+        session, reply = result
     except BaseException:
         with peers.lock:
             if states.get(lane) is pending:
@@ -118,27 +167,63 @@ def dispatch(peers, stage, lane, role, data, prompt, stopped, normal):
             _cleanup(directory)
         raise
 
-    published = None
+    _publish(peers, lane, states, pending,
+             dict(directory=directory, session=session, reply=_digest(reply),
+                  fingerprint=fingerprint, key=key,
+                  created=time.monotonic()))
+    return result
+
+
+def _eligible(state, data, fits, fingerprint):
+    return (fits and fingerprint is not None
+            and fingerprint == state["fingerprint"]
+            and time.monotonic() - state["created"] < _TTL
+            and state["reply"] is not None
+            and "previous" in data
+            and _digest(data["previous"]) == state["reply"]
+            and _valid_findings(data.get("findings")))
+
+
+def _repair(peers, lane, provider, call, normal, data, encoded, fits,
+            fingerprint):
+    with peers.lock:
+        state = _states(peers).pop(lane, None)
+    if not isinstance(state, dict):
+        return normal(*call)
+    _cancel(state.get("timer"))
     try:
-        created = time.monotonic()
-        published = dict(directory=directory, session=session,
-                         reply=copy.deepcopy(reply), fingerprint=fingerprint,
-                         created=created)
-        timer = threading.Timer(_TTL, _expire, args=(peers, lane, published))
-        timer.daemon = True
-        published["timer"] = timer
-        with peers.lock:
-            retained = states.get(lane) is pending
-            if retained:
-                states[lane] = published
-        if retained:
-            timer.start()
-        else:
-            _cleanup(directory, timer)
-    except BaseException:
-        with peers.lock:
-            current = states.get(lane)
-            if current is pending or current is published:
-                states.pop(lane)
-        _cleanup(directory, published.get("timer") if published else None)
-    return session, reply
+        reduced = None
+        if _eligible(state, data, fits, fingerprint):
+            reduced = _delta().reduce(encoded, state["key"], data["findings"])
+        if isinstance(reduced, bytes) and 0 < len(reduced) < len(encoded):
+            bundle, role, _, stopped = call
+            return _invoker(provider)(bundle, role, reduced, stopped,
+                                      cwd=state["directory"].name,
+                                      parent=state["session"])
+    finally:
+        _cleanup(state["directory"])
+    return normal(*call)
+
+
+def dispatch(peers, stage, lane, role, data, prompt, stopped, normal):
+    bundle = dict(images=peers.pins if peers is not None else {})
+    call = (bundle, role, prompt, stopped)
+    provider = _selected(peers, stage, role, data)
+    if provider is None:
+        return normal(*call)
+
+    try:
+        encoded = prompt.encode("utf-8") if isinstance(prompt, str) else prompt
+        fits = isinstance(encoded, bytes) and len(encoded) <= _LIMIT
+        fingerprint = _fingerprint(role, data, bundle["images"])
+    except (TypeError, ValueError, UnicodeError, RecursionError):
+        encoded, fits, fingerprint = None, False, None
+
+    turn = peers.turn(stage, lane)
+    if turn == 0:
+        return _first(peers, lane, provider, call, normal, encoded, fits,
+                      fingerprint)
+    if turn == 1:
+        return _repair(peers, lane, provider, call, normal, data, encoded,
+                       fits, fingerprint)
+    return normal(*call)

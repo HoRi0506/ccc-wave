@@ -53,3 +53,14 @@ class WorkerFork(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.call(self.parent)
         self.execute.assert_called_once()
+
+    def test_effort_allowlist(self):
+        for value in (None,'', 'high ', 'high"', 1, [], 'unknown'):
+            self.role['effort']=value
+            with self.assertRaises(ValueError):
+                self.call()
+        self.execute.assert_not_called()
+        for value in ('medium','high','xhigh'):
+            self.role['effort']=value
+            self.call()
+            self.assertIn(f'model_reasoning_effort="{value}"',self.execute.call_args.args[0])

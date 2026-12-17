@@ -1,42 +1,44 @@
-"""Opt-in Codex fork transport."""
+"""Opt-in Codex fork transport; callers supply a trusted private cwd."""
 
 import sys
-import uuid
+from uuid import UUID
 
 
 def _canonical_uuid(value):
     if not isinstance(value, str):
-        raise ValueError("Session must be a canonical UUID string")
+        return False
     try:
-        parsed = uuid.UUID(value)
-    except ValueError as exc:
-        raise ValueError("Session must be a canonical UUID string") from exc
-    if str(parsed) != value:
-        raise ValueError("Session must be a canonical UUID string")
-    return value
+        return str(UUID(value)) == value
+    except ValueError:
+        return False
 
 
 def invoke(bundle, role, prompt, stopped, cwd, parent=None):
+    """Explicitly opt in to a persistent session, or an ephemeral fork."""
     import cgo_peer as api
 
-    if not isinstance(role, dict):
-        raise ValueError("Codex transport requires a dictionary role")
-    if role.get('provider') != 'codex':
-        raise ValueError("Codex transport requires the codex provider")
-    if role.get('model') not in (api.WORKER, 'gpt-6.2-sol'):
-        raise ValueError("Unsupported Codex worker model")
-    if role.get('role') != 'work':
-        raise ValueError("Codex transport requires the work role")
-    effort = role.get('effort')
-    if not isinstance(effort, str) or not effort.strip():
-        raise ValueError("Codex transport requires a non-empty effort string")
+    try:
+        provider = role['provider']
+        model = role['model']
+        kind = role['role']
+        effort = role['effort']
+    except KeyError as exc:
+        raise ValueError('Missing required role field: {}'.format(exc.args[0])) from exc
+
+    if provider != 'codex':
+        raise ValueError('Provider must be codex')
+    if model not in (api.WORKER, 'gpt-6.2-sol'):
+        raise ValueError('Unsupported Codex model')
+    if kind != 'work':
+        raise ValueError('Role must be work')
+    if not isinstance(effort, str) or effort not in ('medium', 'high', 'xhigh'):
+        raise ValueError('Effort must be medium, high, or xhigh')
     if not isinstance(cwd, str) or not cwd.strip():
-        raise ValueError("A trusted private caller directory is required")
-    if parent is not None:
-        _canonical_uuid(parent)
+        raise ValueError('cwd must be a nonempty string')
+    if parent is not None and not _canonical_uuid(parent):
+        raise ValueError('Parent must be a canonical lowercase UUID')
 
     exe = api.executable(bundle, 'codex')
-    model = role['model']
     argv = [
         exe, 'exec', '--sandbox', 'read-only',
         '--ignore-user-config', '--skip-git-repo-check',
@@ -59,9 +61,10 @@ def invoke(bundle, role, prompt, stopped, cwd, parent=None):
 
     cgo_usage.observe('codex', raw)
     session, reply = api.parse_codex(raw)
-    _canonical_uuid(session)
+    if not _canonical_uuid(session):
+        raise ValueError('Session must be a canonical lowercase UUID')
     if session == parent:
-        raise ValueError("Fork session must differ from its parent")
+        raise ValueError('Fork session must differ from parent')
     if not isinstance(reply, dict):
-        raise ValueError("Codex reply must be a dictionary")
+        raise ValueError('Reply must be a dict')
     return session, reply
