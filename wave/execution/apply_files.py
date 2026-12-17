@@ -196,13 +196,27 @@ def _prepare(state):
     return entries
 
 
+def _rollback_action(created, matches):
+    """1 restore, 2 unlink, 0 conflict; native answer must equal the rule."""
+    expected = (2 if matches else 0) if created else 1
+    try:
+        from native_metrics import call
+        answer = call('ccc_rollback', 1 if created else 0, 1 if matches else 0)
+    except Exception:
+        return expected
+    if type(answer) is int and answer == expected:
+        return answer
+    return expected
+
+
 def _rollback_file(state, name, token):
     expected = (state.after[name], token)
-    if name not in state.creates:
+    if _rollback_action(name in state.creates, False) == 1:
         _install(state, name, state.before[name], state.initial[name][1][2], expected)
         return
     with _parent(state, name) as (fd, base):
-        if _read(fd, base) != expected:
+        matches = not (_read(fd, base) != expected)
+        if _rollback_action(True, matches) != 2:
             raise ValueError('rollback conflict: ' + name)
         os.unlink(base, dir_fd=fd)
         os.fsync(fd)
