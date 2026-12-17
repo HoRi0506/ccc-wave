@@ -105,6 +105,28 @@ _ISOLATION_HELP = ('Linux workbench isolation unavailable. Possible checks: bubb
                    'then retry csetup.')
 
 
+def restriction_hint():
+    values = []
+    for path in ('/proc/sys/kernel/apparmor_restrict_unprivileged_userns',
+                 '/proc/sys/user/max_user_namespaces'):
+        try:
+            value = int(Path(path).read_text(encoding='utf-8').strip())
+        except (OSError, ValueError):
+            value = None
+        values.append(value)
+    restriction, quota = values
+    if quota == 0 and restriction == 1:
+        return ('A zero user namespace quota and restrictive AppArmor policy '
+                'may prevent isolation.')
+    if quota == 0:
+        return 'A zero user namespace quota may prevent isolation.'
+    if restriction == 1:
+        return 'AppArmor policy may restrict unprivileged user namespaces.'
+    if restriction == 0 and quota is not None and quota > 0:
+        return 'These checks do not identify a blocking namespace policy.'
+    return 'Namespace or AppArmor policy status is unknown or unreadable.'
+
+
 def preflight():
     if sys.platform == 'linux':
         probe = 'import unittest\nclass Probe(unittest.TestCase):\n def test_ready(self): pass\n'
@@ -113,5 +135,5 @@ def preflight():
         except ValueError as error:
             if str(error) != _ISOLATION_FAILURE:
                 raise
-            raise ValueError(_ISOLATION_HELP) from None
+            raise ValueError(_ISOLATION_HELP + ' ' + restriction_hint()) from None
         require(outcome == 'passed', 'Linux workbench isolation unavailable')

@@ -36,6 +36,7 @@ def supported(endpoint, live=None):
                         live.supports_prior = reply.getheader('X-CCC-Prior') == '1'
                         live.supports_costs = reply.getheader('X-CCC-Costs') == '1'
                         live.supports_tests = reply.getheader('X-CCC-Tests') == '1'
+                        live.supports_structure = reply.getheader('X-CCC-Structure') == '1'
                         live.supports_memory = reply.getheader('X-CCC-Memory') == '1'
                         live.supports_handoff = reply.getheader('X-CCC-Handoff') == '1'
                         live.supports_counts = reply.getheader('X-CCC-Counts') == '1'
@@ -98,6 +99,8 @@ def _project(live):
     level = getattr(live,'supports_pulse',0)
     if pulse and (level != 6 or not getattr(live,'supports_skills', False)):
         pulse.pop('skills', None)
+    if pulse and (level != 6 or not getattr(live,'supports_structure', False)):
+        pulse.pop('structure', None)
     if level == 6:
         if pulse is not None:
             fields = {'costs':'supports_costs', 'carried':'supports_carried', 'briefs':'supports_briefs',
@@ -105,11 +108,15 @@ def _project(live):
             public = {k:v for k,v in pulse.items()
                       if k not in fields or getattr(live,fields[k],False)}
             live.data['pulse'] = public
+            if 'structure' in public and len(live._encode()) > 8192:
+                del public['structure']
             if getattr(live, 'supports_memory', False):
                 from resource_summary import summarize
                 memory = summarize(sample)
                 if memory:
                     public['memory'] = memory
+                    if 'structure' in public and len(live._encode()) > 8192:
+                        del public['structure']
                     if len(live._encode()) > 8192:
                         del public['memory']
             if 'skills' in public and len(live._encode()) > 8192:

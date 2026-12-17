@@ -110,7 +110,7 @@ def check(folder, snap, originals, result, calls, preflight=False, *, only=None,
                 observed.append(('work',turn,*profile(worker),'failed'))
                 packet['format_retry'] = True
                 continue
-            candidate = validate(response,sources)
+            candidate = validate(response,{p:sources[p] for p in task['files'] if p in sources})
             require(candidate != packet.get('previous'),'unchanged')
             report = None
             if plan.get('workbench'):
