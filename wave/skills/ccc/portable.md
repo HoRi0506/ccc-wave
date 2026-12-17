@@ -119,7 +119,11 @@ levels는 의존 깊이이고 실제 시작 순서를 강제하지 않는다. �
 
     {"mode":"code","level":"full","root":"/absolute/project","workbench":true,"repair":true,"tasks":[{"provider":"codex","question":"순서를 보존해 중복을 제거한다","files":["main.py"],"tests":["test_main.py"]}]}
 
-- 기본 개발은 다음 형식. 기존 소스 파일만 지정하며 각 작업자에게 필요한 파일과 변경 범위·완료 기준·검사 조건을 명시한다. 작업별 파일은 서로 독립적이어야 한다. 개별 파일 64 KiB, 합계 약 128 KB 이내다. 새 파일, 대규모 작업은 작은 단위로 재계획하거나 미지원 범위를 명시한다.
+- full 조사에서 형식 오류나 검수 반려를 한 번 보완하려면 계획에 "repair":true를 넣는다. 해당 작업자에게 이전 답변과 지적 사항을 전달한다. 출처를 새로 검색하지 않는다. 출처 위조나 두 번째 실패는 보류한다.
+- 일반 개발에서 새 파일은 작업별 files와 create 양쪽에 같은 상대 경로로 선언한다. 예를 들어 "files":["src/main.py","src/helper.py"],"create":["src/helper.py"]로 지정한다. 없는 상위 폴더는 검사본에서 먼저 만든다. 작업대와 합본은 제외한다.
+- 원본 반영이 요청 범위에 있고 검사 코드를 신뢰할 때만 일반 개발의 최종 verified 이후 W apply-trusted RUN HEAD RESULT_HASH를 한 번 실행한다. 추가 요청·중단·원본 변경이 있으면 반영하지 않는다. applied를 확인하고 실패 시 RUN/apply의 백업과 실제 파일을 대조해 충돌을 보고한다. 임의로 재실행하거나 직접 고치지 않는다.
+
+- 기본 개발은 다음 형식. 기존 소스 파일은 files에 지정하며 각 작업자에게 필요한 파일과 변경 범위·완료 기준·검사 조건을 명시한다. 작업별 파일은 서로 독립적이어야 한다. 개별 파일 64 KiB, 합계 약 128 KB 이내다. 대규모 작업은 작은 단위로 재계획하거나 미지원 범위를 명시한다.
 
     {"mode":"code","level":"full","root":"/absolute/project","tasks":[{"provider":"claude","question":"기존 함수의 실패 조건을 수정하고 동일 파일에 테스트 추가","files":["src/example.py"]}]}
 

@@ -39,6 +39,57 @@ def source(root, name):
     return entry.read_bytes().decode()
 
 
+def _task_creates(task):
+    if 'create' not in task:
+        return ()
+    names = task['create']
+    require(isinstance(names, list) and names
+            and all(isinstance(name, str) for name in names), 'create files')
+    require(len(set(names)) == len(names)
+            and all(name in task['files'] for name in names), 'create files')
+    return names
+
+
+def _create_source(root, name):
+    path = Path(text(name, 500))
+    require(not path.is_absolute() and str(path) == name and path.parts
+            and '..' not in path.parts and '\x00' not in name
+            and path.suffix.lower() in set.union(*GROUPS.values()), 'source path')
+    entry = root
+    try:
+        for index, part in enumerate(path.parts):
+            parent = entry
+            entry /= part
+            require(not excluded(entry) and not entry.is_symlink(),
+                    'private or linked source')
+            if parent.exists():
+                require(parent.is_dir(), 'invalid create parent')
+                require(not any(child != part and child.casefold() == part.casefold()
+                                for child in os.listdir(parent)),
+                        'casefold source collision')
+            if index == len(path.parts) - 1:
+                require(not entry.exists(), 'create target exists')
+            else:
+                require(not entry.exists() or entry.is_dir(), 'invalid create parent')
+    except OSError:
+        raise ValueError('invalid create path') from None
+
+
+def _create_conflicts(names):
+    declared, prefixes = set(), {}
+    for name in names:
+        parts = Path(name).parts
+        folded = tuple(part.casefold() for part in parts)
+        require(folded not in declared, 'overlapping writes')
+        declared.add(folded)
+        for depth in range(1, len(parts) + 1):
+            require(prefixes.setdefault(folded[:depth], parts[:depth]) == parts[:depth],
+                    'casefold source collision')
+    for parts in declared:
+        require(not any(parts[:depth] in declared for depth in range(1, len(parts))),
+                'file/ancestor conflict')
+
+
 def selection(provider, review=False):
     require(provider in ('codex', 'claude'), 'provider')
     from codex_catalog import selected
@@ -57,8 +108,10 @@ def prepare(plan, *, assigned=False):
                 'workbench requires repairable code')
         fields.remove('workbench')
         from bench_scope import collect
-    if mode=='code' and 'repair' in fields:
-        require(type(plan['repair']) is bool,'repair flag')
+    if 'repair' in fields:
+        require((mode == 'code' and type(plan['repair']) is bool)
+                or (research and plan.get('level') == 'full' and plan['repair'] is True),
+                'repair flag')
         fields.remove('repair')
     require(mode in ('research','code') and fields - {'locale'} == {'mode','level','tasks',
             'sources' if research else 'root'}, 'plan fields')
@@ -82,11 +135,13 @@ def prepare(plan, *, assigned=False):
         root = Path(plan['root'])
         require(root.is_absolute() and root.resolve() == root and root.is_dir()
                 and root not in (Path('/'), Path.home()), 'project root')
-    roles, originals, owners = [], {}, set()
+    roles, originals, owners, creates = [], {}, set(), []
     for task in plan['tasks']:
         fields = set(task)
         if bench_mode:
             fields.discard('context')
+        if not research and not bench_mode:
+            fields.discard('create')
         if research and not sources:
             from public_search import validate_search
             validate_search(task.get('search'))
@@ -100,7 +155,13 @@ def prepare(plan, *, assigned=False):
             require(isinstance(task['files'], list) and 1 <= len(task['files']) <= 8, 'files')
             if bench_mode:
                 continue
+            task_creates = _task_creates(task)
+            creates.extend(task_creates)
             for name in task['files']:
+                if name in task_creates:
+                    _create_source(root, name)
+                    originals[name] = ''
+                    continue
                 body = source(root, name)
                 inode = (root / name).stat().st_ino
                 require(inode not in owners, 'overlapping writes')
@@ -108,5 +169,7 @@ def prepare(plan, *, assigned=False):
                 originals[name] = body
     if bench_mode:
         originals = collect(root,plan['tasks'])
+    if creates:
+        _create_conflicts(name for task in plan['tasks'] for name in task['files'])
     require(len(encode([plan, originals])) < 128000, 'narrow the request')
     return roles, originals

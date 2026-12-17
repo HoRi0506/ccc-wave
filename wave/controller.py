@@ -56,6 +56,9 @@ def dispatch(args, *, watch_id=None):
         return result
     folder = Path(tail[0])
     private(folder)
+    if action == 'apply-trusted' and len(tail) == 3:
+        from apply_verified import apply
+        return apply(folder, tail[1], tail[2])
     if action == 'resources' and len(tail)==1:
         from run_resources import report
         return report(folder)

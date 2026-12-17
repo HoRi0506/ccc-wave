@@ -24,13 +24,17 @@ def brief(plan, roles, head):
     if plan['mode'] == 'research' and plan.get('sources') == []:
         from research_search import POLICY
         discovery = POLICY
+    repair = (' With repair=true each full-review lane may receive one correction after malformed '
+              'conditions or review rejection. Citations are checked before the correction, and '
+              'the corrected reply must pass merge, exact citations and opposite review again.'
+              if plan.get('repair') else '')
     scope = 'Python package modules (context and tests read-only)' if nested else 'flat Python modules'
     return dict(max_calls=budget(plan, roles), plan={k:v for k,v in plan.items() if k!='root'}, roles=roles,
                 plan_digest=head, verification=(
                     discovery + 'Each task has [worker, optional reviewer]. Cite only the supplied source records. '
                     'Main compares claims against excerpts, flags conflicts and limitations. '
                     'Light skips peer verification, selective rechecks uncertain or disputed claims, '
-                    'full reviews all claims per lane immediately. Main checks cross-lane conflicts after merge.' if plan['mode']=='research'
+                    'full reviews all claims per lane immediately. Main checks cross-lane conflicts after merge.' + repair if plan['mode']=='research'
                     else (f'Worker chooses declared reads. Host tests only declared {scope} in '
                           'a sandbox before peer review. One correction shared by tests and review. '
                           'Merged isolated retest and opposite final review. No apply.' if plan.get('workbench')
@@ -210,6 +214,11 @@ def integrate(folder, head, result_hash, *, expected_tree=None):
     require(digest(result) == result_hash and result['state'] == 'reviewed_candidates'
             and plan['mode']=='code' and not (folder/'finished.json').exists()
             and not (folder/'STOP').exists(), 'integration scope')
+    creates = [name for task in plan['tasks'] for name in task.get('create', ())]
+    require(not creates or (not plan.get('workbench') and expected_tree is None
+            and isinstance(result.get('files'), dict)
+            and all(isinstance(result['files'].get(name), str) and result['files'][name]
+                    for name in creates)), 'integration creates')
     with owner(folder, snap, 'integration'):
         save(folder/'testing.json', result_hash)
         peers = Peers(folder, snap['images'], budget(plan, roles), True)
@@ -232,6 +241,8 @@ def integrate(folder, head, result_hash, *, expected_tree=None):
                 report = bench_tests.integrate(plan,originals,result['files'],lambda: bench.stopped(peers))
             else:
                 options = {} if expected_tree is None else dict(expected_tree=expected_tree)
+                if creates:
+                    options['create'] = creates
                 report = checks.run(plan['root'], list(originals), result['files'], **options)
             save(folder/'checks.json', report)
             require(report['state'] == 'verified', 'checks incomplete, inspect checks.json')

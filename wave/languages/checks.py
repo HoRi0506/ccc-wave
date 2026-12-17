@@ -29,14 +29,60 @@ def excluded(path):
             or path.is_symlink())
 
 
-def stage(root, dest, files):
+def _stage_creates(root, files, create):
+    if (root.is_symlink() or not all(isinstance(name, str) for name in create)
+            or len(set(create)) != len(create)
+            or any(name not in files for name in create)):
+        raise ValueError("invalid create files")
+    declared, prefixes = set(), {}
+    for name in files:
+        if not isinstance(name, str) or not name or "\x00" in name:
+            raise ValueError("invalid relative file")
+        path = Path(name)
+        if (path.is_absolute() or not path.parts or str(path) != name
+                or ".." in path.parts):
+            raise ValueError("invalid relative file")
+        parts = path.parts
+        folded = tuple(part.casefold() for part in parts)
+        if folded in declared:
+            raise ValueError("casefold file collision")
+        declared.add(folded)
+        for depth in range(1, len(parts) + 1):
+            if prefixes.setdefault(folded[:depth], parts[:depth]) != parts[:depth]:
+                raise ValueError("casefold file collision")
+    for parts in declared:
+        if any(parts[:depth] in declared for depth in range(1, len(parts))):
+            raise ValueError("file/ancestor conflict")
+    for name in create:
+        entry = root
+        parts = Path(name).parts
+        for index, part in enumerate(parts):
+            parent = entry
+            entry /= part
+            if excluded(entry) or entry.is_symlink():
+                raise ValueError("unsupported or excluded file")
+            if parent.exists():
+                if not parent.is_dir() or any(
+                        child != part and child.casefold() == part.casefold()
+                        for child in os.listdir(parent)):
+                    raise ValueError("create path collision")
+            if entry.exists() and (index == len(parts) - 1 or not entry.is_dir()):
+                raise ValueError("existing target or invalid create parent")
+
+
+def stage(root, dest, files, create=()):
     """Validate every component even on a case-insensitive filesystem."""
     if not root.is_dir() or root in (Path.home().resolve(), Path(root.anchor), *dest.parents):
         raise ValueError("choose a project directory")
+    creates = tuple(create)
+    if creates:
+        files = list(files)
+        _stage_creates(root, files, creates)
     groups = {}
     for name in files:
         path = Path(name)
-        if path.is_absolute() or ".." in path.parts or not (root / path).is_file():
+        if (path.is_absolute() or ".." in path.parts
+                or (name not in creates and not (root / path).is_file())):
             raise ValueError("invalid relative file")
         group = next((k for k, v in GROUPS.items() if path.suffix.lower() in v), None)
         if not group or any(excluded(root / part) for part in (path, *path.parents) if part.parts):
@@ -59,6 +105,13 @@ def stage(root, dest, files):
             if total > 64 * 1024 * 1024 or count > 10000:
                 raise ValueError("preview project limit exceeded")
             shutil.copy(src, folder / name)
+    if creates:
+        _stage_creates(dest, files, creates)
+        for name in creates:
+            target = dest / name
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with target.open('xb'):
+                pass
     if any(not (dest / f).is_file() for f in files):
         raise ValueError("unavailable or linked source")
     return groups
@@ -205,16 +258,21 @@ def replace_candidates(dest, files, overrides):
         target.write_bytes(data)
 
 
-def run(root, files, overrides=None, *, expected_tree=None, lease_fd=None):
+def run(root, files, overrides=None, *, expected_tree=None, lease_fd=None, create=()):
     checks = []
     try:
         files = list(files)
+        creates = tuple(create)
+        if creates and (not isinstance(overrides, dict)
+                        or any(name not in overrides for name in creates)):
+            raise ValueError('created sources require candidates')
         import session_scope as scope
         source = Path(root).resolve(strict=True)
         scope.allowed(source,scope.active())
         with tempfile.TemporaryDirectory(prefix="ccc-check-") as work:
             dest = Path(work).resolve() / "project"
-            groups = stage(source, dest, files)
+            stage_options = dict(create=creates) if creates else {}
+            groups = stage(source, dest, files, **stage_options)
             if expected_tree is not None:
                 from combined_scope import validate_tree
                 validate_tree(dest, expected_tree)
