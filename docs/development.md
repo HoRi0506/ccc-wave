@@ -1,5 +1,7 @@
 # 개발 구조
 
+[CLI별 Python 사용 경로와 Rust 전환 검증](python-runtime.md)
+
 | 위치 | 역할 |
 |---|---|
 | `src/` | Rust CLI, 설치와 진단 |
