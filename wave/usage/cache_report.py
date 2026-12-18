@@ -1,5 +1,7 @@
 """CCC orchestrator decision support."""
 
+from types import ModuleType
+
 try:
     from . import native_metrics
 except Exception:
@@ -109,6 +111,27 @@ def _summarize(slots):
     return dict(input=total_input, cached=total_cached, percent=percent)
 
 
+def _report_pairs(rows):
+    batch = getattr(native_metrics, "_batch_counts", None)
+    if not isinstance(batch, ModuleType):
+        return None
+    functions = native_metrics._load()
+    if type(functions) is not dict or "ccc_report_pairs" not in functions:
+        return None
+    values = batch.report_pairs(rows, functions, LIMIT)
+    if values is None:
+        return None
+    report = {}
+    for index, name in enumerate(PROVIDERS):
+        total, cached = values[index * 2], values[index * 2 + 1]
+        if total == -1:
+            report[name] = None
+        else:
+            percent = round(100 * cached / total, 2) if total else None
+            report[name] = dict(input=total, cached=cached, percent=percent)
+    return report
+
+
 def cache_report(rows):
     """Total cache usage per provider from per-revision [codex, claude] summaries.
 
@@ -122,6 +145,13 @@ def cache_report(rows):
     for summary in rows:
         if type(summary) is not list or len(summary) != len(PROVIDERS):
             return empty
+    if len(rows) >= _CHUNK_SIZE:
+        try:
+            report = _report_pairs(rows)
+        except Exception:
+            report = None
+        if report is not None:
+            return report
     return {
         name: _summarize(_ProviderSlots(rows, index))
         for index, name in enumerate(PROVIDERS)

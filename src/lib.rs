@@ -35,6 +35,8 @@ mod poll_event;
 mod pricing;
 #[path = "workflow/recovery.rs"]
 mod recovery;
+#[path = "usage/report.rs"]
+mod report;
 #[path = "dashboard/session_listing.rs"]
 mod session_listing;
 #[path = "setup/setup_checks.rs"]

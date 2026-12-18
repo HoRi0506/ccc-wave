@@ -5,11 +5,51 @@ https://platform.claude.com/docs/en/about-claude/pricing
 """
 from dataclasses import dataclass
 import json
+import sys
+from types import FunctionType, ModuleType
 
 try:
+    import ctypes
+except ImportError:
+    ctypes = None
+
+try:
+    import native_metrics as _native_metrics
     from native_metrics import call, count
 except ImportError:
+    _native_metrics = None
     call = count = None
+
+_INPUT_CALL = call
+_INPUT_LOAD = getattr(_native_metrics, '_load', None)
+_INPUT_LIMIT = 2 ** 63
+_INPUT_POINTER_TYPE = getattr(ctypes, '_CFuncPtr', ())
+_INPUT_I64 = getattr(ctypes, 'c_int64', None)
+_INPUT_ARGTYPES = (_INPUT_I64,) * 3
+
+
+def _input_provenance():
+    """Capture function types, globals and immutable code for later identity checks."""
+    try:
+        module, adapter, loader = _native_metrics, _INPUT_CALL, _INPUT_LOAD
+        if (ctypes is None or not isinstance(module, ModuleType)
+                or type(adapter) is not FunctionType
+                or type(loader) is not FunctionType):
+            return None
+        namespace = vars(module)
+        filename = module.__file__
+        adapter_code, loader_code = adapter.__code__, loader.__code__
+        if (adapter.__globals__ is not namespace
+                or loader.__globals__ is not namespace
+                or adapter_code.co_filename != filename
+                or loader_code.co_filename != filename):
+            return None
+        return module, adapter, loader, adapter_code, loader_code, filename
+    except Exception:
+        return None
+
+
+_INPUT_PROVENANCE = _input_provenance()
 
 
 @dataclass(frozen=True)
@@ -69,31 +109,70 @@ def estimate(role, usage):
     return None
 
 
+def _trusted_input_adapter(adapter):
+    """Recheck mutable adapter provenance and the loaded signed-i64 binding."""
+    try:
+        if _INPUT_PROVENANCE is None:
+            return False
+        module, original, loader, adapter_code, loader_code, filename = _INPUT_PROVENANCE
+        if (_native_metrics is not module
+                or module.__name__ != 'native_metrics'
+                or sys.modules.get('native_metrics') is not module
+                or adapter is not original or adapter is not _INPUT_CALL
+                or module.call is not adapter
+                or _INPUT_LOAD is not loader or module._load is not loader
+                or module.__file__ != filename
+                or adapter.__module__ != 'native_metrics'
+                or loader.__module__ != 'native_metrics'
+                or adapter.__code__ is not adapter_code
+                or loader.__code__ is not loader_code):
+            return False
+        spec = module.__spec__
+        if (spec is None or spec.name != 'native_metrics'
+                or spec.origin != filename):
+            return False
+        loaded = loader()
+        if not isinstance(loaded, dict):
+            return False
+        function = loaded.get('ccc_usage_input')
+        return (isinstance(function, _INPUT_POINTER_TYPE)
+                and function.restype is _INPUT_I64
+                and tuple(function.argtypes or ()) == _INPUT_ARGTYPES)
+    except Exception:
+        return False
+
+
 def normalized_input(provider, base, read, write=None):
-    """Normalize decoded input counts while preserving Python-sized totals."""
+    """Use verified native totals first, retaining Python-sized fallback totals."""
     if provider == 'codex':
-        parts = (base, read)
-        if any(n is not None and (type(n) is not int or n < 0) for n in parts):
+        if (base is not None and (type(base) is not int or base < 0)
+                or read is not None and (type(read) is not int or read < 0)):
             return None
         expected = None if base is not None and read is not None and read > base else base
+        native_ready = (base is not None and read is not None
+                        and base < _INPUT_LIMIT and read < _INPUT_LIMIT)
         written = -1
     elif provider == 'claude':
-        parts = (base, read, write)
-        if not all(type(n) is int and n >= 0 for n in parts):
+        if (type(base) is not int or base < 0
+                or type(read) is not int or read < 0
+                or type(write) is not int or write < 0):
             return None
-        expected = sum(parts)
+        native_ready = base < _INPUT_LIMIT and read < _INPUT_LIMIT and write < _INPUT_LIMIT
         written = write
     else:
         return None
-    if call is not None and all(type(n) is int and 0 <= n < 2 ** 63 for n in parts):
+    adapter = call
+    if adapter is not None and native_ready:
         try:
-            result = call('ccc_usage_input', base, read, written)
+            result = adapter('ccc_usage_input', base, read, written)
         except Exception:
             pass
         else:
-            if type(result) is int and 0 <= result < 2 ** 63 and result == expected:
+            if (provider == 'claude'
+                    and type(result) is int and 0 <= result < _INPUT_LIMIT
+                    and _trusted_input_adapter(adapter)):
                 return result
-    return expected
+    return expected if provider == 'codex' else sum((base, read, write))
 
 
 def _claude_cache(short, hour, written):
