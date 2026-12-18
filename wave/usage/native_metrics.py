@@ -51,14 +51,14 @@ _SCALAR_ARITY = {
     for name in names
 }
 _OPTIONAL_SCALAR_ARITY = {
-    "ccc_fork_delta": 7,
-    "ccc_exit_many": 9,
+    "ccc_merge_count": 2,
+    "ccc_fork_delta": 7, "ccc_exit_many": 9,
     **dict.fromkeys(("ccc_exit_release", "ccc_group_exists"), 1),
     **dict.fromkeys(("ccc_child_grace", "ccc_setup_ready"), 4),
     **dict.fromkeys(("ccc_setup_checks", "ccc_poll_event"), 5),
     **dict.fromkeys((
         "ccc_claude_cache", "ccc_handoff", "ccc_exit_register",
-        "ccc_exit_wait", "ccc_viewer_busy", "ccc_usage_input",
+        "ccc_exit_wait", "ccc_viewer_busy", "ccc_usage_input", "ccc_hit",
     ), 3),
 }
 _UNLOADED = object()

@@ -99,6 +99,17 @@ def _native_totals(slots):
     return totals if called else None
 
 
+def _percent(total, cached):
+    if _is_count(total) and total > 0 and _is_count(cached) and cached <= total:
+        try:
+            scaled = native_metrics.call("ccc_hit", total, cached, 2)
+        except Exception:
+            scaled = None
+        if type(scaled) is int and 0 <= scaled <= 10000:
+            return scaled / 100
+    return round(100 * cached / total, 2) if total else None
+
+
 def _summarize(slots):
     try:
         totals = _native_totals(slots)
@@ -107,7 +118,7 @@ def _summarize(slots):
     if totals is None:
         return _summarize_python(slots)
     total_input, total_cached = totals
-    percent = round(100 * total_cached / total_input, 2) if total_input else None
+    percent = _percent(total_input, total_cached)
     return dict(input=total_input, cached=total_cached, percent=percent)
 
 
@@ -127,7 +138,7 @@ def _report_pairs(rows):
         if total == -1:
             report[name] = None
         else:
-            percent = round(100 * cached / total, 2) if total else None
+            percent = _percent(total, cached)
             report[name] = dict(input=total, cached=cached, percent=percent)
     return report
 

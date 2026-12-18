@@ -65,10 +65,18 @@ def _native_sums(rows, fields, native=_DEFAULT_NATIVE):
         return None
 
 
-def _with_hit(result):
+def _with_hit(result, *, use_native=True):
     result["hit"] = None
     inp, cached = result["input"], result["cached"]
     if inp is not None and cached is not None and inp > 0:
+        if use_native and _valid_pair(inp, cached):
+            try:
+                scaled = _ccc_native.call("ccc_hit", inp, cached, 1)
+            except Exception:
+                scaled = None
+            if type(scaled) is int and 0 <= scaled <= 1000:
+                result["hit"] = scaled / 10
+                return result
         result["hit"] = round(100 * cached / inp, 1)
     return result
 
@@ -84,6 +92,27 @@ def _native_totals(samples):
     return _with_hit(dict(zip(FIELDS, sums)))
 
 
+def _native_chunk_totals(samples):
+    merged = [0, 0, 0]
+    try:
+        for start in range(0, len(samples), 256):
+            rows = _native_rows(samples[start:start + 256], output=True)
+            sums = _native_sums(rows, (0, 1, 2))
+            if sums is None:
+                return None
+            for field, partial in enumerate(sums):
+                value = _ccc_native.call(
+                    "ccc_merge_count",
+                    -1 if merged[field] is None else merged[field],
+                    -1 if partial is None else partial)
+                if type(value) is not int or not -1 <= value <= LIMIT:
+                    return None
+                merged[field] = None if value == -1 else value
+        return _with_hit(dict(zip(FIELDS, merged)))
+    except Exception:
+        return None
+
+
 def totals(samples):
     """Return {input, output, cached, hit} aggregated over samples.
 
@@ -95,7 +124,8 @@ def totals(samples):
     requires both totals and input > 0.
     """
     if _native_ready() and _plain_rows(samples):
-        result = _native_totals(samples)
+        result = (_native_chunk_totals(samples) if len(samples) > 256
+                  else _native_totals(samples))
         if result is not None:
             return result
     return _python_totals(samples)
@@ -118,7 +148,7 @@ def _python_totals(samples):
         for s in samples
     ):
         result["cached"] = None
-    return _with_hit(result)
+    return _with_hit(result, use_native=False)
 
 
 def _valid_pair(inp, cached):
