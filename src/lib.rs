@@ -1,5 +1,7 @@
 #[path = "monitor/child_exit.rs"]
 mod child_exit;
+#[path = "usage/claude_cache.rs"]
+mod claude_cache;
 #[path = "usage/counters.rs"]
 mod counters;
 #[path = "dashboard/dashboard.rs"]

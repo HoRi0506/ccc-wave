@@ -152,6 +152,8 @@ def main(current, previous, name):
         return loader(current)
     calls = Counter()
     original = native_metrics.call
+    functions = native_metrics._load()
+    batch = functions.get('ccc_sum_batch') if functions is not None else None
 
     def tracked(symbol,*args):
         value = original(symbol,*args)
@@ -160,7 +162,17 @@ def main(current, previous, name):
         calls[symbol] += 1
         return value
 
-    with patch.object(native_metrics,'call',tracked):
+    with ExitStack() as stack:
+        stack.enter_context(patch.object(native_metrics,'call',tracked))
+        if batch is not None:
+            def tracked_batch(*args):
+                value = batch(*args)
+                calls['ccc_sum_batch'] += 1
+                return value
+
+            tracked_batch.restype = batch.restype
+            tracked_batch.argtypes = batch.argtypes
+            stack.enter_context(patch.dict(functions, ccc_sum_batch=tracked_batch))
         comparison = Comparison(current,previous,name)
         getattr(comparison,name)()
     assert calls, 'Python-only result cannot establish native parity'

@@ -1,8 +1,56 @@
 const MAX_COUNT: i64 = 1_000_000_000_000;
 const ROW_WIDTH: usize = 4;
 
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BatchCounts {
+    pub input: i64,
+    pub output: i64,
+    pub cached: i64,
+    pub written: i64,
+}
+
 fn valid_count(value: i64) -> bool {
     (0..=MAX_COUNT).contains(&value)
+}
+
+unsafe fn checked_rows<'a>(n: i64, ptr: *const i64) -> Option<&'a [i64]> {
+    if n <= 0 || ptr.is_null() || !ptr.is_aligned() {
+        return None;
+    }
+    let cells = usize::try_from(n).ok()?.checked_mul(ROW_WIDTH)?;
+    let bytes = cells.checked_mul(std::mem::size_of::<i64>())?;
+    if bytes > isize::MAX as usize || ptr.addr().checked_add(bytes).is_none() {
+        return None;
+    }
+
+    // SAFETY: Alignment, nullness and representable size were checked above;
+    // the caller guarantees a live allocation with initialized, stable contents.
+    Some(unsafe { std::slice::from_raw_parts(ptr, cells) })
+}
+
+#[inline]
+fn accumulate(total: i64, field: usize, row: &[i64]) -> i64 {
+    let value = row[field];
+    if total < 0 || !valid_count(value) {
+        return -1;
+    }
+    match field {
+        2 if valid_count(row[0]) && value > row[0] => return -1,
+        3 if !valid_count(row[0])
+            || !valid_count(row[2])
+            || row[2] > row[0]
+            || value > row[0] - row[2] =>
+        {
+            return -1;
+        }
+        _ => {}
+    }
+    if value > MAX_COUNT - total {
+        -1
+    } else {
+        total + value
+    }
 }
 
 /// Sums a selected field, checking only that field's row dependencies.
@@ -12,48 +60,51 @@ fn valid_count(value: i64) -> bool {
 /// `n * 4` initialized i64 cells in one live allocation, readable without
 /// concurrent mutation for the duration of the call.
 pub unsafe fn sum(field: i64, n: i64, ptr: *const i64) -> i64 {
-    if !(0..=3).contains(&field) || n <= 0 || ptr.is_null() || !ptr.is_aligned() {
+    if !(0..=3).contains(&field) {
         return -1;
     }
-    let Ok(rows) = usize::try_from(n) else {
+    // SAFETY: The allocation and contents are guaranteed by the caller.
+    let Some(cells) = (unsafe { checked_rows(n, ptr) }) else {
         return -1;
     };
-    let Some(cells) = rows.checked_mul(ROW_WIDTH) else {
-        return -1;
-    };
-    let Some(bytes) = cells.checked_mul(std::mem::size_of::<i64>()) else {
-        return -1;
-    };
-    if bytes > isize::MAX as usize || ptr.addr().checked_add(bytes).is_none() {
-        return -1;
-    }
-
-    // SAFETY: Alignment, nullness and representable size were checked above;
-    // allocation validity and initialized, stable contents are caller obligations.
-    let cells = unsafe { std::slice::from_raw_parts(ptr, cells) };
     let mut total = 0;
     for row in cells.chunks_exact(ROW_WIDTH) {
-        let value = row[field as usize];
-        if !valid_count(value) {
+        total = accumulate(total, field as usize, row);
+        if total < 0 {
             return -1;
         }
-        match field {
-            2 if valid_count(row[0]) && value > row[0] => return -1,
-            3 if !valid_count(row[0])
-                || !valid_count(row[2])
-                || row[2] > row[0]
-                || value > row[0] - row[2] =>
-            {
-                return -1;
-            }
-            _ => {}
-        }
-        if value > MAX_COUNT - total {
-            return -1;
-        }
-        total += value;
     }
     total
+}
+
+/// Sums all fields in one scan, marking invalid field totals independently.
+/// Rejected pointer/length shapes return four -1 values.
+///
+/// # Safety
+/// When validation accepts the pointer and length, the caller must provide
+/// `n * 4` initialized i64 cells in one live allocation, readable without
+/// concurrent mutation for the duration of the call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ccc_sum_batch(n: i64, ptr: *const i64) -> BatchCounts {
+    // SAFETY: The allocation and contents are guaranteed by the caller.
+    let totals = match unsafe { checked_rows(n, ptr) } {
+        Some(cells) => {
+            let mut totals = [0; ROW_WIDTH];
+            for row in cells.chunks_exact(ROW_WIDTH) {
+                for (field, total) in totals.iter_mut().enumerate() {
+                    *total = accumulate(*total, field, row);
+                }
+            }
+            totals
+        }
+        None => [-1; ROW_WIDTH],
+    };
+    BatchCounts {
+        input: totals[0],
+        output: totals[1],
+        cached: totals[2],
+        written: totals[3],
+    }
 }
 
 #[cfg(test)]
@@ -63,6 +114,12 @@ mod tests {
     fn sum_rows(field: i64, rows: &[[i64; 4]]) -> i64 {
         // SAFETY: Each array is a complete row and the slice remains borrowed.
         unsafe { sum(field, rows.len() as i64, rows.as_ptr().cast()) }
+    }
+
+    fn batch_rows(rows: &[[i64; 4]]) -> [i64; 4] {
+        // SAFETY: Each array is a complete row and the slice remains borrowed.
+        let result = unsafe { ccc_sum_batch(rows.len() as i64, rows.as_ptr().cast()) };
+        [result.input, result.output, result.cached, result.written]
     }
 
     #[test]
@@ -108,6 +165,37 @@ mod tests {
     }
 
     #[test]
+    fn batch_matches_single_fields() {
+        let cases: &[&[[i64; 4]]] = &[
+            &[],
+            &[[0; 4]],
+            &[[10, 7, 2, 3], [20, 8, 4, 5]],
+            &[[-1, 8, 3, 0]],
+            &[[MAX_COUNT + 1, 0, 10, 0]],
+            &[[9, 1, 10, 0]],
+            &[[10, -1, 4, 7]],
+            &[[10, i64::MAX, -1, 1]],
+            &[[i64::MIN, 0, 0, 0]],
+            &[[MAX_COUNT, MAX_COUNT, 0, MAX_COUNT], [1, 1, 1, 0]],
+            &[[MAX_COUNT, 0, MAX_COUNT, 0], [1, 0, 1, 0]],
+            &[[MAX_COUNT, 0, 0, MAX_COUNT], [1, 0, 0, 1]],
+            &[
+                [MAX_COUNT - 1, MAX_COUNT - 1, 0, MAX_COUNT - 1],
+                [1, 1, 0, 1],
+            ],
+        ];
+        for &rows in cases {
+            let expected: [i64; 4] = std::array::from_fn(|field| sum_rows(field as i64, rows));
+            assert_eq!(batch_rows(rows), expected);
+        }
+        assert_eq!(batch_rows(&[[-1, -1, 10, -2]]), [-1, -1, 10, -1]);
+        assert_eq!(
+            batch_rows(&[[MAX_COUNT, MAX_COUNT, 0, MAX_COUNT], [1, 0, 1, 0]]),
+            [-1, MAX_COUNT, 1, MAX_COUNT]
+        );
+    }
+
+    #[test]
     fn rejects_bad_arguments_before_reading() {
         let row = [0_i64; 4];
         let misaligned = row.as_ptr().cast::<u8>().wrapping_add(1).cast::<i64>();
@@ -123,6 +211,23 @@ mod tests {
             }
             for field in [i64::MIN, -1, 4, i64::MAX] {
                 assert_eq!(sum(field, 1, row.as_ptr()), -1);
+            }
+            let invalid = BatchCounts {
+                input: -1,
+                output: -1,
+                cached: -1,
+                written: -1,
+            };
+            for (n, pointer) in [
+                (1, std::ptr::null()),
+                (1, misaligned),
+                (1, overflowing),
+                (i64::MAX, row.as_ptr()),
+                (i64::MIN, row.as_ptr()),
+                (-1, row.as_ptr()),
+                (0, row.as_ptr()),
+            ] {
+                assert_eq!(ccc_sum_batch(n, pointer), invalid);
             }
         }
     }

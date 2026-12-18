@@ -1,9 +1,11 @@
 # CCC 실행 시 Python 사용 경로
 
-기준은 `dev`의 Rust 전환 7단계 기능별 모듈 정리와 분기 사용량 계산 전환 작업이다. 이 문서는 CCC 자체의 실행 경로를 다룬다. 사용자가 선택한 프로젝트의 테스트와 언어 도구는 별도로 관리한다.
+기준은 `dev`의 Rust 전환 7단계 공급자별 사용량 집계 전환 작업이다. 이 문서는 CCC 자체의 실행 경로를 다룬다. 사용자가 선택한 프로젝트의 테스트와 언어 도구는 별도로 관리한다.
 
 | 진입점 | 현재 실행 경로 | Python 사용 |
 | --- | --- | --- |
+| Claude 캐시 생성량 | `wave/usage/agent_cost.py` → `src/usage/claude_cache.rs` | Python이 응답에서 5분·1시간 기록량을 읽고 Rust가 두 값의 합과 전체 기록량이 일치하는지 검사한다. 기존 라이브러리와 정수 범위 밖의 입력에는 Python 처리를 유지한다. |
+| 토큰 합계와 공급자별 캐시 | `wave/usage/usage_totals.py`, `provider_cache.py` → `batch_counts.py` → `src/usage/counters.rs` | Rust가 한 번에 여러 열을 집계한다. Python은 공급자별 상태와 비용, 적중률 표시를 담당한다. 새 함수가 없으면 열별 계산을 사용하고, 라이브러리를 사용할 수 없으면 Python으로 계산한다. |
 | Codex 수정 작업 사용량 | `wave/usage/fork_usage.py` → `src/usage/fork_delta.rs` | Python이 응답을 읽고 부모 세션의 기준값을 한 번만 사용한다. Rust는 입력·캐시·출력 토큰의 증가분을 계산한다. 범위 밖 정수나 이전 라이브러리, 잘못된 계산 결과에는 기존 Python 계산을 사용한다. |
 | 도움말, 버전, 로그 경로 | `src/main.rs` | 없음 |
 | `logs`, `logs on/off`, `csetup logging [on/off]` | `src/logging/mod.rs`에서 설치 흔적과 사용자 전용 디렉터리 확인 후 설정 파일 처리 | 정상 명령에는 없음. 잘못된 인수는 기존 경로로 전달 |

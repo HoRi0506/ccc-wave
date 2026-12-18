@@ -10,15 +10,18 @@ except Exception:
 
 LIMIT = 10 ** 12
 FIELDS = ("input", "output", "cached")
+_DEFAULT_NATIVE = object()
 
 
 def _valid(value):
     return type(value) is int and 0 <= value <= LIMIT
 
 
-def _native_ready():
+def _native_ready(native=_DEFAULT_NATIVE):
+    if native is _DEFAULT_NATIVE:
+        native = _ccc_native
     try:
-        return _ccc_native is not None and _ccc_native.available()
+        return native is not None and native.available()
     except Exception:
         return False
 
@@ -33,35 +36,52 @@ def _plain_rows(samples):
     )
 
 
-def _native_sums(rows, fields):
+def _native_rows(samples, *, output=False, cache_write=False,
+                 native=_DEFAULT_NATIVE):
+    if native is _DEFAULT_NATIVE:
+        native = _ccc_native
+    count = native.count
+    return [
+        (count(sample.get("input")),
+         count(sample.get("output")) if output else -1,
+         count(sample.get("cached")),
+         count(sample.get("cache_write")) if cache_write else -2)
+        for sample in samples
+    ]
+
+
+def _native_sums(rows, fields, native=_DEFAULT_NATIVE):
+    if native is _DEFAULT_NATIVE:
+        native = _ccc_native
     try:
-        sums = _ccc_native.sum_columns(rows, fields)
+        sums = native.sum_columns(rows, fields)
+        if sums is None or len(sums) != len(fields):
+            return None
+        return tuple(
+            value if type(value) is int and 0 <= value <= LIMIT else None
+            for value in sums
+        )
     except Exception:
         return None
-    if sums is None:
-        return None
-    return tuple(
-        value if type(value) is int and 0 <= value <= LIMIT else None
-        for value in sums
-    )
 
 
-def _native_totals(samples):
-    count = _ccc_native.count
-    rows = [
-        (count(s.get("input")), count(s.get("output")),
-         count(s.get("cached")), -2)
-        for s in samples
-    ]
-    sums = _native_sums(rows, (0, 1, 2))
-    if sums is None:
-        return None
-    result = dict(zip(FIELDS, sums))
+def _with_hit(result):
     result["hit"] = None
     inp, cached = result["input"], result["cached"]
     if inp is not None and cached is not None and inp > 0:
         result["hit"] = round(100 * cached / inp, 1)
     return result
+
+
+def _native_totals(samples):
+    try:
+        rows = _native_rows(samples, output=True)
+        sums = _native_sums(rows, (0, 1, 2))
+    except Exception:
+        return None
+    if sums is None:
+        return None
+    return _with_hit(dict(zip(FIELDS, sums)))
 
 
 def totals(samples):
@@ -98,10 +118,7 @@ def _python_totals(samples):
         for s in samples
     ):
         result["cached"] = None
-    inp, cached = result["input"], result["cached"]
-    if inp is not None and cached is not None and inp > 0:
-        result["hit"] = round(100 * cached / inp, 1)
-    return result
+    return _with_hit(result)
 
 
 def _valid_pair(inp, cached):
@@ -109,16 +126,17 @@ def _valid_pair(inp, cached):
 
 
 def _native_add_usage(previous, sample):
-    count = _ccc_native.count
-    if previous is None:
-        prev_input, prev_cached = 0, 0
-    else:
-        prev_input, prev_cached = count(previous[0]), count(previous[1])
-    rows = [
-        (prev_input, -1, prev_cached, -2),
-        (count(sample.get("input")), -1, count(sample.get("cached")), -2),
-    ]
-    sums = _native_sums(rows, (0, 2))
+    try:
+        count = _ccc_native.count
+        if previous is None:
+            prev_input, prev_cached = 0, 0
+        else:
+            prev_input, prev_cached = count(previous[0]), count(previous[1])
+        rows = [(prev_input, -1, prev_cached, -2)]
+        rows.extend(_native_rows([sample]))
+        sums = _native_sums(rows, (0, 2))
+    except Exception:
+        return None
     if sums is None:
         return None
     if sums[0] is None or sums[1] is None:

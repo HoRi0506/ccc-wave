@@ -16,6 +16,14 @@ try:
 except Exception:  # pragma: no cover - ctypes unavailable
     _ctypes = None
 
+try:
+    from . import batch_counts as _batch_counts
+except Exception:
+    try:
+        import batch_counts as _batch_counts
+    except Exception:
+        _batch_counts = None
+
 ABI_VERSION = 1
 COUNT_LIMIT = 10 ** 12
 _I64_MIN = -(2 ** 63)
@@ -25,52 +33,33 @@ _CELL_BYTES = 8
 _SUM = "ccc_sum"
 _LISTING = "ccc_session_listing"
 _SCALAR_ARITY = {
-    "ccc_version": 0,
-    "ccc_cost": 6,
-    "ccc_cache": 3,
-    "ccc_state": 1,
-    "ccc_retry": 4,
-    "ccc_history": 5,
-    "ccc_delivery": 3,
-    "ccc_connection": 3,
-    "ccc_rank": 2,
-    "ccc_worker": 3,
-    "ccc_model": 3,
-    "ccc_effort": 2,
-    "ccc_ready": 5,
-    "ccc_file": 3,
-    "ccc_gaps": 2,
-    "ccc_lsp": 3,
-    "ccc_env": 3,
-    "ccc_resume": 4,
-    "ccc_turn": 4,
-    "ccc_reuse": 4,
-    "ccc_retryable": 4,
-    "ccc_remove": 2,
-    "ccc_interrupt": 2,
-    "ccc_apply": 3,
-    "ccc_rollback": 2,
-    "ccc_route": 3,
-    "ccc_admit": 4,
-    "ccc_collect": 2,
-    "ccc_after": 2,
-    "ccc_end": 3,
-    "ccc_peer": 4,
-    "ccc_diagnostic": 2,
+    name: arity
+    for arity, names in (
+        (0, ("ccc_version",)),
+        (1, ("ccc_state",)),
+        (2, ("ccc_rank", "ccc_effort", "ccc_gaps", "ccc_remove",
+             "ccc_interrupt", "ccc_rollback", "ccc_collect", "ccc_after",
+             "ccc_diagnostic")),
+        (3, ("ccc_cache", "ccc_delivery", "ccc_connection", "ccc_worker",
+             "ccc_model", "ccc_file", "ccc_lsp", "ccc_env", "ccc_apply",
+             "ccc_route", "ccc_end")),
+        (4, ("ccc_retry", "ccc_resume", "ccc_turn", "ccc_reuse",
+             "ccc_retryable", "ccc_admit", "ccc_peer")),
+        (5, ("ccc_history", "ccc_ready")),
+        (6, ("ccc_cost",)),
+    )
+    for name in names
 }
 _OPTIONAL_SCALAR_ARITY = {
     "ccc_fork_delta": 7,
-    "ccc_handoff": 3,
-    "ccc_child_grace": 4,
-    "ccc_exit_register": 3,
-    "ccc_exit_release": 1,
-    "ccc_exit_wait": 3,
     "ccc_exit_many": 9,
-    "ccc_viewer_busy": 3,
-    "ccc_group_exists": 1,
-    "ccc_setup_checks": 5,
-    "ccc_setup_ready": 4,
-    "ccc_poll_event": 5,
+    **dict.fromkeys(("ccc_exit_release", "ccc_group_exists"), 1),
+    **dict.fromkeys(("ccc_child_grace", "ccc_setup_ready"), 4),
+    **dict.fromkeys(("ccc_setup_checks", "ccc_poll_event"), 5),
+    **dict.fromkeys((
+        "ccc_claude_cache", "ccc_handoff", "ccc_exit_register",
+        "ccc_exit_wait", "ccc_viewer_busy",
+    ), 3),
 }
 _UNLOADED = object()
 _lock = threading.Lock()
@@ -140,6 +129,8 @@ def _bind(library):
     functions[_SUM] = function
     _bind_listing(library, functions)
     _bind_inotify(library, functions)
+    if _batch_counts is not None:
+        _batch_counts.bind(library, functions, _ctypes)
     return functions
 
 def _open():
@@ -243,6 +234,13 @@ def sum_columns(rows, fields):
         return None
     cells = [cell for row in rows for cell in row]
     array = (_ctypes.c_int64 * len(cells))(*cells)
+    if _batch_counts is not None:
+        try:
+            results = _batch_counts.sum_columns(_load(), fields, len(rows), array)
+        except Exception:
+            results = None
+        if results is not None:
+            return results
     results = tuple(call(_SUM, field, len(rows), array) for field in fields)
     if any(result is None for result in results):
         return None

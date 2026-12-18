@@ -69,6 +69,18 @@ def estimate(role, usage):
     return None
 
 
+def _claude_cache(short, hour, written):
+    """Keep Python equality semantics and reject inconsistent native results."""
+    expected = hour if short + hour == written else None
+    if call is not None and all(
+            type(n) is int and -(2 ** 63) <= n < 2 ** 63
+            for n in (short, hour, written)):
+        result = call('ccc_claude_cache', short, hour, written)
+        if type(result) is int and result == (-1 if expected is None else expected):
+            return None if result == -1 else result
+    return expected
+
+
 def extend(provider, raw, counts):
     """Retain only validated TTL counts. Older responses lack a split."""
     if provider != 'claude':
@@ -79,10 +91,11 @@ def extend(provider, raw, counts):
             return
         short = detail.get('ephemeral_5m_input_tokens', 0)
         hour = detail.get('ephemeral_1h_input_tokens', 0)
-        if (all(type(n) is int and n >= 0 for n in (short, hour))
-                and short + hour == counts['cache_write']):
-            counts['cache_hour'] = hour
-            return
+        if all(type(n) is int and n >= 0 for n in (short, hour)):
+            validated = _claude_cache(short, hour, counts['cache_write'])
+            if validated is not None:
+                counts['cache_hour'] = validated
+                return
     except (AttributeError, KeyError, TypeError, ValueError, RecursionError):
         pass
     counts['cache_hour'] = None
