@@ -18,6 +18,7 @@ except Exception:
 
 _LIMIT = 10**12
 _FIELDS = ("input", "cached", "cache_write")
+_CHUNK_SIZE = 256
 
 
 if _usage_totals is not None:
@@ -47,6 +48,30 @@ def _native_write_sum(samples):
         return None
 
 
+def _native_write_chunks(samples):
+    """Sum bounded slices, preserving unknown and unavailable results."""
+    total = 0
+    try:
+        for start in range(0, len(samples), _CHUNK_SIZE):
+            partial = _native_write_sum(samples[start:start + _CHUNK_SIZE])
+            if type(partial) is not tuple or len(partial) != 1:
+                return None
+            count = partial[0]
+            if count is None:
+                return (None,)
+            if not _is_count(count):
+                return None
+            merged = _ccc_native.call("ccc_merge_count", total, count)
+            if type(merged) is not int or not -1 <= merged <= _LIMIT:
+                return None
+            if merged == -1:
+                return (None,)
+            total = merged
+    except Exception:
+        return None
+    return (total,)
+
+
 def write_total(samples):
     """Return the total cache_write across samples, or None if unknown.
 
@@ -57,7 +82,10 @@ def write_total(samples):
     total exceeds 10**12. Zero means a measured zero.
     """
     if _native_ready() and _plain_rows(samples):
-        native = _native_write_sum(samples)
+        if len(samples) > _CHUNK_SIZE:
+            native = _native_write_chunks(samples)
+        else:
+            native = _native_write_sum(samples)
         if native is not None:
             return native[0]
     return _python_write_total(samples)

@@ -55,6 +55,7 @@ CHILD = textwrap.dedent(
     from pathlib import Path
     import ctypes
     import json
+    import random
     import sys
     import unittest
 
@@ -81,6 +82,35 @@ CHILD = textwrap.dedent(
         names.update(getattr(value, "__name__", None) for value in loaded.values())
         check.assertIn("ccc_usage_input", names)
         check.assertIn("ccc_report_pairs", names)
+        hit = loaded["ccc_hit"]
+        merge_count = loaded["ccc_merge_count"]
+        for function, arity in ((hit, 3), (merge_count, 2)):
+            check.assertEqual(tuple(function.argtypes or ()), (ctypes.c_int64,) * arity)
+            check.assertIs(function.restype, ctypes.c_int64)
+        def hit_cases():
+            for input_tokens in range(1, 513):
+                for cached in range(input_tokens + 1):
+                    yield input_tokens, cached
+            for input_tokens in (2000, 20000, 10**12, 10**12 - 1):
+                for cached in range(1, 1001):
+                    yield input_tokens, cached
+            rng = random.Random(218)
+            for _ in range(25000):
+                input_tokens = rng.randint(1, 10**12)
+                yield input_tokens, rng.randint(0, input_tokens)
+        for input_tokens, cached in hit_cases():
+            for digits in (1, 2):
+                check.assertEqual(
+                    hit(input_tokens, cached, digits) / 10**digits,
+                    round(100 * cached / input_tokens, digits),
+                    (input_tokens, cached, digits),
+                )
+        for args in ((0, 0, 1), (-1, 0, 1), (10**12 + 1, 0, 1),
+                     (1, 2, 1), (10**12, 10**12 + 1, 2), (1, 0, -1), (1, 0, 3)):
+            check.assertEqual(hit(*args), -1, args)
+        for args, expected in (((10**12 - 1, 1), 10**12),
+                               ((10**12, 1), -1), ((-1, 1), -1), ((1, -1), -1)):
+            check.assertEqual(merge_count(*args), expected, args)
         if sys.platform.startswith("linux"):
             usage_input = loaded["ccc_usage_input"]
             usage_input.argtypes = [ctypes.c_int64] * 3
