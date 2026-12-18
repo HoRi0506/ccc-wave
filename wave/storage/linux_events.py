@@ -13,13 +13,43 @@ from linux_poll import classify
 
 _PIDFD_OPEN = getattr(os, "pidfd_open", None)
 _POLL_FACTORY = getattr(select, "poll", None)
+_CDLL_FACTORY = ctypes.CDLL
+
+
+def _raise_oserror(code):
+    raise OSError(code, os.strerror(code))
 
 
 def _checked(fd):
     if fd < 0:
-        code = ctypes.get_errno()
-        raise OSError(code, os.strerror(code))
+        _raise_oserror(ctypes.get_errno())
     return fd
+
+
+def _directory_backend():
+    """Only an unchanged stdlib CDLL on Linux permits native directory calls."""
+    if (
+        sys.platform != "linux"
+        or ctypes.CDLL is not _CDLL_FACTORY
+        or type(_CDLL_FACTORY) is not type
+        or _CDLL_FACTORY.__module__ != "ctypes"
+        or _CDLL_FACTORY.__name__ != "CDLL"
+        or getattr(ctypes.cdll, "_dlltype", None) is not _CDLL_FACTORY
+    ):
+        return None
+    functions = native_metrics._load()
+    return None if functions is None else functions.get("ccc_inotify_watch")
+
+
+def _directory_call(native, path, fd):
+    if native is None:
+        return None
+    result = native(path, len(path), fd)
+    if result == -1:
+        return None
+    if result < -1:
+        _raise_oserror(-result - 1)
+    return result
 
 
 def _native_sources():
@@ -128,12 +158,19 @@ def watch(paths=(), owner=None, pids=()):
     with ExitStack() as stack:
         if paths:
             libc = ctypes.CDLL(None, use_errno=True)
-            directory = _checked(libc.inotify_init1(os.O_CLOEXEC | os.O_NONBLOCK))
+            native_watch = _directory_backend()
+            directory = _directory_call(native_watch, b"", -1)
+            if directory is None:
+                native_watch = None
+                directory = _checked(libc.inotify_init1(os.O_CLOEXEC | os.O_NONBLOCK))
             stack.callback(os.close, directory)
             # Directory only, no symlinks. Observe writes, moves, creates and deletes.
             mask = 0x03000000 | 0x0fce
             for path in paths:
-                _checked(libc.inotify_add_watch(directory, os.fsencode(path), mask))
+                encoded = os.fsencode(path)
+                result = _directory_call(native_watch, encoded, directory)
+                if result is None:
+                    _checked(libc.inotify_add_watch(directory, encoded, mask))
             poller.register(directory, select.POLLIN)
         if owner is not None:
             poller.register(owner, select.POLLIN)

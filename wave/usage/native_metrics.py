@@ -1,13 +1,10 @@
-"""Single-load ctypes adapter for the shared ccc_metrics library (ABI v1).
+"""Single-load ctypes adapter for ccc_metrics (ABI v1).
 
-The library is looked up only at a fixed path under the installed payload
-root (payload/target/ccc-shared/libccc_metrics.{dylib,so}). The current
-directory and environment are never consulted. A missing ctypes, a missing,
-symlinked or incompatible library, or a missing required symbol makes every
-call return None so callers can fall back to pure Python. Optional symbols
-are unavailable individually when absent from an older compatible library.
-The optional pointer export ccc_session_listing is bound for direct use by
-its adapter and is never reachable through call().
+Only the fixed installed payload/target/ccc-shared library is considered.
+Missing ctypes, unsafe paths, incompatible libraries or required exports
+ disable native calls. Optional exports can be absent independently.
+Session/inotify pointer exports are adapter-only; required ccc_sum is
+also available through call().
 """
 
 import os
@@ -72,6 +69,7 @@ _OPTIONAL_SCALAR_ARITY = {
     "ccc_group_exists": 1,
     "ccc_setup_checks": 5,
     "ccc_setup_ready": 4,
+    "ccc_poll_event": 5,
 }
 _UNLOADED = object()
 _lock = threading.Lock()
@@ -114,6 +112,14 @@ def _bind_listing(library, functions):
     function.restype = _ctypes.c_int64
     functions[_LISTING] = function
 
+def _bind_inotify(library, functions):
+    for name, arity in (("ccc_inotify_removed", 2), ("ccc_inotify_watch", 3)):
+        function = getattr(library, name, None)
+        if function is not None:
+            function.argtypes = [_ctypes.c_char_p] + [_ctypes.c_int64] * (arity - 1)
+            function.restype = _ctypes.c_int64
+            functions[name] = function
+
 def _bind(library):
     c_int64 = _ctypes.c_int64
     functions = {}
@@ -132,6 +138,7 @@ def _bind(library):
     function.restype = c_int64
     functions[_SUM] = function
     _bind_listing(library, functions)
+    _bind_inotify(library, functions)
     return functions
 
 def _open():

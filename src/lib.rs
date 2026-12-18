@@ -1,6 +1,7 @@
 mod child_exit;
 mod counters;
 mod dashboard;
+mod directory_watch;
 mod discovery;
 mod execution;
 mod exit_registration;
@@ -8,7 +9,9 @@ mod exit_wait;
 #[cfg(unix)]
 mod group_probe;
 mod handoff;
+mod inotify;
 mod planning;
+mod poll_event;
 mod pricing;
 mod recovery;
 mod session_listing;
@@ -82,6 +85,32 @@ pub extern "C" fn ccc_cost(
     pricing::cost(model, total, cached, output, write, hour)
 }
 
+/// Initialize Linux inotify (`fd == -1`) or add a directory watch.
+/// Returns a nonnegative fd/watch id, -1 before any syscall, or -(errno + 1).
+///
+/// # Safety
+/// When non-null and `byte_len` is in `1..=4096`, `ptr` must reference
+/// `byte_len` initialized, readable bytes in one live allocation. The memory
+/// must remain readable and must not be mutated for the duration of this call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ccc_inotify_watch(ptr: *const u8, byte_len: i64, fd: i64) -> i64 {
+    // SAFETY: The caller supplies the readable allocation described above.
+    unsafe { directory_watch::watch(ptr, byte_len, fd) }
+}
+
+/// Parse inotify bytes: 0 unchanged, 1 removal, 2 empty, 3 truncated header,
+/// 4 truncated name, or -1 for a null pointer or length outside 0..=65536.
+///
+/// # Safety
+/// When `ptr` is non-null and `byte_len` is in `1..=65536`, it must reference
+/// that many initialized bytes in one live allocation. The memory must remain
+/// readable and must not be mutated for the duration of this call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ccc_inotify_removed(ptr: *const u8, byte_len: i64) -> i64 {
+    // SAFETY: The caller supplies the readable allocation described above.
+    unsafe { inotify::removed(ptr, byte_len) }
+}
+
 /// Sums one field of contiguous four-cell rows.
 ///
 /// # Safety
@@ -148,6 +177,18 @@ pub extern "C" fn ccc_state(mask: i64) -> i64 {
 #[unsafe(no_mangle)]
 pub extern "C" fn ccc_viewer_busy(active: i64, started: i64, terminal: i64) -> i64 {
     viewer_busy::busy(active, started, terminal)
+}
+
+/// Classify a poll event: 0 invalid, 1 directory, 2 owner, 3 process.
+#[unsafe(no_mangle)]
+pub extern "C" fn ccc_poll_event(
+    fd: i64,
+    mask: i64,
+    directory: i64,
+    owner: i64,
+    known: i64,
+) -> i64 {
+    poll_event::classify(fd, mask, directory, owner, known)
 }
 
 #[cfg(test)]

@@ -1,8 +1,25 @@
 """CCC orchestrator decision support."""
 
+import native_metrics
+
 
 def removed(data: bytes) -> bool:
     """Detect removal events, rejecting empty or truncated inotify reads."""
+    if type(data) is bytes and len(data) <= 65536:
+        try:
+            functions = native_metrics._load()
+            function = None if functions is None else functions.get("ccc_inotify_removed")
+            if function is not None:
+                result = function(data, len(data))
+                if type(result) is int and result in (0, 1):
+                    return bool(result)
+        except Exception:
+            pass
+    return _removed_python(data)
+
+
+def _removed_python(data: bytes) -> bool:
+    """Preserve legacy parsing and its error messages for every fallback."""
     size = len(data)
     if size == 0:
         raise ValueError("Empty inotify read")
