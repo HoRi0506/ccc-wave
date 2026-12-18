@@ -59,6 +59,7 @@ _SCALAR_ARITY = {
     "ccc_diagnostic": 2,
 }
 _OPTIONAL_SCALAR_ARITY = {
+    "ccc_fork_delta": 7,
     "ccc_handoff": 3,
     "ccc_child_grace": 4,
     "ccc_exit_register": 3,

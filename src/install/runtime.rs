@@ -17,7 +17,7 @@ mod installer;
 #[cfg(target_os = "linux")]
 const ARCHIVE: &[u8] = include_bytes!(env!("CCC_LINUX_ARCHIVE"));
 #[cfg(not(target_os = "linux"))]
-const ARCHIVE: &[u8] = include_bytes!("../runtime/runtime.tar.gz");
+const ARCHIVE: &[u8] = include_bytes!("../../runtime/runtime.tar.gz");
 
 struct Stage(PathBuf);
 impl Drop for Stage {

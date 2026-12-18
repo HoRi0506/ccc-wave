@@ -6,7 +6,13 @@ import json
 import threading
 import time
 
+try:
+    import native_metrics
+except ImportError:
+    native_metrics = None
+
 _FIELDS = ('input_tokens', 'cached_input_tokens', 'output_tokens')
+_I64_MAX = 2 ** 63 - 1
 _parents = OrderedDict()
 _lock = threading.Lock()
 
@@ -44,6 +50,29 @@ def _counts(raw):
     return result if completed == 1 else None
 
 
+def _valid_delta(delta):
+    return (all(type(value) is int for value in delta)
+            and delta[0] > 0 and delta[2] > 0
+            and 0 <= delta[1] <= delta[0])
+
+
+def _delta(parent, child):
+    if native_metrics is not None and all(
+            type(value) is int and 0 <= value <= _I64_MAX
+            for value in parent + child):
+        try:
+            proposed = tuple(native_metrics.call(
+                'ccc_fork_delta', *parent, *child, index) for index in range(3))
+            if (_valid_delta(proposed)
+                    and tuple(base + change for base, change
+                              in zip(parent, proposed)) == child):
+                return proposed
+        except Exception:
+            pass
+    delta = tuple(value - base for value, base in zip(child, parent))
+    return delta if _valid_delta(delta) else None
+
+
 def incremental(raw, session, parent):
     """Consume one parent baseline and return only validated turn counters."""
     identity = session if parent is None else parent
@@ -64,8 +93,8 @@ def incremental(raw, session, parent):
             return raw
         if previous is None:
             return None
-        delta = tuple(child - base for child, base in zip(counts, previous[1]))
-        if delta[0] <= 0 or delta[2] <= 0 or not 0 <= delta[1] <= delta[0]:
+        delta = _delta(previous[1], counts)
+        if delta is None:
             return None
         event = dict(type='turn.completed', usage=dict(zip(_FIELDS, delta)))
         return json.dumps(event, separators=(',', ':')).encode('utf-8')

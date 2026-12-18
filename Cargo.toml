@@ -7,7 +7,7 @@ license = "MIT"
 description = "Install and run Codex CLI Captain skills and the local workflow dashboard on Apple Silicon Macs"
 repository = "https://github.com/HoRi0506/ccc-wave"
 readme = "README.md"
-include = ["src/*.rs", "Cargo.toml", "Cargo.lock", "README.md", "LICENSE", "runtime/runtime.tar.gz", "docs/licenses/THIRD_PARTY.txt"]
+include = ["src/**/*.rs", "Cargo.toml", "Cargo.lock", "README.md", "LICENSE", "runtime/runtime.tar.gz", "docs/licenses/THIRD_PARTY.txt"]
 
 [profile.release]
 strip = true

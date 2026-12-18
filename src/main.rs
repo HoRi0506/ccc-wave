@@ -1,8 +1,13 @@
 //! Local installer and command gateway. No build script or network bootstrap.
+#[path = "cli/args.rs"]
 mod args;
+#[path = "diagnostics/doctor.rs"]
 mod doctor;
+#[path = "logging/mod.rs"]
 mod logging;
+#[path = "install/runtime.rs"]
 mod runtime;
+#[path = "setup/setup_health.rs"]
 mod setup_health;
 
 use args::Action;

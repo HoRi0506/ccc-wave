@@ -1,23 +1,45 @@
+#[path = "monitor/child_exit.rs"]
 mod child_exit;
+#[path = "usage/counters.rs"]
 mod counters;
+#[path = "dashboard/dashboard.rs"]
 mod dashboard;
+#[path = "monitor/directory_watch.rs"]
 mod directory_watch;
+#[path = "workflow/discovery.rs"]
 mod discovery;
+#[path = "workflow/execution.rs"]
 mod execution;
+#[path = "monitor/exit_registration.rs"]
 mod exit_registration;
+#[path = "monitor/exit_wait.rs"]
 mod exit_wait;
+#[path = "usage/fork_delta.rs"]
+mod fork_delta;
 #[cfg(unix)]
+#[path = "monitor/group_probe.rs"]
 mod group_probe;
+#[path = "dashboard/handoff.rs"]
 mod handoff;
+#[path = "monitor/inotify.rs"]
 mod inotify;
+#[path = "workflow/planning.rs"]
 mod planning;
+#[path = "monitor/poll_event.rs"]
 mod poll_event;
+#[path = "usage/pricing.rs"]
 mod pricing;
+#[path = "workflow/recovery.rs"]
 mod recovery;
+#[path = "dashboard/session_listing.rs"]
 mod session_listing;
+#[path = "setup/setup_checks.rs"]
 mod setup_checks;
+#[path = "setup/setup_ready.rs"]
 mod setup_ready;
+#[path = "dashboard/status.rs"]
 mod status;
+#[path = "dashboard/viewer_busy.rs"]
 mod viewer_busy;
 
 #[unsafe(no_mangle)]
@@ -83,6 +105,28 @@ pub extern "C" fn ccc_cost(
     hour: i64,
 ) -> i64 {
     pricing::cost(model, total, cached, output, write, hour)
+}
+
+/// Return a validated fork delta at index 0/1/2, or -1 for invalid input.
+#[unsafe(no_mangle)]
+pub extern "C" fn ccc_fork_delta(
+    parent_input: i64,
+    parent_cached: i64,
+    parent_output: i64,
+    child_input: i64,
+    child_cached: i64,
+    child_output: i64,
+    index: i64,
+) -> i64 {
+    fork_delta::delta(
+        parent_input,
+        parent_cached,
+        parent_output,
+        child_input,
+        child_cached,
+        child_output,
+        index,
+    )
 }
 
 /// Initialize Linux inotify (`fd == -1`) or add a directory watch.
@@ -192,43 +236,4 @@ pub extern "C" fn ccc_poll_event(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn exported_abi_delegates() {
-        assert_eq!(ccc_version(), 1);
-        #[cfg(unix)]
-        assert_eq!(ccc_group_exists(1), -1);
-        assert_eq!(ccc_child_grace(1, 1, 1, 0), 10);
-        assert_eq!(ccc_exit_register(-2, 2, 1), -1);
-        assert_eq!(ccc_exit_release(0), -1);
-        assert_eq!(ccc_exit_wait(-2, -1, -1), -1);
-        assert_eq!(ccc_exit_many(-2, 2, 3, 4, -1, -1, -1, -1, -1), -1);
-        assert_eq!(ccc_cost(1, 1, 0, 0, 0, 0), 20);
-        assert_eq!(ccc_setup_checks(1, 1, 1, 7, 7), 3);
-        assert_eq!(ccc_setup_checks(1, 1, 1, 7, 5), 1);
-        assert_eq!(ccc_setup_checks(1, 1, 0, 7, 7), 0);
-        assert_eq!(ccc_setup_checks(1, 1, 1, 8, 7), -1);
-        assert_eq!(ccc_setup_ready(1, 1, 1, 1), 0);
-        assert_eq!(ccc_setup_ready(1, 1, 1, 2), 0);
-        assert_eq!(ccc_setup_ready(1, 1, 0, 1), 1);
-        assert_eq!(ccc_setup_ready(1, 1, 1, 3), 1);
-        assert_eq!(ccc_cache(1, 0, -2), 2);
-        assert_eq!(ccc_state(7), 4);
-        assert_eq!(ccc_viewer_busy(1, 0, 1), 1);
-        assert_eq!(ccc_viewer_busy(0, 1, 1), 0);
-        assert_eq!(ccc_viewer_busy(1, -1, 0), -1);
-        let row = [1, 2, 0, 0];
-        // SAFETY: The array contains one complete initialized row.
-        assert_eq!(unsafe { ccc_sum(1, 1, row.as_ptr()) }, 2);
-        let packed = b"00000000000000010000000000000001";
-        // SAFETY: The array holds exactly two packed 16-byte aliases.
-        assert_eq!(unsafe { ccc_session_listing(packed.as_ptr(), 32, 1, 0) }, 1);
-        // SAFETY: A null pointer is rejected before any read.
-        assert_eq!(
-            unsafe { ccc_session_listing(std::ptr::null(), 16, 0, 0) },
-            -1
-        );
-    }
-}
+mod tests;
