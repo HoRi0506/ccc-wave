@@ -1,7 +1,10 @@
 """Replay synthetic usage against the committed, isolated runtime payload."""
 
+import importlib.util
+import os
 import platform
 from pathlib import Path
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -23,11 +26,34 @@ SCRIPT_PATHS = (
     "payload/examples/managed_repair/transport.py",
 )
 DYLIB_PATH = "payload/target/ccc-shared/libccc_metrics.dylib"
+LINUX_LIBRARY_PATH = "payload/target/ccc-shared/libccc_metrics.so"
 INSTALL_NAME = "@rpath/libccc_metrics.dylib"
+
+
+def _linux_library(repository, arch):
+    spec = importlib.util.spec_from_file_location(
+        "_installed_usage_metrics_build",
+        repository / "tools/packaging/metrics_build.py",
+    )
+    if spec is None or spec.loader is None:
+        raise ImportError("Cannot load repository metrics_build.py")
+    module = importlib.util.module_from_spec(spec)
+    previous = sys.modules.get(spec.name)
+    sys.modules[spec.name] = module
+    try:
+        spec.loader.exec_module(module)
+        return module.linux_library(arch)
+    finally:
+        if previous is None:
+            sys.modules.pop(spec.name, None)
+        else:
+            sys.modules[spec.name] = previous
+
 
 CHILD = textwrap.dedent(
     r'''
     from pathlib import Path
+    import ctypes
     import json
     import sys
     import unittest
@@ -55,6 +81,11 @@ CHILD = textwrap.dedent(
         names.update(getattr(value, "__name__", None) for value in loaded.values())
         check.assertIn("ccc_usage_input", names)
         check.assertIn("ccc_report_pairs", names)
+        if sys.platform.startswith("linux"):
+            usage_input = loaded["ccc_usage_input"]
+            usage_input.argtypes = [ctypes.c_int64] * 3
+            usage_input.restype = ctypes.c_int64
+            check.assertEqual(usage_input(10, 3, 4), 17)
     else:
         check.assertIsNone(native_metrics._load())
 
@@ -139,19 +170,34 @@ class InstalledUsageTests(unittest.TestCase):
             "exec",
         )
 
-        require_native = (
-            sys.platform == "darwin"
-            and platform.machine().lower() in {"arm64", "aarch64"}
+        machine = platform.machine().lower()
+        darwin_native = (
+            sys.platform == "darwin" and machine in {"arm64", "aarch64"}
         )
+        linux_native = (
+            sys.platform.startswith("linux")
+            and machine in {"x86_64", "amd64", "aarch64", "arm64"}
+        )
+        if linux_native and shutil.which("rustc") is None:
+            if os.environ.get("CI", "").lower() == "true":
+                self.fail("rustc is required for installed usage replay on Linux CI")
+            linux_native = False
+        require_native = darwin_native or linux_native
         with tempfile.TemporaryDirectory(prefix="installed-usage-") as temporary:
             root = Path(temporary).resolve()
-            paths = SCRIPT_PATHS + ((DYLIB_PATH,) if require_native else ())
+            paths = SCRIPT_PATHS + ((DYLIB_PATH,) if darwin_native else ())
             for relative in paths:
                 destination = root / relative
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 destination.write_bytes(contents[relative])
 
-            if require_native:
+            if linux_native:
+                arch = "arm64" if machine in {"aarch64", "arm64"} else "x86_64"
+                destination = root / LINUX_LIBRARY_PATH
+                destination.parent.mkdir(parents=True, exist_ok=True)
+                destination.write_bytes(_linux_library(repository, arch))
+
+            if darwin_native:
                 result = subprocess.run(
                     ["otool", "-D", str(root / DYLIB_PATH)],
                     check=True,

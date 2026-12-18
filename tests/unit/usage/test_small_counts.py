@@ -1,4 +1,4 @@
-"""Tiny owned buffers and batch dispatch using real ctypes layouts."""
+"""Owned buffers and batch dispatch using real ctypes layouts."""
 
 import ctypes
 from pathlib import Path
@@ -43,11 +43,11 @@ class SmallCountsTests(unittest.TestCase):
             self.valid_rows, self.valid_array, self.scalar,
         )
 
-    def test_tiny_buffers_have_exact_cells_and_use_batch_dispatch(self):
+    def test_nonempty_buffers_have_exact_cells_and_use_batch_dispatch(self):
         source = [(-(2 ** 63), 2 ** 63 - 1, -1, 0), (5, 6, 7, 8)]
-        for count in (1, 2):
+        for count in (1, 2, 3, 16, 63, 64):
             with self.subTest(count=count):
-                rows = source[:count]
+                rows = source[:1] + [source[1]] * (count - 1)
                 original = list(rows)
                 self.native.reset_mock()
                 self.valid_array.reset_mock()
@@ -69,9 +69,10 @@ class SmallCountsTests(unittest.TestCase):
         self.valid_rows.assert_not_called()
         self.scalar.assert_not_called()
 
-    def test_invalid_late_tiny_row_is_rejected_before_native_calls(self):
+    def test_invalid_late_row_is_rejected_before_native_calls(self):
         invalid_rows = [
             (1, 2, 3, True),
+            (1, 2, 3, False),
             (1, 2, 3, 2 ** 63),
             (1, 2, 3, -(2 ** 63) - 1),
             (1, 2, 3, IntSubclass(4)),
@@ -79,18 +80,19 @@ class SmallCountsTests(unittest.TestCase):
             TupleSubclass((1, 2, 3, 4)),
             (1, 2, 3),
         ]
-        for invalid in invalid_rows:
-            with self.subTest(row=invalid):
-                rows = [(1, 2, 3, 4), invalid]
-                original = list(rows)
-                self.assertIsNone(self.sum_rows(rows, (0, 2)))
-                self.assertEqual(rows, original)
+        for count in (2, 3, 16, 63):
+            for invalid in invalid_rows:
+                with self.subTest(count=count, row=invalid):
+                    rows = [(1, 2, 3, 4)] * (count - 1) + [invalid]
+                    original = list(rows)
+                    self.assertIsNone(self.sum_rows(rows, (0, 2)))
+                    self.assertEqual(rows, original)
         self.valid_rows.assert_not_called()
         self.valid_array.assert_not_called()
         self.native.assert_not_called()
         self.scalar.assert_not_called()
 
-    def test_middle_rows_keep_validator_and_large_rows_keep_packer(self):
+    def test_middle_and_large_rows_use_one_validated_pack(self):
         for count in (3, 16, 63, 64):
             with self.subTest(count=count):
                 self.valid_rows.reset_mock()
@@ -102,12 +104,25 @@ class SmallCountsTests(unittest.TestCase):
                         rows, count, ctypes, self.valid_rows
                     )
                 self.assertEqual(list(array), [1, 2, 3, 4] * count)
-                if count < 64:
-                    self.valid_rows.assert_called_once_with(rows)
-                    pack.assert_not_called()
-                else:
-                    self.valid_rows.assert_not_called()
-                    pack.assert_called_once_with(rows, count, ctypes)
+                self.valid_rows.assert_not_called()
+                pack.assert_called_once_with(rows, count, ctypes)
+
+    def test_zero_rows_keep_validator_and_empty_buffer(self):
+        rows = []
+        with mock.patch.object(batch_counts, "pack_rows") as pack:
+            array = batch_counts.prepare_rows(rows, 0, ctypes, self.valid_rows)
+            self.valid_rows.assert_called_once_with(rows)
+            self.assertIsInstance(array, ctypes.Array)
+            self.assertIs(type(array)._type_, ctypes.c_int64)
+            self.assertEqual(list(array), [])
+            self.assertEqual(ctypes.sizeof(array), 0)
+            self.valid_rows.reset_mock()
+            self.valid_rows.return_value = False
+            self.assertIsNone(batch_counts.prepare_rows(
+                rows, 0, ctypes, self.valid_rows
+            ))
+            self.valid_rows.assert_called_once_with(rows)
+        pack.assert_not_called()
 
     def test_tiny_buffer_still_requires_array_validation(self):
         self.valid_array.return_value = False
@@ -168,21 +183,24 @@ class SmallCountsTests(unittest.TestCase):
 
     def test_patched_batch_failure_uses_scalar_calls(self):
         rows = [(1, 2, 3, 4), (5, 6, 7, 8)]
-        for failure in (None, RuntimeError("batch unavailable")):
-            with self.subTest(failure=failure):
-                self.scalar.reset_mock()
-                with mock.patch.object(
-                    batch_counts, "sum_columns", return_value=None,
-                    side_effect=failure,
-                ) as columns:
-                    self.assertEqual(self.sum_rows(rows, (0, 2)), (11, 33))
-                columns.assert_called_once()
-                calls = self.scalar.call_args_list
-                self.assertEqual([call.args[:3] for call in calls], [
-                    ("ccc_sum", 0, 2), ("ccc_sum", 2, 2),
-                ])
-                self.assertIs(calls[0].args[3], calls[1].args[3])
-                self.assertEqual(list(calls[0].args[3]), [1, 2, 3, 4, 5, 6, 7, 8])
+        for count in (2, 3, 16, 63):
+            source = [rows[index % 2] for index in range(count)]
+            for failure in (None, RuntimeError("batch unavailable")):
+                with self.subTest(count=count, failure=failure):
+                    self.scalar.reset_mock()
+                    with mock.patch.object(
+                        batch_counts, "sum_columns", return_value=None,
+                        side_effect=failure,
+                    ) as columns:
+                        self.assertEqual(self.sum_rows(source, (0, 2)), (11, 33))
+                    columns.assert_called_once()
+                    calls = self.scalar.call_args_list
+                    self.assertEqual([call.args[:3] for call in calls], [
+                        ("ccc_sum", 0, count), ("ccc_sum", 2, count),
+                    ])
+                    self.assertIs(calls[0].args[3], calls[1].args[3])
+                    self.assertEqual(list(calls[0].args[3]),
+                                     [cell for row in source for cell in row])
         self.native.assert_not_called()
 
     def test_legacy_iterable_fields_preserve_scalar_order_and_duplicates(self):

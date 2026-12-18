@@ -42,8 +42,8 @@ def pack_rows(rows, row_count, ctypes):
 
 
 def prepare_rows(rows, row_count, ctypes, valid_rows):
-    """Pack tiny and large inputs directly; retain validation for 3..63 rows."""
-    if 1 <= row_count <= 2 or row_count >= 64:
+    """Pack nonempty inputs directly; retain validation for zero rows."""
+    if row_count > 0:
         return pack_rows(rows, row_count, ctypes)
     if not valid_rows(rows):
         return None
@@ -86,7 +86,21 @@ def sum_rows(rows, fields, row_count, ctypes, load, valid_rows, valid_array, cal
 
 
 def bind(library, functions, ctypes):
-    """Bind each optional export independently using the same four-cell ABI."""
+    """Bind each optional export independently with its own return ABI."""
+    try:
+        function = getattr(library, "ccc_cache_detail", None)
+        if function is not None:
+            class CacheDetail(ctypes.Structure):
+                _fields_ = [
+                    ("state", ctypes.c_int64),
+                    ("uncached", ctypes.c_int64),
+                    ("fresh", ctypes.c_int64),
+                ]
+            function.argtypes = [ctypes.c_int64, ctypes.c_int64, ctypes.c_int64]
+            function.restype = CacheDetail
+            functions["ccc_cache_detail"] = function
+    except Exception:
+        pass
     try:
         class Counts(ctypes.Structure):
             _fields_ = [
