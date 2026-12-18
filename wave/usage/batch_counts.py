@@ -1,7 +1,86 @@
-"""Optional struct-returning counts export, used only by the ctypes adapter."""
+"""Optional struct-returning counts export and owned ctypes row buffers."""
+
+import struct
 
 _SYMBOL = "ccc_sum_batch"
 _COUNT_LIMIT = 10 ** 12
+_ROW_STRUCT = struct.Struct('=qqqq')
+
+
+def pack_rows(rows, row_count, ctypes):
+    """Validate and pack rows directly into one owned c_int64 array.
+
+    The count is a snapshot supplied by the adapter. Both the number packed
+    and the final list length must match it before the buffer can be used.
+    """
+    if type(rows) is not list or type(row_count) is not int:
+        return None
+    if not 0 <= row_count <= 2 ** 63 - 1 or len(rows) != row_count:
+        return None
+    try:
+        if ctypes.sizeof(ctypes.c_int64) != 8:
+            return None
+        array = (ctypes.c_int64 * (row_count * 4))()
+        pack_into = _ROW_STRUCT.pack_into
+        packed = 0
+        for row in rows:
+            if packed >= row_count or type(row) is not tuple or len(row) != 4:
+                return None
+            first, second, third, fourth = row
+            if (type(first) is not int or type(second) is not int
+                    or type(third) is not int or type(fourth) is not int):
+                return None
+            pack_into(array, packed * 32, first, second, third, fourth)
+            packed += 1
+        if packed != row_count or len(rows) != row_count:
+            return None
+        return array
+    except (struct.error, TypeError, ValueError, OverflowError, MemoryError):
+        return None
+
+
+def prepare_rows(rows, row_count, ctypes, valid_rows):
+    """Keep the small-list fast path and fuse large-list validation with packing."""
+    if row_count >= 64:
+        return pack_rows(rows, row_count, ctypes)
+    if not valid_rows(rows):
+        return None
+    cells = [cell for row in rows for cell in row]
+    if len(cells) != row_count * 4 or len(rows) != row_count:
+        return None
+    return (ctypes.c_int64 * len(cells))(*cells)
+
+
+def _sum_scalar(rows, fields, row_count, array, call):
+    """Retain the owned buffer and check list size before each scalar call."""
+    results = []
+    for field in fields:
+        if len(rows) != row_count:
+            return None
+        result = call("ccc_sum", field, row_count, array)
+        if result is None:
+            return None
+        results.append(result)
+    return tuple(results)
+
+
+def sum_rows(rows, fields, row_count, ctypes, load, valid_rows, valid_array, call):
+    """Prepare one owned buffer and borrow it for synchronous native calls."""
+    functions = load()
+    if functions is None:
+        return None
+    array = prepare_rows(rows, row_count, ctypes, valid_rows)
+    if array is None or not valid_array(array, row_count):
+        return None
+    if len(rows) != row_count:
+        return None
+    try:
+        results = sum_columns(functions, fields, row_count, array)
+    except Exception:
+        results = None
+    if results is not None:
+        return results
+    return _sum_scalar(rows, fields, row_count, array, call)
 
 
 def bind(library, functions, ctypes):

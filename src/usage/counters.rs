@@ -47,10 +47,9 @@ fn accumulate(total: i64, field: usize, row: &[i64]) -> i64 {
         _ => {}
     }
     if value > MAX_COUNT - total {
-        -1
-    } else {
-        total + value
+        return -1;
     }
+    total + value
 }
 
 /// Sums a selected field, checking only that field's row dependencies.
@@ -86,19 +85,28 @@ pub unsafe fn sum(field: i64, n: i64, ptr: *const i64) -> i64 {
 /// concurrent mutation for the duration of the call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn ccc_sum_batch(n: i64, ptr: *const i64) -> BatchCounts {
+    let mut totals = [-1; ROW_WIDTH];
     // SAFETY: The allocation and contents are guaranteed by the caller.
-    let totals = match unsafe { checked_rows(n, ptr) } {
-        Some(cells) => {
-            let mut totals = [0; ROW_WIDTH];
-            for row in cells.chunks_exact(ROW_WIDTH) {
-                for (field, total) in totals.iter_mut().enumerate() {
-                    *total = accumulate(*total, field, row);
-                }
+    if let Some(cells) = unsafe { checked_rows(n, ptr) } {
+        totals = [0; ROW_WIDTH];
+        for row in cells.chunks_exact(ROW_WIDTH) {
+            if totals[0] >= 0 {
+                totals[0] = accumulate(totals[0], 0, row);
             }
-            totals
+            if totals[1] >= 0 {
+                totals[1] = accumulate(totals[1], 1, row);
+            }
+            if totals[2] >= 0 {
+                totals[2] = accumulate(totals[2], 2, row);
+            }
+            if totals[3] >= 0 {
+                totals[3] = accumulate(totals[3], 3, row);
+            }
+            if totals == [-1; ROW_WIDTH] {
+                break;
+            }
         }
-        None => [-1; ROW_WIDTH],
-    };
+    }
     BatchCounts {
         input: totals[0],
         output: totals[1],
@@ -193,6 +201,14 @@ mod tests {
             batch_rows(&[[MAX_COUNT, MAX_COUNT, 0, MAX_COUNT], [1, 0, 1, 0]]),
             [-1, MAX_COUNT, 1, MAX_COUNT]
         );
+    }
+
+    #[test]
+    fn batch_matches_scalar_for_large_absent_written_batches() {
+        for tail in [[3, 2, 1, -2], [MAX_COUNT, 0, 0, -2], [3, 2, 4, -2]] {
+            let rows = [vec![[3, 2, 1, -2]; 16_384], vec![tail]].concat();
+            assert_eq!(batch_rows(&rows), [0, 1, 2, 3].map(|f| sum_rows(f, &rows)));
+        }
     }
 
     #[test]

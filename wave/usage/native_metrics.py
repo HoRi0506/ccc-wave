@@ -230,18 +230,21 @@ def sum_columns(rows, fields):
     """
     if _ctypes is None or type(rows) is not list or not rows:
         return None
+    row_count = len(rows)
+    sum_rows = getattr(_batch_counts, "sum_rows", None)
+    if sum_rows is not None:
+        return sum_rows(
+            rows, fields, row_count, _ctypes, _load, _valid_rows, _is_row_array, call)
     if not _valid_rows(rows) or _load() is None:
         return None
     cells = [cell for row in rows for cell in row]
+    if len(cells) != row_count * _ROW_WIDTH or len(rows) != row_count:
+        return None
     array = (_ctypes.c_int64 * len(cells))(*cells)
-    if _batch_counts is not None:
-        try:
-            results = _batch_counts.sum_columns(_load(), fields, len(rows), array)
-        except Exception:
-            results = None
-        if results is not None:
-            return results
-    results = tuple(call(_SUM, field, len(rows), array) for field in fields)
+    if not _is_row_array(array, row_count):
+        return None
+    results = tuple(call(_SUM, field, row_count, array)
+                    if len(rows) == row_count else None for field in fields)
     if any(result is None for result in results):
         return None
     return results
