@@ -10,6 +10,19 @@ except Exception:
 
 PROVIDERS = ("codex", "claude")
 LIMIT = 10 ** 12
+_CHUNK_SIZE = 256
+
+
+class _ProviderSlots:
+    """Repeatable provider access without copying slots from the original rows."""
+
+    def __init__(self, rows, index):
+        self.rows = rows
+        self.index = index
+
+    def __iter__(self):
+        for summary in self.rows:
+            yield summary[self.index]
 
 
 def _is_count(value):
@@ -41,10 +54,27 @@ def _summarize_python(slots):
     return dict(input=total_input, cached=total_cached, percent=percent)
 
 
+def _sum_chunk(rows, totals):
+    result = native_metrics.sum_columns(rows, (0, 2))
+    if type(result) is not tuple or len(result) != 2:
+        return None
+    total_input, total_cached = result
+    if not _is_count(total_input) or not _is_count(total_cached):
+        return None
+    if total_cached > total_input:
+        return None
+    combined = (totals[0] + total_input, totals[1] + total_cached)
+    if not all(_is_count(value) for value in combined):
+        return None
+    return combined
+
+
 def _native_totals(slots):
     if native_metrics is None or native_metrics.available() is not True:
         return None
     native_rows = []
+    totals = (0, 0)
+    called = False
     for slot in slots:
         if slot is None:
             continue
@@ -56,17 +86,15 @@ def _native_totals(slots):
         native_rows.append((
             native_metrics.count(total), -1, native_metrics.count(cached), -2
         ))
-    if not native_rows:
-        return None
-    result = native_metrics.sum_columns(native_rows, (0, 2))
-    if type(result) is not tuple or len(result) != 2:
-        return None
-    total_input, total_cached = result
-    if not _is_count(total_input) or not _is_count(total_cached):
-        return None
-    if total_cached > total_input:
-        return None
-    return result
+        called = True
+        if len(native_rows) == _CHUNK_SIZE:
+            totals = _sum_chunk(native_rows, totals)
+            if totals is None:
+                return None
+            native_rows = []
+    if native_rows:
+        totals = _sum_chunk(native_rows, totals)
+    return totals if called else None
 
 
 def _summarize(slots):
@@ -95,6 +123,6 @@ def cache_report(rows):
         if type(summary) is not list or len(summary) != len(PROVIDERS):
             return empty
     return {
-        name: _summarize([summary[index] for summary in rows])
+        name: _summarize(_ProviderSlots(rows, index))
         for index, name in enumerate(PROVIDERS)
     }

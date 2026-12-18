@@ -3,6 +3,7 @@ import hashlib
 import json
 import os
 import subprocess
+import sys
 import tempfile
 from pathlib import Path
 
@@ -40,6 +41,8 @@ def compile_library(triple=None):
                    '-C', 'panic=abort', '-C', 'strip=symbols'] + remap_args()
         if triple:
             command += ['--target', triple] + linker_args(triple)
+        elif sys.platform == 'darwin':
+            command += ['-C', 'link-arg=-Wl,-install_name,@rpath/libccc_metrics.dylib']
         command += ['-o', str(output), str(SOURCE)]
         subprocess.run(command, check=True, cwd=directory, stdin=subprocess.DEVNULL)
         data = output.read_bytes()

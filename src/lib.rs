@@ -25,6 +25,8 @@ mod group_probe;
 mod handoff;
 #[path = "monitor/inotify.rs"]
 mod inotify;
+#[path = "usage/normalize.rs"]
+mod normalize;
 #[path = "workflow/planning.rs"]
 mod planning;
 #[path = "monitor/poll_event.rs"]
@@ -107,6 +109,11 @@ pub extern "C" fn ccc_cost(
     hour: i64,
 ) -> i64 {
     pricing::cost(model, total, cached, output, write, hour)
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn ccc_usage_input(base: i64, read: i64, write: i64) -> i64 {
+    normalize::input(base, read, write)
 }
 
 /// Return a validated fork delta at index 0/1/2, or -1 for invalid input.

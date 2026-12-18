@@ -69,6 +69,33 @@ def estimate(role, usage):
     return None
 
 
+def normalized_input(provider, base, read, write=None):
+    """Normalize decoded input counts while preserving Python-sized totals."""
+    if provider == 'codex':
+        parts = (base, read)
+        if any(n is not None and (type(n) is not int or n < 0) for n in parts):
+            return None
+        expected = None if base is not None and read is not None and read > base else base
+        written = -1
+    elif provider == 'claude':
+        parts = (base, read, write)
+        if not all(type(n) is int and n >= 0 for n in parts):
+            return None
+        expected = sum(parts)
+        written = write
+    else:
+        return None
+    if call is not None and all(type(n) is int and 0 <= n < 2 ** 63 for n in parts):
+        try:
+            result = call('ccc_usage_input', base, read, written)
+        except Exception:
+            pass
+        else:
+            if type(result) is int and 0 <= result < 2 ** 63 and result == expected:
+                return result
+    return expected
+
+
 def _claude_cache(short, hour, written):
     """Keep Python equality semantics and reject inconsistent native results."""
     expected = hour if short + hour == written else None

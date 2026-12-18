@@ -58,7 +58,7 @@ _OPTIONAL_SCALAR_ARITY = {
     **dict.fromkeys(("ccc_setup_checks", "ccc_poll_event"), 5),
     **dict.fromkeys((
         "ccc_claude_cache", "ccc_handoff", "ccc_exit_register",
-        "ccc_exit_wait", "ccc_viewer_busy",
+        "ccc_exit_wait", "ccc_viewer_busy", "ccc_usage_input",
     ), 3),
 }
 _UNLOADED = object()

@@ -1,11 +1,12 @@
 # CCC 실행 시 Python 사용 경로
 
-기준은 `dev`의 Rust 전환 7단계 대량 집계 최적화와 캐시 보고서 전환 작업이다. 이 문서는 CCC 자체의 실행 경로를 다룬다. 사용자가 선택한 프로젝트의 테스트와 언어 도구는 별도로 관리한다.
+기준은 `dev`의 Rust 전환 7단계 소량 집계와 사용량 정규화 전환 작업이다. 이 문서는 CCC 자체의 실행 경로를 다룬다. 사용자가 선택한 프로젝트의 테스트와 언어 도구는 별도로 관리한다.
 
 | 진입점 | 현재 실행 경로 | Python 사용 |
 | --- | --- | --- |
-| 대량 토큰 전달 | `wave/usage/native_metrics.py` → `batch_counts.py` → `src/usage/counters.rs` | 64행부터 Python이 정수와 행 모양을 검사하면서 Rust 입력 버퍼에 직접 기록한다. Rust는 무효화된 열을 건너뛴다. |
-| 공급자별 캐시 보고서 | `wave/usage/cache_report.py` → `src/usage/counters.rs` | Python이 공급자별 기록을 구분하고 Rust가 입력과 캐시 사용량을 합산한다. 합계가 열별 한도인 10¹²를 넘거나 라이브러리를 사용할 수 없으면 Python으로 계산한다. 백분율 반올림은 Python에 유지한다. |
+| 토큰 전달 | `wave/usage/native_metrics.py` → `batch_counts.py` → `src/usage/counters.rs` | 1~2행과 64행 이상에서 Python이 정수와 행 모양을 검사하면서 Rust 입력 버퍼에 직접 기록한다. Rust는 무효화된 열을 건너뛴다. |
+| 공급자별 캐시 보고서 | `wave/usage/cache_report.py` → `src/usage/counters.rs` | Python이 원본에서 공급자별 기록을 순회하고 Rust가 최대 256개씩 입력과 캐시 사용량을 합산한다. Python이 부분합을 합친다. 합계가 열별 한도인 10¹²를 넘거나 라이브러리를 사용할 수 없으면 Python으로 계산한다. 백분율 반올림은 Python에 유지한다. |
+| 응답의 입력 토큰 정규화 | `perf_observe.py` → `wave/usage/agent_cost.py` → `src/usage/normalize.rs` | Rust가 Codex의 캐시 사용량이 입력량을 초과하는지 검사하고 Claude의 기본 입력·캐시 읽기·쓰기 토큰을 합산한다. Python은 응답 해석과 누락값, 정수 범위 초과, 구버전 호환을 담당하며 전환 검증을 위해 계산 결과를 대조한다. |
 | Claude 캐시 생성량 | `wave/usage/agent_cost.py` → `src/usage/claude_cache.rs` | Python이 응답에서 5분·1시간 기록량을 읽고 Rust가 두 값의 합과 전체 기록량이 일치하는지 검사한다. 기존 라이브러리와 정수 범위 밖의 입력에는 Python 처리를 유지한다. |
 | 토큰 합계와 공급자별 캐시 | `wave/usage/usage_totals.py`, `provider_cache.py` → `batch_counts.py` → `src/usage/counters.rs` | Rust가 한 번에 여러 열을 집계한다. Python은 공급자별 상태와 비용, 적중률 표시를 담당한다. 새 함수가 없으면 열별 계산을 사용하고, 라이브러리를 사용할 수 없으면 Python으로 계산한다. |
 | Codex 수정 작업 사용량 | `wave/usage/fork_usage.py` → `src/usage/fork_delta.rs` | Python이 응답을 읽고 부모 세션의 기준값을 한 번만 사용한다. Rust는 입력·캐시·출력 토큰의 증가분을 계산한다. 범위 밖 정수나 이전 라이브러리, 잘못된 계산 결과에는 기존 Python 계산을 사용한다. |

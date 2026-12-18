@@ -40,8 +40,8 @@ def pack_rows(rows, row_count, ctypes):
 
 
 def prepare_rows(rows, row_count, ctypes, valid_rows):
-    """Keep the small-list fast path and fuse large-list validation with packing."""
-    if row_count >= 64:
+    """Pack tiny and large inputs directly; retain validation for 3..63 rows."""
+    if 1 <= row_count <= 2 or row_count >= 64:
         return pack_rows(rows, row_count, ctypes)
     if not valid_rows(rows):
         return None
@@ -111,10 +111,14 @@ def sum_columns(functions, fields, row_count, array):
     Only exact tuples of two through four exact field indices use batching.
     The adapter retains ownership of the array throughout the synchronous call.
     """
-    if type(fields) is not tuple or not 2 <= len(fields) <= 4:
+    if type(fields) is not tuple:
         return None
-    if any(type(field) is not int or not 0 <= field < 4 for field in fields):
+    field_count = len(fields)
+    if not 2 <= field_count <= 4:
         return None
+    for field in fields:
+        if type(field) is not int or not 0 <= field < 4:
+            return None
     try:
         function = functions.get(_SYMBOL)
         if function is None:
@@ -123,9 +127,20 @@ def sum_columns(functions, fields, row_count, array):
         if type(result) is not function.restype:
             return None
         values = (result.input, result.output, result.cached, result.written)
-        if any(type(value) is not int or not -1 <= value <= _COUNT_LIMIT
-               for value in values):
-            return None
-        return tuple(values[field] for field in fields)
+        for value in values:
+            if type(value) is not int or not -1 <= value <= _COUNT_LIMIT:
+                return None
+        if fields == (0, 1, 2):
+            return (values[0], values[1], values[2])
+        if fields == (0, 2, 3):
+            return (values[0], values[2], values[3])
+        if fields == (0, 2):
+            return (values[0], values[2])
+        if field_count == 2:
+            return (values[fields[0]], values[fields[1]])
+        if field_count == 3:
+            return (values[fields[0]], values[fields[1]], values[fields[2]])
+        return (values[fields[0]], values[fields[1]],
+                values[fields[2]], values[fields[3]])
     except Exception:
         return None
