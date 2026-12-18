@@ -101,15 +101,16 @@ def bind(library, functions, ctypes):
             functions["ccc_cache_detail"] = function
     except Exception:
         pass
-    try:
-        function = getattr(library, "ccc_cost_sum", None)
-        if function is not None:
-            function.argtypes = [
-                ctypes.c_int64, ctypes.c_int64, ctypes.POINTER(ctypes.c_int64)]
-            function.restype = ctypes.c_int64
-            functions["ccc_cost_sum"] = function
-    except Exception:
-        pass
+    for symbol in ("ccc_cost_sum", "ccc_storage_groups"):
+        try:
+            function = getattr(library, symbol, None)
+            if function is not None:
+                function.argtypes = [
+                    ctypes.c_int64, ctypes.c_int64, ctypes.POINTER(ctypes.c_int64)]
+                function.restype = ctypes.c_int64
+                functions[symbol] = function
+        except Exception:
+            continue
     try:
         class Counts(ctypes.Structure):
             _fields_ = [

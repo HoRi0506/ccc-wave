@@ -36,7 +36,7 @@ def accumulate(frame, key, amount):
 
 
 def _native_total(prior, values):
-    """Borrow bounded owned buffers of already validated integers."""
+    """Synchronously sum validated integers using one owned bounded buffer."""
     try:
         import ctypes
         from native_metrics import _load
@@ -44,15 +44,26 @@ def _native_total(prior, values):
         function = functions.get('ccc_cost_sum') if functions is not None else None
         if function is None:
             return None
+        buffer = (ctypes.c_int64 * 256)()
         total = prior
-        for offset in range(0, len(values), 256):
-            chunk = values[offset:offset + 256]
-            array = (ctypes.c_int64 * len(chunk))(*chunk)
-            total = function(total, len(chunk), array)
+        size = 0
+        for value in values:
+            if value is None:
+                continue
+            buffer[size] = value
+            size += 1
+            if size == 256:
+                total = function(total, size, buffer)
+                if type(total) is not int or not -1 <= total <= _COST_LIMIT:
+                    return None
+                if total == -1:
+                    return -1
+                size = 0
+        if size:
+            tail = (ctypes.c_int64 * size).from_buffer(buffer)
+            total = function(total, size, tail)
             if type(total) is not int or not -1 <= total <= _COST_LIMIT:
                 return None
-            if total == -1:
-                return -1
         return total
     except Exception:
         return None
@@ -65,20 +76,33 @@ def previous_total(frame):
     if type(prior) is not int or prior < 0:
         return -1
     costs = pulse.get('costs', [])
-    values = [v for v in costs if v is not None]
-    if any(type(v) is not int or v < 0 for v in values):
-        return -1
-    if pulse.get('measured_cost_calls', len(values)) != frame.get('calls'):
+    # Preserve eager, complete iteration for arbitrary iterables. Plain lists
+    # can be read twice without allocating a filtered copy.
+    plain_list = type(costs) is list
+    values = costs if plain_list else [v for v in costs if v is not None]
+    count = 0
+    bounded = True
+    for value in values:
+        if value is None:
+            continue
+        if type(value) is not int or value < 0:
+            return -1
+        count += 1
+        if value > _COST_LIMIT:
+            bounded = False
+    if pulse.get('measured_cost_calls', count) != frame.get('calls'):
         return -1
     if prior > _COST_LIMIT:
         return -1
-    if not values:
+    if not count:
         return prior
-    if type(costs) is list and all(v <= _COST_LIMIT for v in values):
+    if plain_list and bounded:
         total = _native_total(prior, values)
         if total is not None:
             return total
-    total = prior + sum(values)
+    # Restart from the original prior even after a partially successful native
+    # sum. Filtering here stays lazy for plain lists, including on fallback.
+    total = prior + sum(v for v in values if v is not None)
     return total if total <= _COST_LIMIT else -1
 
 

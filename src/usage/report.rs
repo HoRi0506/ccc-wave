@@ -1,3 +1,6 @@
+#[path = "storage_groups.rs"]
+mod storage_groups;
+
 const LIMIT: i64 = 1_000_000_000_000;
 
 /// Report totals in codex input/cache, claude input/cache order.

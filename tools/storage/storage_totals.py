@@ -1,6 +1,6 @@
 """Summarize local storage without retaining filenames."""
 
-from typing import Dict, Iterable, List, Tuple
+from typing import Dict, Iterable, List, Optional, Tuple
 
 try:
     import native_metrics
@@ -31,12 +31,62 @@ def _sum_batch(rows: List[Tuple[int, int, int, int]]) -> Tuple[int, int]:
     return logical_sum, allocated_sum
 
 
+def _grouped_partials(
+    batches: Dict[str, List[Tuple[int, int, int, int]]],
+) -> Optional[List[Tuple[int, int, int]]]:
+    if native_metrics is None:
+        return None
+    try:
+        functions = native_metrics._load()
+        if not isinstance(functions, dict):
+            return None
+        function = functions.get("ccc_storage_groups")
+        if function is None:
+            return None
+
+        import ctypes
+        import struct
+
+        function.argtypes = [
+            ctypes.c_int64, ctypes.c_int64, ctypes.POINTER(ctypes.c_int64)
+        ]
+        function.restype = ctypes.c_int64
+        row_count = sum(len(rows) for rows in batches.values())
+        buffer = (ctypes.c_int64 * (row_count * 3))()
+        record = struct.Struct("=qqq")
+        offset = 0
+        for group, rows in enumerate(batches.values()):
+            for logical, allocated, _, _ in rows:
+                record.pack_into(buffer, offset, group, logical, allocated)
+                offset += record.size
+        result = function(row_count, len(batches), buffer)
+        if type(result) is not int or result != 1:
+            return None
+        partials = []
+        for group, rows in enumerate(batches.values()):
+            count, logical, allocated = buffer[group * 3:group * 3 + 3]
+            if (
+                count != len(rows)
+                or not 0 <= logical <= _MAX_COUNT
+                or not 0 <= allocated <= _MAX_COUNT
+            ):
+                return None
+            partials.append((count, logical, allocated))
+        return partials
+    except Exception:
+        return None
+
+
 def _flush(
     totals: Dict[str, Tuple[int, int, int]],
     batches: Dict[str, List[Tuple[int, int, int, int]]],
 ) -> None:
-    for category, rows in batches.items():
-        logical, allocated = _sum_batch(rows)
+    partials = _grouped_partials(batches) if len(batches) >= 8 else None
+    for group, (category, rows) in enumerate(batches.items()):
+        if partials is None:
+            logical, allocated = _sum_batch(rows)
+        else:
+            _, logical, allocated = partials[group]
         count, logical_sum, allocated_sum = totals.get(category, (0, 0, 0))
         totals[category] = (count + len(rows), logical_sum + logical, allocated_sum + allocated)
     batches.clear()
@@ -48,6 +98,7 @@ def summarize(rows: Iterable[Tuple[str, int, int]]) -> Dict[str, Tuple[int, int,
     Consumes ``rows`` exactly once, so one-pass iterables such as generators
     are supported. Duplicate rows are counted individually. Native aggregation
     is optional, with at most 256 rows buffered across all categories.
+    Flushes with at least eight categories can use grouped native aggregation.
     Non-integer running totals retain the original per-row arithmetic.
     """
     totals: Dict[str, Tuple[int, int, int]] = {}
