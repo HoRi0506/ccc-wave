@@ -1,6 +1,8 @@
 """Aggregate model estimates for dashboard rows and revisions."""
 from agent_cost import estimate
 
+_COST_LIMIT = 9_000_000_000_000_000
+
 
 def cache_saving(role, usage):
     if not isinstance(role, dict) or not isinstance(usage, dict):
@@ -33,19 +35,51 @@ def accumulate(frame, key, amount):
         costs[index] = (costs[index] or 0)+amount
 
 
+def _native_total(prior, values):
+    """Borrow bounded owned buffers of already validated integers."""
+    try:
+        import ctypes
+        from native_metrics import _load
+        functions = _load()
+        function = functions.get('ccc_cost_sum') if functions is not None else None
+        if function is None:
+            return None
+        total = prior
+        for offset in range(0, len(values), 256):
+            chunk = values[offset:offset + 256]
+            array = (ctypes.c_int64 * len(chunk))(*chunk)
+            total = function(total, len(chunk), array)
+            if type(total) is not int or not -1 <= total <= _COST_LIMIT:
+                return None
+            if total == -1:
+                return -1
+        return total
+    except Exception:
+        return None
+
+
 def previous_total(frame):
     """Only sum complete readings. Never treat an unobserved call as free."""
     pulse = frame.get('pulse') or {}
     prior = pulse.get('prior_cost', 0 if frame.get('revision') == 1 else -1)
     if type(prior) is not int or prior < 0:
         return -1
-    values = [v for v in pulse.get('costs', []) if v is not None]
+    costs = pulse.get('costs', [])
+    values = [v for v in costs if v is not None]
     if any(type(v) is not int or v < 0 for v in values):
         return -1
     if pulse.get('measured_cost_calls', len(values)) != frame.get('calls'):
         return -1
+    if prior > _COST_LIMIT:
+        return -1
+    if not values:
+        return prior
+    if type(costs) is list and all(v <= _COST_LIMIT for v in values):
+        total = _native_total(prior, values)
+        if total is not None:
+            return total
     total = prior + sum(values)
-    return total if total <= 9_000_000_000_000_000 else -1
+    return total if total <= _COST_LIMIT else -1
 
 
 def prior_cost(history, current):

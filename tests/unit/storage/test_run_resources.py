@@ -2,13 +2,16 @@ import fcntl
 import json
 import tempfile
 import unittest
+from copy import deepcopy
 from pathlib import Path
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
 
 from archive_batch import maintain
 from archive_fit import choose
+from cache_writes import write_total
 from rss_tree import tree_rss
-from run_resources import report
+from run_resources import _provider_written, report
 from .test_run_archive import fixture
 
 
@@ -84,3 +87,98 @@ class LocalPolicy(unittest.TestCase):
         del pulse['provider_writes']
         (child/'frame.json').write_text(json.dumps(dict(pulse=pulse)))
         self.assertIsNone(report(self.run)['provider_cache']['claude']['written'])
+
+    def _assert_written(self, providers, writes, index, expected, native=None):
+        original = deepcopy((providers, writes))
+        samples = [dict(input=row[index][0], cached=row[index][1],
+                        cache_write=w[index] if type(w) is list and len(w) == 2 else None)
+                   for row, w in zip(providers, writes) if row[index] is not None]
+        self.assertEqual(write_total(samples), expected)
+        chunks = [samples[start:start + 256] for start in range(0, len(samples), 256)]
+        partials = [write_total(chunk) for chunk in chunks]
+        seen = 0
+
+        def bounded(chunk):
+            nonlocal seen
+            self.assertIs(type(chunk), list)
+            self.assertGreater(len(chunk), 0)
+            self.assertLessEqual(len(chunk), 256)
+            self.assertEqual(chunk, chunks[seen])
+            part = partials[seen]
+            seen += 1
+            return part
+
+        with patch('cache_writes.write_total', side_effect=bounded), \
+                patch.dict('sys.modules', {'native_metrics': native}):
+            self.assertEqual(_provider_written(providers, writes, index), expected)
+        self.assertEqual((providers, writes), original)
+        if expected is not None:
+            self.assertEqual(seen, len(chunks))
+        elif not samples:
+            self.assertEqual(seen, 0)
+
+    def test_provider_written_chunk_sizes(self):
+        for n in (0, 256, 257, 513):
+            providers = [row for _ in range(n)
+                         for row in ([[100,40,0], None], [None, [100,40,0]])]
+            writes = [[2,3] for _ in providers]
+            for index in (0, 1):
+                with self.subTest(n=n, index=index):
+                    native = SimpleNamespace(call=Mock(
+                        side_effect=lambda name, prev, part: prev + part))
+                    self._assert_written(providers, writes, index,
+                                         n * (index + 2) if n else None, native)
+                    self.assertEqual(native.call.call_count, max(0, (n + 255) // 256 - 1))
+                    for args in native.call.call_args_list:
+                        self.assertEqual(args.args[0], 'ccc_merge_count')
+
+    def test_provider_written_missing_last_chunk(self):
+        for n in (256, 257, 513):
+            providers = [[[100,40,0], [100,40,0]] for _ in range(n)]
+            for missing in (None, [0], (0, 0), [None, None]):
+                writes = [[0,0] for _ in providers]
+                writes[-1] = missing
+                for index in (0, 1):
+                    with self.subTest(n=n, missing=missing, index=index):
+                        self._assert_written(providers, writes, index, None)
+
+    def test_provider_written_zero_and_optional_export(self):
+        providers = [[[100,40,0], [100,40,0]] for _ in range(513)]
+        writes = [[0,0] for _ in providers]
+        options = [None, SimpleNamespace(),
+                   SimpleNamespace(call=Mock(side_effect=AttributeError('missing export'))),
+                   SimpleNamespace(call=Mock(side_effect=RuntimeError('unavailable')))]
+        options.extend(SimpleNamespace(call=Mock(return_value=value))
+                       for value in (None, True, 'invalid', -2))
+        for native in options:
+            for index in (0, 1):
+                with self.subTest(native=native, index=index):
+                    self._assert_written(providers, writes, index, 0, native)
+                    self._assert_written(providers, [[2,3] for _ in providers], index,
+                                         513 * (index + 2), native)
+
+    def test_provider_written_limit_and_overflow(self):
+        limit = 10**12
+        providers = [[[limit,0,0], [limit,0,0]] for _ in range(257)]
+        writes = [[0,0] for _ in providers]
+        writes[0] = [limit, limit]
+        for index in (0, 1):
+            self._assert_written(providers, writes, index, limit)
+        writes[-1] = [1,1]
+        for native in (None, SimpleNamespace(call=Mock(return_value=-1))):
+            for index in (0, 1):
+                with self.subTest(native=native, index=index):
+                    self._assert_written(providers, writes, index, None, native)
+        writes[1] = [1,1]
+        for index in (0, 1):
+            self._assert_written(providers, writes, index, None)
+
+    def test_provider_written_zip_and_provider_separation(self):
+        providers = [[[100,40,0], None], [None, [100,40,0]],
+                     [[100,40,0], [100,40,0]]]
+        self._assert_written(providers, [[0,None], [None,3]], 0, 0)
+        self._assert_written(providers, [[0,None], [None,3]], 1, 3)
+        self._assert_written(providers[:2], [[0,None], [None,3], None], 0, 0)
+        self._assert_written([[None, [100,40,0]]], [None], 0, None)
+        self._assert_written(providers, [[0,None], [None,3], [None,0]], 0, None)
+        self._assert_written(providers, [[0,None], [None,3], [None,0]], 1, 3)

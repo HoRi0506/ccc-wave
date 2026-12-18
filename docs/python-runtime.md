@@ -1,6 +1,6 @@
 # CCC 실행 시 Python 사용 경로
 
-기준은 `dev`의 Rust 전환 7단계 캐시 계산과 쓰기량 집계 개선 작업이다. 이 문서는 CCC 자체의 실행 경로를 다룬다. 사용자가 선택한 프로젝트의 테스트와 언어 도구는 별도로 관리한다.
+기준은 `dev`의 Rust 전환 7단계 실행 기록과 비용 및 오프라인 집계 전환 작업이다. 이 문서는 CCC 자체의 실행 경로를 다룬다. 사용자가 선택한 프로젝트의 테스트와 언어 도구는 별도로 관리한다.
 
 | 진입점 | 현재 실행 경로 | Python 사용 |
 | --- | --- | --- |
@@ -8,6 +8,9 @@
 | 캐시 적중률 | `wave/usage/usage_totals.py`, `cache_report.py` → `src/usage/normalize.rs` | Rust가 문자열 변환 없이 Python과 같은 반올림 기준으로 사용량은 소수점 한 자리, 보고서는 두 자리까지 계산한다. 0건이면 미확인이다. 범위를 넘거나 지원하지 않는 경우 Python 계산을 유지한다. |
 | 대량 사용량 요약 | `usage_totals.py` → `src/usage/counters.rs`, `normalize.rs` | 256행을 넘으면 최대 256행씩 넘기고 Rust가 입력·출력·캐시별 부분 합계를 합친다. 잘못된 값이나 상한 초과는 해당 열에만 영향을 준다. 마지막에 전체 적중률을 한 번 계산한다. |
 | 캐시 쓰기량 | `wave/usage/cache_writes.py` → `src/usage/counters.rs`, `normalize.rs` | 256행씩 쓰기량을 집계하고 Rust에서 부분 합계를 합친다. 누락값과 0을 구별하며, 병합 함수를 지원하지 않으면 Python으로 원본을 다시 집계한다. |
+| 실행 기록 | `wave/storage/run_resources.py` → `cache_writes.py`, `src/usage/counters.rs` | 공급자별 쓰기량 입력을 256행씩 만들어 부분 합계를 병합한다. 누락값과 합계 상한은 기존 기준을 따른다. |
+| 이전 판본 비용 | `wave/usage/call_cost.py` → `src/usage/pricing.rs` | 측정 횟수와 정수 범위를 확인한 후 Rust에서 최대 256개씩 합산한다. 비용 0과 미확인(-1)을 구분한다. 구버전에서는 Python으로 계산한다. |
+| 오프라인 도구 | `tools/cache_analysis/cache_usage.py`, `tools/storage/storage_totals.py` → `native_metrics.sum_columns` | 선택적으로 Rust에서 열별 합계를 계산한다. 입력은 한 번만 읽고, 범위를 넘거나 결과가 유효하지 않으면 해당 묶음을 Python에서 계산한다. |
 | 캐시 진단 | `wave/usage/cache_diagnosis.py` → `batch_counts.py` → `src/dashboard/status.rs` | Rust가 캐시 상태, 캐시에서 읽지 않은 입력량과 그중 캐시에 쓰지도 않은 입력량을 함께 계산한다. 쓰기 정보가 없으면 마지막 값은 미확인으로 남긴다. 구형 라이브러리는 기존 상태 함수와 Python 계산을 사용한다. |
 | 공급자별 캐시 보고서 | `wave/usage/cache_report.py` → `wave/usage/batch_counts.py` → `src/usage/report.rs` | 256행부터 Rust가 두 공급자를 함께 집계한다. 한 번에 최대 256행을 전달한다. 짧은 보고서와 이전 라이브러리에서는 공급자별 집계를 사용한다. 누적 한도를 넘으면 Python에서 전체 값을 계산한다. |
 | 응답의 입력 토큰 정규화 | `perf_observe.py` → `wave/usage/agent_cost.py` → `src/usage/normalize.rs` | Codex는 캐시가 입력을 초과하는지 확인한다. Claude는 확인된 Rust 연결에서 기본 입력·캐시 읽기·쓰기 합계를 사용한다. 연결이 없거나 응답을 신뢰할 수 없는 경우, 정수 범위를 벗어난 경우에는 Python으로 계산한다. |
@@ -66,8 +69,12 @@
 
 네이티브 라이브러리를 불러오는 환경에서는 적중률 321,680건을 Python의 `round`와 대조한다. 소수점 한 자리와 두 자리, 작은 입력의 모든 조합, 큰 정수 및 고정된 난수 표본을 포함한다. 합계 상한과 초과, 누락값도 확인한다.
 
+## 오프라인 도구의 선택적 Rust 사용
+
+기존 단독 실행 명령은 그대로 쓸 수 있다. 설치본의 `payload/scripts/wave` 디렉터리를 해당 명령의 `PYTHONPATH`에 포함하면 그 설치본의 Rust 라이브러리를 사용한다. 신뢰하는 설치본만 지정한다. 도구가 라이브러리를 직접 빌드하거나 설치하지 않는다.
+
 ## 다음 전환 순서
 
-1. `wave/storage/run_resources.py`에서 공급자별 쓰기량 입력 목록을 만드는 비용을 측정한다. 원본 목록과 중간 목록을 함께 보관하는 구간을 먼저 줄인다.
-2. `wave/usage/call_cost.py`의 이전 판본 비용 합계를 검토한다. 미확인 호출과 비용 0을 구분하고, 비용 상한이 토큰 상한과 다르므로 별도 경계 시험을 둔다.
-3. `tools/cache_analysis`와 `tools/storage`는 오프라인 분석 경로다. 설치 없이 단독으로 실행하는 사용법과 큰 정수 처리, 한 번만 읽을 수 있는 입력을 보존할 수 있을 때 전환한다.
+1. 실제 설치 묶음에서 이전 판본 비용과 실행 기록의 경계값 비교를 자동화한다.
+2. 오프라인 도구에서 입력 크기와 분류 수에 따른 처리 시간과 메모리를 비교한다.
+3. 측정 결과를 바탕으로 Python과 Rust 사이의 데이터 복사 비용이 큰 경로부터 개선한다.

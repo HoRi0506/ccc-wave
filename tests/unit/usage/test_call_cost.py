@@ -1,3 +1,4 @@
+import ctypes
 import sys
 from copy import deepcopy
 from pathlib import Path
@@ -73,6 +74,73 @@ class CostProjection(TestCase):
             self.assertEqual(prior_cost(history,current),123)
             for key,value in [('id','other'),('session','other'),('revision',3)]:
                 self.assertEqual(prior_cost(history,{**current,key:value}),-1)
+
+    def test_previous_total_native_dispatch(self):
+        from call_cost import previous_total
+        cap = 9_000_000_000_000_000
+        def native(prior, n, array):
+            self.assertTrue(1 <= n <= 256)
+            self.assertIs(array._type_, ctypes.c_int64)
+            sizes.append(n)
+            total = prior + sum(array)
+            return total if total <= cap else -1
+        cases = [
+            ([None,100,None,20], {}, {}, 120, [2]),
+            ([1]*600, {}, dict(prior_cost=3), 603, [256,256,88]),
+            ([1,None], dict(calls=2), {}, -1, []),
+            ([1,None], dict(calls=2), dict(measured_cost_calls=2), 1, [1]),
+            ([1], dict(revision=2), {}, -1, []),
+            ([1], dict(revision=2), dict(prior_cost=5), 6, [1]),
+            ([], {}, dict(prior_cost=cap), cap, []),
+            ([cap], {}, {}, cap, [1]),
+            ([cap,1], {}, {}, -1, [2]),
+            ([cap]*1100, {}, {}, -1, [256]),
+            ([0], {}, dict(prior_cost=cap+1), -1, []),
+            ([10**100], {}, {}, -1, []),
+            ([True], {}, {}, -1, []),
+            ([-1], {}, {}, -1, []),
+            ([1.0], {}, {}, -1, []),
+            ([0], {}, dict(prior_cost=True), -1, []),
+            ([None], dict(calls=1), dict(measured_cost_calls=1), 0, []),
+            ([0], {}, dict(prior_cost=10**100), -1, []),
+        ]
+        for costs, updates, pulse_updates, expected, chunks in cases:
+            with self.subTest(costs=costs, updates=updates, pulse=pulse_updates):
+                sizes = []
+                frame = dict(revision=1, calls=sum(v is not None for v in costs),
+                             pulse=dict(costs=costs))
+                frame.update(updates)
+                frame['pulse'].update(pulse_updates)
+                with patch.dict(sys.modules, native_metrics=SimpleNamespace(
+                        _load=lambda: {'ccc_cost_sum': native})):
+                    self.assertEqual(previous_total(frame), expected)
+                self.assertEqual(sizes, chunks)
+
+    def test_previous_total_native_fallback(self):
+        from call_cost import previous_total
+        cap = 9_000_000_000_000_000
+        frame = dict(revision=2, calls=300,
+                     pulse=dict(prior_cost=3, costs=[1]*300))
+        for result in (None, True, 1.0, -2, cap+1, 'bad', -1):
+            def native(prior, n, array):
+                return prior + sum(array) if n == 256 else result
+            with self.subTest(result=result):
+                with patch.dict(sys.modules, native_metrics=SimpleNamespace(
+                        _load=lambda: {'ccc_cost_sum': native})):
+                    self.assertEqual(previous_total(frame), -1 if result == -1 else 303)
+        def fail(*args):
+            raise RuntimeError('native unavailable')
+        for load in (lambda: None, lambda: {}, fail,
+                     lambda: {'ccc_cost_sum': fail}):
+            with patch.dict(sys.modules, native_metrics=SimpleNamespace(_load=load)):
+                self.assertEqual(previous_total(frame), 303)
+        for costs in ((1,None,2), iter((1,None,2))):
+            frame['pulse']['costs'], frame['calls'] = costs, 2
+            seen = []
+            with patch.dict(sys.modules, native_metrics=SimpleNamespace(
+                    _load=lambda: {'ccc_cost_sum': lambda *args: seen.append(args) or 0})):
+                self.assertEqual(previous_total(frame), 6)
+            self.assertEqual(seen, [])
 
 
 SOL = dict(provider='codex',model='gpt-6.1-sol')

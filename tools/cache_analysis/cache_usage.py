@@ -1,22 +1,17 @@
 # CCC cache analysis
-"""Cache usage summary helpers (pure functions, Python 3.9 stdlib only)."""
+"""Cache usage summary helpers (Python 3.9 stdlib, optional native metrics)."""
+
+try:
+    import native_metrics
+except Exception:
+    native_metrics = None
 
 
-def summarize(rows):
-    """Summarize cache usage rows.
+_MAX_COUNT = 10**12
+_BATCH_SIZE = 256
 
-    Each row is a triple (total input including cache, cache reads, output)
-    of nonnegative ints with cached <= total input. Returns a dict with the
-    summed ``input``, ``cached`` and ``output`` counts, plus ``hit``: the
-    ratio of summed cached to summed input, or None when summed input is 0.
-    """
-    total_input = 0
-    total_cached = 0
-    total_output = 0
-    for total, cached, output in rows:
-        total_input += total
-        total_cached += cached
-        total_output += output
+
+def _summary(total_input, total_cached, total_output):
     hit = None if total_input == 0 else total_cached / total_input
     return {
         "input": total_input,
@@ -24,6 +19,103 @@ def summarize(rows):
         "output": total_output,
         "hit": hit,
     }
+
+
+def _python_totals(rows):
+    total_input = 0
+    total_cached = 0
+    total_output = 0
+    for total, cached, output in rows:
+        total_input += total
+        total_cached += cached
+        total_output += output
+    return total_input, total_cached, total_output
+
+
+def _safe_row(total, cached, output):
+    return (
+        type(total) is int
+        and type(cached) is int
+        and type(output) is int
+        and 0 <= cached <= total <= _MAX_COUNT
+        and 0 <= output <= _MAX_COUNT
+    )
+
+
+def _sum_batch(rows, adapter):
+    """Sum encoded rows, replaying this batch in Python on native failure."""
+    try:
+        result = adapter(rows, (0, 2, 1))
+        if (
+            type(result) is tuple
+            and len(result) == 3
+            and all(type(value) is int and 0 <= value <= _MAX_COUNT
+                    for value in result)
+            and result[1] <= result[0]
+        ):
+            return result
+    except Exception:
+        pass
+    total_input = 0
+    total_cached = 0
+    total_output = 0
+    for total, output, cached, sentinel in rows:
+        total_input += total
+        total_cached += cached
+        total_output += output
+    return total_input, total_cached, total_output
+
+
+def summarize(rows):
+    """Summarize (total input including cache, cache reads, output) rows.
+
+    Return summed ``input``, ``cached`` and ``output`` counts and ``hit``:
+    cached / input, or None for zero input. Optional native metrics batches
+    bounded exact integers; all other arithmetic retains Python semantics.
+    """
+    try:
+        adapter = native_metrics.sum_columns
+    except Exception:
+        adapter = None
+    if not callable(adapter):
+        return _summary(*_python_totals(rows))
+
+    total_input = 0
+    total_cached = 0
+    total_output = 0
+    batch = []
+    batching = True
+    for total, cached, output in rows:
+        if batching and _safe_row(total, cached, output):
+            batch.append((total, output, cached, -2))
+            if len(batch) == _BATCH_SIZE:
+                partial = _sum_batch(batch, adapter)
+                total_input += partial[0]
+                total_cached += partial[1]
+                total_output += partial[2]
+                batch = []
+            continue
+        if batch:
+            partial = _sum_batch(batch, adapter)
+            total_input += partial[0]
+            total_cached += partial[1]
+            total_output += partial[2]
+            batch = []
+        total_input += total
+        total_cached += cached
+        total_output += output
+        # Once arithmetic produces non-integers, preserve per-row addition
+        # order, including floating-point rounding and custom operations.
+        batching = batching and all(
+            type(value) is int
+            for value in (total_input, total_cached, total_output)
+        )
+    if batch:
+        partial = _sum_batch(batch, adapter)
+        total_input += partial[0]
+        total_cached += partial[1]
+        total_output += partial[2]
+    return _summary(total_input, total_cached, total_output)
 
 
 def _count(value):

@@ -102,6 +102,15 @@ def bind(library, functions, ctypes):
     except Exception:
         pass
     try:
+        function = getattr(library, "ccc_cost_sum", None)
+        if function is not None:
+            function.argtypes = [
+                ctypes.c_int64, ctypes.c_int64, ctypes.POINTER(ctypes.c_int64)]
+            function.restype = ctypes.c_int64
+            functions["ccc_cost_sum"] = function
+    except Exception:
+        pass
+    try:
         class Counts(ctypes.Structure):
             _fields_ = [
                 ("input", ctypes.c_int64),
