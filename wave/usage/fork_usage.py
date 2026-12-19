@@ -11,6 +11,11 @@ try:
 except ImportError:
     native_metrics = None
 
+try:
+    import fork_json
+except ImportError:
+    fork_json = None
+
 _FIELDS = ('input_tokens', 'cached_input_tokens', 'output_tokens')
 _I64_MAX = 2 ** 63 - 1
 _parents = OrderedDict()
@@ -21,7 +26,7 @@ def _reject_constant(value):
     raise ValueError('Invalid JSON constant')
 
 
-def _counts(raw):
+def _python_counts(raw):
     if not isinstance(raw, bytes):
         return None
     result = None
@@ -48,6 +53,23 @@ def _counts(raw):
     except (UnicodeError, ValueError, TypeError, OverflowError, RecursionError):
         return None
     return result if completed == 1 else None
+
+
+def _native_counts(raw):
+    """Validated ccc_fork_json counters for exact bytes, else None (replay)."""
+    if native_metrics is None or fork_json is None or type(raw) is not bytes:
+        return None
+    if not 1 <= len(raw) <= fork_json.MAX_BYTES:
+        return None
+    try:
+        return fork_json.counts(native_metrics._load(), raw)
+    except Exception:
+        return None
+
+
+def _counts(raw):
+    counts = _native_counts(raw)
+    return counts if counts is not None else _python_counts(raw)
 
 
 def _valid_delta(delta):

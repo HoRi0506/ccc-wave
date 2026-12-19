@@ -1,11 +1,4 @@
-"""Single-load ctypes adapter for ccc_metrics (ABI v1).
-
-Only the fixed installed payload/target/ccc-shared library is considered.
-Missing ctypes, unsafe paths, incompatible libraries or required exports
- disable native calls. Optional exports can be absent independently.
-Session/inotify pointer exports are adapter-only; required ccc_sum is
-also available through call().
-"""
+"""Single-load ctypes adapter for fixed ccc_metrics ABI v1; optional exports bind independently."""
 
 import os
 import sys
@@ -26,12 +19,9 @@ except Exception:
 
 ABI_VERSION = 1
 COUNT_LIMIT = 10 ** 12
-_I64_MIN = -(2 ** 63)
-_I64_MAX = 2 ** 63 - 1
-_ROW_WIDTH = 4
-_CELL_BYTES = 8
-_SUM = "ccc_sum"
-_LISTING = "ccc_session_listing"
+_I64_MIN, _I64_MAX = -(2 ** 63), 2 ** 63 - 1
+_ROW_WIDTH, _CELL_BYTES = 4, 8
+_SUM, _LISTING, _FORK_JSON = "ccc_sum", "ccc_session_listing", "ccc_fork_json"
 _SCALAR_ARITY = {
     name: arity
     for arity, names in (
@@ -51,8 +41,7 @@ _SCALAR_ARITY = {
     for name in names
 }
 _OPTIONAL_SCALAR_ARITY = {
-    "ccc_merge_count": 2,
-    "ccc_fork_delta": 7, "ccc_exit_many": 9,
+    "ccc_merge_count": 2, "ccc_fork_delta": 7, "ccc_exit_many": 9,
     **dict.fromkeys(("ccc_exit_release", "ccc_group_exists"), 1),
     **dict.fromkeys(("ccc_child_grace", "ccc_setup_ready"), 4),
     **dict.fromkeys(("ccc_setup_checks", "ccc_poll_event"), 5),
@@ -62,8 +51,7 @@ _OPTIONAL_SCALAR_ARITY = {
     ), 3),
 }
 _UNLOADED = object()
-_lock = threading.Lock()
-_functions = _UNLOADED
+_lock, _functions = threading.Lock(), _UNLOADED
 
 
 def count(value):
@@ -110,6 +98,17 @@ def _bind_inotify(library, functions):
             function.restype = _ctypes.c_int64
             functions[name] = function
 
+def _bind_fork_json(library, functions):
+    """Register optional ccc_fork_json; any failure leaves it absent."""
+    try:
+        if __package__:
+            from . import fork_json
+        else:
+            import fork_json
+        fork_json.bind(library, functions, _ctypes)
+    except Exception:
+        functions.pop(_FORK_JSON, None)
+
 def _bind(library):
     c_int64 = _ctypes.c_int64
     functions = {}
@@ -129,6 +128,7 @@ def _bind(library):
     functions[_SUM] = function
     _bind_listing(library, functions)
     _bind_inotify(library, functions)
+    _bind_fork_json(library, functions)
     if _batch_counts is not None:
         _batch_counts.bind(library, functions, _ctypes)
     return functions

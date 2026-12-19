@@ -1,0 +1,228 @@
+use super::ForkCounts;
+
+// Unsupported input always requests full Python replay. No JSON tree is retained.
+enum Value<'a> {
+    Other,
+    Text(&'a [u8]),
+    Escaped,
+    Number(i64),
+    Object {
+        completed: bool,
+        usage: Option<ForkCounts>,
+        counts: Option<ForkCounts>,
+    },
+}
+
+struct Parser<'a> {
+    bytes: &'a [u8],
+    pos: usize,
+}
+
+impl<'a> Parser<'a> {
+    fn space(&mut self) {
+        while let Some(b' ' | b'\t' | b'\r' | b'\n') = self.bytes.get(self.pos) {
+            self.pos += 1;
+        }
+    }
+
+    fn take(&mut self, byte: u8) -> bool {
+        if self.bytes.get(self.pos) != Some(&byte) {
+            return false;
+        }
+        self.pos += 1;
+        true
+    }
+
+    fn string(&mut self) -> Option<(&'a [u8], bool)> {
+        if !self.take(b'"') {
+            return None;
+        }
+        let start = self.pos;
+        let mut escaped = false;
+        loop {
+            let byte = *self.bytes.get(self.pos)?;
+            self.pos += 1;
+            match byte {
+                b'"' => return Some((&self.bytes[start..self.pos - 1], escaped)),
+                b'\\' => {
+                    escaped = true;
+                    let escape = *self.bytes.get(self.pos)?;
+                    self.pos += 1;
+                    match escape {
+                        b'u' => {
+                            let digits = self.bytes.get(self.pos..self.pos + 4)?;
+                            if !digits.iter().all(u8::is_ascii_hexdigit) {
+                                return None;
+                            }
+                            self.pos += 4;
+                        }
+                        b'"' | b'\\' | b'/' | b'b' | b'f' | b'n' | b'r' | b't' => {}
+                        _ => return None,
+                    }
+                }
+                0..=31 => return None,
+                _ => {}
+            }
+        }
+    }
+
+    fn value(&mut self, depth: usize) -> Option<Value<'a>> {
+        if depth >= 64 {
+            return None;
+        }
+        self.space();
+        match *self.bytes.get(self.pos)? {
+            b'{' => self.object(depth + 1),
+            b'[' => {
+                self.pos += 1;
+                self.space();
+                if !self.take(b']') {
+                    loop {
+                        self.value(depth + 1)?;
+                        self.space();
+                        if self.take(b']') {
+                            break;
+                        }
+                        if !self.take(b',') {
+                            return None;
+                        }
+                        self.space();
+                    }
+                }
+                Some(Value::Other)
+            }
+            b'"' => {
+                let (text, escaped) = self.string()?;
+                Some(if escaped {
+                    Value::Escaped
+                } else {
+                    Value::Text(text)
+                })
+            }
+            b'0'..=b'9' => {
+                let start = self.pos;
+                let mut number = 0i64;
+                while let Some(byte @ b'0'..=b'9') = self.bytes.get(self.pos) {
+                    if self.pos > start && self.bytes[start] == b'0' {
+                        return None;
+                    }
+                    number = number
+                        .checked_mul(10)?
+                        .checked_add(i64::from(*byte - b'0'))?;
+                    self.pos += 1;
+                }
+                Some(Value::Number(number))
+            }
+            _ => {
+                let literal = [b"true".as_slice(), b"false".as_slice(), b"null".as_slice()]
+                    .into_iter()
+                    .find(|literal| self.bytes[self.pos..].starts_with(literal))?;
+                self.pos += literal.len();
+                Some(Value::Other)
+            }
+        }
+    }
+
+    fn object(&mut self, depth: usize) -> Option<Value<'a>> {
+        self.pos += 1;
+        self.space();
+        let mut seen = 0u8;
+        let (mut completed, mut usage, mut input, mut cached, mut output) =
+            (false, None, None, None, None);
+        if !self.take(b'}') {
+            loop {
+                self.space();
+                let (key, escaped) = self.string()?;
+                if escaped {
+                    return None;
+                }
+                self.space();
+                if !self.take(b':') {
+                    return None;
+                }
+                let value = self.value(depth)?;
+                // Reject duplicate relevant names even in unrelated objects.
+                let bit = match key {
+                    b"type" => 1,
+                    b"usage" => 2,
+                    b"input_tokens" => 4,
+                    b"cached_input_tokens" => 8,
+                    b"output_tokens" => 16,
+                    _ => 0,
+                };
+                if seen & bit != 0 {
+                    return None;
+                }
+                seen |= bit;
+                match (key, value) {
+                    (b"type", Value::Text(text)) => completed = text == b"turn.completed",
+                    (b"type", Value::Escaped) => return None,
+                    (b"usage", Value::Object { counts, .. }) => usage = counts,
+                    (b"input_tokens", Value::Number(n)) => input = Some(n),
+                    (b"cached_input_tokens", Value::Number(n)) => cached = Some(n),
+                    (b"output_tokens", Value::Number(n)) => output = Some(n),
+                    (b"input_tokens" | b"cached_input_tokens" | b"output_tokens", _) => {
+                        return None;
+                    }
+                    _ => {}
+                }
+                self.space();
+                if self.take(b'}') {
+                    break;
+                }
+                if !self.take(b',') {
+                    return None;
+                }
+            }
+        }
+        let counts = match (input, cached, output) {
+            (Some(input), Some(cached), Some(output)) if cached <= input => Some(ForkCounts {
+                input,
+                cached,
+                output,
+            }),
+            _ => None,
+        };
+        Some(Value::Object {
+            completed,
+            usage,
+            counts,
+        })
+    }
+}
+
+pub(super) fn parse(bytes: &[u8]) -> Option<ForkCounts> {
+    std::str::from_utf8(bytes).ok()?;
+    let mut result = None;
+    for line in bytes.split(|&byte| byte == b'\n') {
+        let mut parser = Parser {
+            bytes: line,
+            pos: 0,
+        };
+        parser.space();
+        if parser.pos == line.len() {
+            continue;
+        }
+        let value = parser.value(0)?;
+        parser.space();
+        if parser.pos != line.len() {
+            return None;
+        }
+        if let Value::Object {
+            completed: true,
+            usage,
+            ..
+        } = value
+        {
+            if result.is_some() {
+                return None;
+            }
+            result = Some(usage?);
+        }
+    }
+    result
+}
+
+#[cfg(test)]
+#[path = "fork_json_tests.rs"]
+mod tests;

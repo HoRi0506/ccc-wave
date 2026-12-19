@@ -1,3 +1,42 @@
+#[path = "fork_json.rs"]
+mod fork_json;
+
+#[repr(C)]
+pub struct ForkCounts {
+    pub input: i64,
+    pub cached: i64,
+    pub output: i64,
+}
+
+const FORK_JSON_FALLBACK: ForkCounts = ForkCounts {
+    input: -1,
+    cached: -1,
+    output: -1,
+};
+
+/// Returns counts or three -1 values requiring replay of the entire original in Python.
+/// The fallback never authoritatively identifies invalid input.
+///
+/// # Safety
+/// For non-null pointers, accepted lengths, and non-overflowing address ranges,
+/// `ptr` must reference `n` readable bytes in one allocation, without concurrent
+/// mutation, for the duration of this call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ccc_fork_json(n: i64, ptr: *const u8) -> ForkCounts {
+    if ptr.is_null() || !(1..=8_388_608).contains(&n) {
+        return FORK_JSON_FALLBACK;
+    }
+    let Ok(len) = usize::try_from(n) else {
+        return FORK_JSON_FALLBACK;
+    };
+    if len > isize::MAX as usize || ptr.addr().checked_add(len).is_none() {
+        return FORK_JSON_FALLBACK;
+    }
+    // SAFETY: The caller guarantees the allocation and lifetime after these guards.
+    let bytes = unsafe { std::slice::from_raw_parts(ptr, len) };
+    fork_json::parse(bytes).unwrap_or(FORK_JSON_FALLBACK)
+}
+
 pub fn delta(
     parent_input: i64,
     parent_cached: i64,
