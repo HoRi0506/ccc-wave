@@ -98,11 +98,73 @@ def check_rejections(mode, response_decode, cgo_codex, calls):
             )
 
 
+def agent_message(index, phase):
+    item = {"type": "agent_message", "id": "msg_{}".format(index), "text": "text {}".format(index)}
+    if phase is not None:
+        item["phase"] = phase
+    return {"type": "item.completed", "item": item}
+
+
+def build_frames(length, messages):
+    frames = [{"type": "item.completed", "item": {
+        "type": "reasoning", "id": "rs_{}".format(index), "text": "thinking",
+    }} for index in range(length)]
+    frames[0] = {"type": "thread.started", "thread_id": str(uuid.UUID(int=1))}
+    frames[1] = {"type": "turn.started"}
+    frames[-1] = completed()
+    for index, phase in messages:
+        frames[index] = agent_message(index, phase)
+    return frames
+
+
+def selection_cases():
+    """Rows: label, frame length, (index, phase) messages, mask delta, keep list."""
+    rows = [
+        ("phased pair", n, ((2, "commentary"), (n - 2, "final_answer")),
+         int(32 <= n <= 63), False)
+        for n in (31, 32, 63, 64)
+    ]
+    return rows + [
+        ("single final", 32, ((30, "final_answer"),), 0, False),
+        ("unphased pair", 32, ((2, None), (30, None)), 0, True),
+        ("phased triple", 32, ((2, "commentary"), (3, "commentary"),
+                               (30, "final_answer")), 1, False),
+        ("phased quad", 32, ((2, "commentary"), (3, "commentary"), (4, "commentary"),
+                             (30, "final_answer")), 0, False),
+    ]
+
+
+def check_selection(mode, response_decode, cgo_codex, calls):
+    for case, length, messages, delta, keep in selection_cases():
+        frames = build_frames(length, messages)
+        snapshot = list(frames)
+        dropped = {index for index, phase in messages if phase == "commentary"}
+        wanted = [index for index in range(length) if index not in dropped]
+        positions = {id(frame): index for index, frame in enumerate(frames)}
+        before = calls["ccc_phase_drop_mask"] if calls is not None else 0
+        with response_decode.scope():
+            actual = response_decode.select_messages(frames, cgo_codex._final_only)
+        label = "{}: select {} with {} frames".format(mode, case, length)
+        require(isinstance(actual, list), label + ": result is not a list")
+        require(len(frames) == len(snapshot) and all(
+            left is right for left, right in zip(frames, snapshot)
+        ), label + ": input frames were mutated")
+        got = [positions.get(id(frame)) for frame in actual]
+        require(got == wanted, "{}: expected indices {!r}, got {!r}".format(label, wanted, got))
+        if keep:
+            require(actual is frames, label + ": original list identity was not retained")
+        elif dropped:
+            require(actual is not frames, label + ": result reused the input list")
+        if calls is not None:
+            invoked = calls["ccc_phase_drop_mask"] - before
+            require(invoked == delta, "{}: expected mask delta {}, got {}".format(label, delta, invoked))
+
+
 def run_checks(response_decode, native_metrics, perf_observe, cgo_codex):
     loaded = native_metrics._load()
     require(isinstance(loaded, dict), "Native metrics did not load a dictionary")
     original = dict(loaded)
-    required = ("ccc_turn_index", "ccc_reply_diagnostic")
+    required = ("ccc_turn_index", "ccc_reply_diagnostic", "ccc_phase_drop_mask")
     for name in required:
         require(callable(original.get(name)), "Required native function missing: " + name)
 
@@ -122,6 +184,7 @@ def run_checks(response_decode, native_metrics, perf_observe, cgo_codex):
         with mock.patch.object(native_metrics, "_functions", mapping):
             check_tokens(mode, response_decode, perf_observe, observed)
             check_rejections(mode, response_decode, cgo_codex, observed)
+            check_selection(mode, response_decode, cgo_codex, observed)
         print("PASS: " + mode)
 
 

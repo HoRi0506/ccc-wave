@@ -23,6 +23,7 @@ jobs:
           python3 -B -m unittest discover -s tests
           cargo test --locked
           cargo build --release --locked
+          /usr/bin/python3 -B tests/installed/installed_event_summary.py "$PWD/target/release/ccc-wave"
           mkdir -m 700 "$RUNNER_TEMP/test-home"
           HOME="$RUNNER_TEMP/test-home" target/release/ccc-wave setup
       - name: Verify Java semantic navigation and compilation

@@ -36,3 +36,25 @@ jobs:
           export CCC_LINUX_ARCHIVE="$placeholder"
           cargo +stable --version
           cargo +stable test --locked --lib --bins
+      - name: Installed Linux event summary
+        working-directory: ${{ github.workspace }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          made="$(mktemp -d "$RUNNER_TEMP/ccc-installed.XXXXXX")"
+          tmp="$(realpath -e "$made")"
+          chmod 700 "$tmp"
+          mkdir -m 700 "$tmp/home" "$tmp/engine" "$tmp/engine/examples"
+          HOME="$tmp/home" sh install-linux.sh
+          target="$tmp/home/Library/Application Support/CCC/wave/current/target"
+          for src in "$target/ccc-build/debug/ccc-orchestrator" "$target/ccc-build/debug/examples/rust_structure_audit" "$target/ccc-shared/ccc_dashboard"; do
+            test -f "$src" && test ! -L "$src" || { echo "missing or symlinked installed binary: $src" >&2; exit 1; }
+          done
+          cp "$target/ccc-build/debug/ccc-orchestrator" "$tmp/engine/ccc-orchestrator"
+          cp "$target/ccc-build/debug/examples/rust_structure_audit" "$tmp/engine/examples/rust_structure_audit"
+          cp "$target/ccc-shared/ccc_dashboard" "$tmp/engine/examples/ccc_dashboard"
+          export RUSTUP_TOOLCHAIN=stable
+          export CCC_LINUX_ARCHIVE="$tmp/current.tar.gz"
+          python3 -B tools/packaging/linux_bundle.py "$tmp/engine" x86_64 "$CCC_LINUX_ARCHIVE"
+          cargo +stable build --release --locked
+          /usr/bin/python3 -B tests/installed/installed_event_summary.py "$PWD/target/release/ccc-wave"
