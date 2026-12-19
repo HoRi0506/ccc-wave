@@ -3,6 +3,7 @@
 import os
 import sys
 import threading
+from importlib import import_module
 from pathlib import Path
 try:
     import ctypes as _ctypes
@@ -53,7 +54,6 @@ _OPTIONAL_SCALAR_ARITY = {
 _UNLOADED = object()
 _lock, _functions = threading.Lock(), _UNLOADED
 
-
 def count(value):
     """Return value when it is an exact int in 0..10**12, else -1."""
     if type(value) is int and 0 <= value <= COUNT_LIMIT:
@@ -81,33 +81,35 @@ def _safe_library(path):
     except (OSError, ValueError):
         return False
 
-def _bind_listing(library, functions):
-    """Bind the optional pointer export; older libraries simply lack it."""
-    function = getattr(library, _LISTING, None)
-    if function is None:
-        return
-    function.argtypes = [_ctypes.c_char_p] + [_ctypes.c_int64] * 3
-    function.restype = _ctypes.c_int64
-    functions[_LISTING] = function
-
-def _bind_inotify(library, functions):
-    for name, arity in (("ccc_inotify_removed", 2), ("ccc_inotify_watch", 3)):
+def _bind_pointer(library, functions, exports):
+    """Bind optional char-pointer exports; older libraries simply lack them."""
+    for name, arity in exports:
         function = getattr(library, name, None)
         if function is not None:
             function.argtypes = [_ctypes.c_char_p] + [_ctypes.c_int64] * (arity - 1)
             function.restype = _ctypes.c_int64
             functions[name] = function
 
-def _bind_fork_json(library, functions):
-    """Register optional ccc_fork_json; any failure leaves it absent."""
+def _bind_listing(library, functions):
+    _bind_pointer(library, functions, ((_LISTING, 4),))
+
+def _bind_inotify(library, functions):
+    _bind_pointer(library, functions, (("ccc_inotify_removed", 2), ("ccc_inotify_watch", 3)))
+
+def _bind_module(module_name, export, library, functions):
+    """Bind an optional export via sibling module.bind; failure leaves it absent."""
     try:
         if __package__:
-            from . import fork_json
+            module = import_module("." + module_name, __package__)
         else:
-            import fork_json
-        fork_json.bind(library, functions, _ctypes)
+            module = import_module(module_name)
+        module.bind(library, functions, _ctypes)
     except Exception:
-        functions.pop(_FORK_JSON, None)
+        functions.pop(export, None)
+
+def _bind_fork_json(library, functions):
+    """Register optional ccc_fork_json; any failure leaves it absent."""
+    _bind_module("fork_json", _FORK_JSON, library, functions)
 
 def _bind(library):
     c_int64 = _ctypes.c_int64
@@ -129,6 +131,7 @@ def _bind(library):
     _bind_listing(library, functions)
     _bind_inotify(library, functions)
     _bind_fork_json(library, functions)
+    _bind_module("jsonl_lines", "ccc_jsonl_ends", library, functions)
     if _batch_counts is not None:
         _batch_counts.bind(library, functions, _ctypes)
     return functions
@@ -222,12 +225,7 @@ def _valid_rows(rows):
     return True
 
 def sum_columns(rows, fields):
-    """Return a tuple of raw ccc_sum results per field, or None.
-
-    rows is a non-empty list of 4-tuples of i64 cells in the order
-    [input, output, cached, cache_write]. None means the library is
-    unavailable or the rows are malformed; -1 marks an invalid sum.
-    """
+    """Per-field raw ccc_sum (-1 invalid) over [input, output, cached, cache_write] i64 rows, or None."""
     if _ctypes is None or type(rows) is not list or not rows:
         return None
     row_count = len(rows)

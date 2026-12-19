@@ -4,8 +4,17 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from threading import current_thread
 
+try:
+    if __package__:
+        from . import jsonl_lines as _jsonl_lines
+    else:
+        import jsonl_lines as _jsonl_lines
+except Exception:  # optional accelerator; splitlines stays authoritative
+    _jsonl_lines = None
+
 
 _MAX_INPUT_SIZE = 8 * 1024 * 1024
+_NATIVE_MIN_SIZE = 1024 * 1024
 
 
 class _Holder:
@@ -55,6 +64,18 @@ def scope():
         _current.reset(token)
 
 
+def _native_line_ends(raw):
+    """Validated native line ends for eligible bytes, else None (fallback)."""
+    if _jsonl_lines is None or type(raw) is not bytes:
+        return None
+    if not _NATIVE_MIN_SIZE <= len(raw) <= _MAX_INPUT_SIZE:
+        return None
+    try:
+        return _jsonl_lines.line_ends(raw)
+    except Exception:
+        return None
+
+
 def decode(raw, decoder, lines=False):
     """Decode normally, reusing only an eligible exact scoped match."""
     holder = _active_holder()
@@ -65,10 +86,14 @@ def decode(raw, decoder, lines=False):
             return holder.result
         holder.clear()
 
-    result = (
-        [decoder(line) for line in raw.splitlines()]
-        if line_mode else decoder(raw)
-    )
+    if not line_mode:
+        result = decoder(raw)
+    else:
+        ends = _native_line_ends(raw)
+        if ends is None:
+            result = [decoder(line) for line in raw.splitlines()]
+        else:
+            result = _jsonl_lines.decode_ends(raw, decoder, ends)
     if (
         holder is not None
         and cacheable

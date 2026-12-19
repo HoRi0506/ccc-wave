@@ -1,5 +1,7 @@
 #[path = "fork_json.rs"]
 mod fork_json;
+#[path = "jsonl_lines.rs"]
+mod jsonl_lines;
 
 #[repr(C)]
 pub struct ForkCounts {
