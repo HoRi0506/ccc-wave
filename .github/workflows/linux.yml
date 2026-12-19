@@ -14,7 +14,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, ubuntu-24.04]
+        os: [ubuntu-22.04, ubuntu-24.04, ubuntu-22.04-arm, ubuntu-24.04-arm]
     runs-on: ${{ matrix.os }}
     steps:
       - name: Check out the revision under test
@@ -52,6 +52,21 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          machine="$(uname -m)"
+          case "$machine" in
+            aarch64|arm64) bundle_arch=arm64 ;;
+            x86_64) bundle_arch=x86_64 ;;
+            *) echo "unsupported machine architecture: $machine" >&2; exit 1 ;;
+          esac
+          case "${RUNNER_ARCH:-}" in
+            ARM64) runner_arch=arm64 ;;
+            X64) runner_arch=x86_64 ;;
+            *) echo "unsupported or missing RUNNER_ARCH: ${RUNNER_ARCH:-<unset>}" >&2; exit 1 ;;
+          esac
+          if [ "$runner_arch" != "$bundle_arch" ]; then
+            echo "runner architecture mismatch: RUNNER_ARCH=$RUNNER_ARCH uname -m=$machine" >&2
+            exit 1
+          fi
           made="$(mktemp -d "$RUNNER_TEMP/ccc-installed.XXXXXX")"
           tmp="$(realpath -e "$made")"
           chmod 700 "$tmp"
@@ -66,6 +81,6 @@ jobs:
           cp "$target/ccc-shared/ccc_dashboard" "$tmp/engine/examples/ccc_dashboard"
           export RUSTUP_TOOLCHAIN=stable
           export CCC_LINUX_ARCHIVE="$tmp/current.tar.gz"
-          python3 -B tools/packaging/linux_bundle.py "$tmp/engine" x86_64 "$CCC_LINUX_ARCHIVE"
+          python3 -B tools/packaging/linux_bundle.py "$tmp/engine" "$bundle_arch" "$CCC_LINUX_ARCHIVE"
           cargo +stable build --release --locked
           /usr/bin/python3 -B tests/installed/installed_event_summary.py "$PWD/target/release/ccc-wave"

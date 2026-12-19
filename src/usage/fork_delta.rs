@@ -6,6 +6,10 @@ mod fork_json;
 mod jsonl_lines;
 #[path = "message_phase.rs"]
 mod message_phase;
+#[path = "phase_indices.rs"]
+mod phase_indices;
+#[path = "phase_keep.rs"]
+mod phase_keep;
 #[path = "phase_mask.rs"]
 mod phase_mask;
 #[path = "phase_span.rs"]

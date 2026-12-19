@@ -13,12 +13,20 @@ _NONMESSAGE = 4
 _COMMENTARY = bytes([1])
 _FINAL = bytes([2])
 _SPAN_KEEP = bytes(0 if tag == 1 else 1 for tag in range(256))
-# Index storage switches from a list to a compact array at this count.
 _LIST_INDICES = 64
-# Every index of at most 65536 frames is <= 65535 and fits uint16 ('H').
 _UINT16_FRAMES = 65536
-# Largest temporary slice made while copying retained spans.
 _CHUNK = 1024
+
+
+def _phase_filter():
+    try:
+        if __package__:
+            from . import phase_filter
+        else:
+            import phase_filter
+    except ImportError:
+        return None
+    return phase_filter
 
 
 def _bind_export(library, functions, ctypes, name):
@@ -35,13 +43,14 @@ def bind(library, functions, ctypes):
     try:
         _bind_export(library, functions, ctypes, _MASK_EXPORT)
     except Exception:
-        # The drop mask is optional; a broken export keeps the ABI v1 path.
         functions.pop(_MASK_EXPORT, None)
     try:
         _bind_export(library, functions, ctypes, _SPAN_EXPORT)
     except Exception:
-        # A broken span export preserves the independently bound exports.
         functions.pop(_SPAN_EXPORT, None)
+    helper = _phase_filter()
+    if helper is not None:
+        helper.bind(library, functions, ctypes)
 
 
 def _native():
@@ -71,16 +80,13 @@ def _native_status(tags, ctypes=_UNAVAILABLE, functions=None):
             return None
         functions = native_metrics._load()
     function = functions.get(_EXPORT) if functions is not None else None
-    if (function is None
-            or function.argtypes != [ctypes.c_char_p, ctypes.c_int64]
-            or function.restype is not ctypes.c_int64):
+    if function is None or not _signed(function, ctypes):
         return None
     return function(tags, len(tags))
 
 
 def _copy_span(kept, frames, start, stop):
     """Append frames[start:stop] using slices of at most _CHUNK references."""
-    # Normalize negative or oversized bounds exactly like slicing does.
     start, stop, _ = slice(start, stop).indices(len(frames))
     for begin in range(start, stop, _CHUNK):
         kept += frames[begin:min(begin + _CHUNK, stop)]
@@ -91,7 +97,6 @@ def _retain(frames, dropped):
     kept, start = [], 0
     for index in dropped:
         if start < index:
-            # frames[start:index] never exceeds index - start references.
             if index - start <= _CHUNK:
                 kept += frames[start:index]
             else:
@@ -157,13 +162,10 @@ def _select(frames):
         if type(item) is not dict or item.get("type") != "agent_message":
             continue
         if count == _MAX_MESSAGES:
-            # Bound accumulation: oversized inputs use the legacy path.
             return _UNAVAILABLE
         count += 1
         add_index(index)
         if count == _LIST_INDICES:
-            # Switch once to compact storage; an impossible uint16 overflow
-            # would raise OverflowError and use the legacy path.
             code = "H" if len(frames) <= _UINT16_FRAMES else "Q"
             indices = array(code, indices)
             add_index = indices.append
@@ -199,6 +201,12 @@ def _select(frames):
         if (expected == count and count >= _LIST_INDICES
                 and len(frames) <= _UINT16_FRAMES
                 and count * 4 >= len(frames)):
+            helper = _phase_filter()
+            if helper is not None:
+                selected = helper.select(frames, indices, functions, ctypes,
+                                         _copy_span, _UNAVAILABLE)
+                if selected is not NotImplemented:
+                    return selected
             span = functions.get(_SPAN_EXPORT) if functions is not None else None
             if span is not None:
                 return _drop_span(frames, indices, packed, span, ctypes)
