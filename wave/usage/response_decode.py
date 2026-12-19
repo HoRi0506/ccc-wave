@@ -12,9 +12,17 @@ try:
 except Exception:  # optional accelerator; splitlines stays authoritative
     _jsonl_lines = None
 
+try:
+    if __package__:
+        from . import message_phase as _message_phase
+    else:
+        import message_phase as _message_phase
+except Exception:  # optional accelerator; legacy selection stays authoritative
+    _message_phase = None
+
 
 _MAX_INPUT_SIZE = 8 * 1024 * 1024
-_NATIVE_MIN_SIZE = 1024 * 1024
+_NATIVE_MIN_SIZE = 32 * 1024
 
 
 class _Holder:
@@ -113,3 +121,10 @@ def peek(raw, decoder):
     if holder is not None and holder.matches(raw, decoder, False):
         return holder.result
     return None
+
+
+def select_messages(frames, legacy):
+    """Use optional checked phase selection without changing JSON decoding."""
+    if _message_phase is not None:
+        return _message_phase.select_messages(frames, legacy)
+    return legacy(frames)

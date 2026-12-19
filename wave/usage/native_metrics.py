@@ -132,6 +132,7 @@ def _bind(library):
     _bind_inotify(library, functions)
     _bind_fork_json(library, functions)
     _bind_module("jsonl_lines", "ccc_jsonl_ends", library, functions)
+    _bind_module("message_phase", "ccc_message_phase", library, functions)
     if _batch_counts is not None:
         _batch_counts.bind(library, functions, _ctypes)
     return functions

@@ -7,8 +7,10 @@ except Exception:  # pragma: no cover - ctypes unavailable
 
 EXPORT = "ccc_jsonl_ends"
 CAPACITY = 8192
-MIN_SIZE = 1024 * 1024
+MIN_SIZE = 32 * 1024
+LARGE_SIZE = 1024 * 1024
 MAX_SIZE = 8 * 1024 * 1024
+BYTES_PER_ROW = 2048
 
 
 def bind(library, functions, ctypes):
@@ -22,6 +24,13 @@ def bind(library, functions, ctypes):
     ]
     function.restype = ctypes.c_int64
     functions[EXPORT] = function
+
+
+def capacity_for(size):
+    """Owned output rows: size // 2048 below 1 MiB, CAPACITY from 1 MiB up."""
+    if size >= LARGE_SIZE:
+        return CAPACITY
+    return size // BYTES_PER_ROW
 
 
 def _native_functions():
@@ -77,16 +86,21 @@ def line_ends(raw):
         return None
     if not MIN_SIZE <= len(raw) <= MAX_SIZE or b"\r" in raw:
         return None
+    capacity = capacity_for(len(raw))
+    if type(capacity) is not int or not 1 <= capacity <= CAPACITY:
+        return None
     functions = _native_functions()
     function = None if functions is None else functions.get(EXPORT)
     if function is None or not _signature_ok(function):
         return None
-    ends = (_ctypes.c_uint32 * CAPACITY)()
+    ends = (_ctypes.c_uint32 * capacity)()
     try:
-        count = function(raw, len(raw), ends, CAPACITY)
+        count = function(raw, len(raw), ends, capacity)
     except Exception:
         return None
-    if type(count) is not int or not 1 <= count <= CAPACITY:
+    # -1 (rows exceed capacity) or any count beyond the owned buffer: the
+    # partial output is ignored and splitlines stays authoritative.
+    if type(count) is not int or not 1 <= count <= capacity:
         return None
     offsets = ends[:count]
     return offsets if _valid(raw, offsets) else None

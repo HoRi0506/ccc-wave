@@ -165,7 +165,8 @@ class JsonlLinesTest(unittest.TestCase):
                     self.assertEqual(decoder.calls, 1)
 
     def test_threshold_bounds(self):
-        cases = ((MIB - 1, False), (MIB, True), (8 * MIB, True), (8 * MIB + 1, False))
+        cases = ((32767, False), (32768, True), (MIB - 1, True), (MIB, True),
+                 (8 * MIB, True), (8 * MIB + 1, False))
         for size, native in cases:
             with self.subTest(size=size):
                 fake = FakeEnds()
