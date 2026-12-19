@@ -31,6 +31,9 @@ except Exception:  # optional accelerator; legacy filtering stays authoritative
 
 _MAX_INPUT_SIZE = 8 * 1024 * 1024
 _NATIVE_MIN_SIZE = 32 * 1024
+# Dispatch policy only (not an event limit): exact lists at or below this
+# length use the legacy comprehension directly, skipping the native ABI.
+_SHORT_TURNS_MAX = 16
 
 
 class _Holder:
@@ -139,7 +142,13 @@ def select_messages(frames, legacy):
 
 
 def select_turns(events):
-    """Filter completed turns using an optional checked native index."""
+    """Filter completed turns using an optional checked native index.
+
+    Short exact lists skip the native call; everything else keeps the former
+    delegation. No caching: each call reads the current events.
+    """
+    if type(events) is list and len(events) <= _SHORT_TURNS_MAX:
+        return [e for e in events if e.get('type') == 'turn.completed']
     if _event_summary is not None:
         return _event_summary.select_turns(events)
     return [e for e in events if e.get('type') == 'turn.completed']

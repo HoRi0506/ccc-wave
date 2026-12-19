@@ -1,0 +1,164 @@
+/// Summary of the entire interior, including tags after an invalid interior tag.
+struct TagSummary {
+    unknown: bool,
+    invalid_interior: bool,
+    messages: usize,
+}
+
+impl TagSummary {
+    fn from_interior(interior: &[u8]) -> Self {
+        let mut summary = Self {
+            unknown: false,
+            invalid_interior: false,
+            messages: 0,
+        };
+        for &tag in interior {
+            summary.unknown |= tag > 7;
+            match tag {
+                5 => {}
+                6 => summary.messages += 1,
+                _ => summary.invalid_interior = true,
+            }
+        }
+        summary
+    }
+}
+
+/// Returns a tag diagnosis, or None when exactly one valid message needs UUID checks.
+/// Unknown tags take precedence over every boundary and interior diagnosis.
+pub(super) fn diagnostic(tags: &[u8]) -> Option<i64> {
+    let [first, second, interior @ .., last] = tags else {
+        return Some(if tags.iter().any(|&tag| tag > 7) {
+            -1
+        } else {
+            1
+        });
+    };
+    let summary = TagSummary::from_interior(interior);
+    if *first > 7 || *second > 7 || *last > 7 || summary.unknown {
+        return Some(-1);
+    }
+    if *first != 1 || *second != 2 {
+        return Some(1);
+    }
+    if *last == 4 {
+        return Some(2);
+    }
+    if *last != 3 {
+        return Some(1);
+    }
+    if summary.invalid_interior {
+        return Some(3);
+    }
+    match summary.messages {
+        0 => Some(4),
+        1 => None,
+        _ => Some(5),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::diagnostic;
+
+    fn reference(tags: &[u8]) -> Option<i64> {
+        if tags.iter().any(|&tag| tag > 7) {
+            return Some(-1);
+        }
+        if tags.len() < 3 || tags[0] != 1 || tags[1] != 2 {
+            return Some(1);
+        }
+        let last = tags[tags.len() - 1];
+        if last == 4 {
+            return Some(2);
+        }
+        if last != 3 {
+            return Some(1);
+        }
+        let interior = &tags[2..tags.len() - 1];
+        if interior.iter().any(|&tag| !matches!(tag, 5 | 6)) {
+            return Some(3);
+        }
+        match interior.iter().filter(|&&tag| tag == 6).count() {
+            0 => Some(4),
+            1 => None,
+            _ => Some(5),
+        }
+    }
+
+    #[test]
+    fn priorities_and_short_sizes() {
+        for (tags, expected) in [
+            (&[][..], Some(1)),
+            (&[1][..], Some(1)),
+            (&[8][..], Some(-1)),
+            (&[1, 2][..], Some(1)),
+            (&[1, 8][..], Some(-1)),
+            (&[1, 2, 3][..], Some(4)),
+            (&[1, 2, 4][..], Some(2)),
+            (&[0, 2, 4][..], Some(1)),
+            (&[1, 2, 5, 3][..], Some(4)),
+            (&[1, 2, 6, 3][..], None),
+            (&[1, 2, 6, 6, 3][..], Some(5)),
+            (&[1, 2, 6, 6, 0, 3][..], Some(3)),
+            (&[1, 2, 0, 6, 8, 3][..], Some(-1)),
+            (&[1, 2, 0, 4][..], Some(2)),
+            (&[1, 2, 0, 8, 4][..], Some(-1)),
+            (&[0, 2, 0, 8, 4][..], Some(-1)),
+            (&[1, 2, 0, 7][..], Some(1)),
+            (&[1, 2, 0, 8, 7][..], Some(-1)),
+        ] {
+            assert_eq!(diagnostic(tags), expected, "{tags:?}");
+        }
+    }
+
+    #[test]
+    fn differential_small_inputs() {
+        let alphabet = [0, 1, 2, 3, 4, 5, 6, 7, 8, u8::MAX];
+        for len in 0..=5 {
+            for mut case in 0..alphabet.len().pow(len as u32) {
+                let mut tags = [0; 5];
+                for tag in &mut tags[..len] {
+                    *tag = alphabet[case % alphabet.len()];
+                    case /= alphabet.len();
+                }
+                let tags = &tags[..len];
+                assert_eq!(diagnostic(tags), reference(tags), "{tags:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn all_unknown_tags_override_failed_boundaries() {
+        for unknown in 8..=u8::MAX {
+            for position in 0..6 {
+                let mut tags = [1, 2, 0, 6, 5, 4];
+                tags[position] = unknown;
+                assert_eq!(diagnostic(&tags), Some(-1), "{tags:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn maximum_abi_length_and_late_invalid_tags() {
+        let mut tags = [5; 8192];
+        tags[0] = 1;
+        tags[1] = 2;
+        tags[8191] = 3;
+        assert_eq!(diagnostic(&tags), Some(4));
+        tags[4096] = 6;
+        assert_eq!(diagnostic(&tags), None);
+        tags[8190] = 6;
+        assert_eq!(diagnostic(&tags), Some(5));
+        tags[2] = 0;
+        assert_eq!(diagnostic(&tags), Some(3));
+        tags[8189] = 8;
+        assert_eq!(diagnostic(&tags), Some(-1));
+        tags[8191] = 4;
+        assert_eq!(diagnostic(&tags), Some(-1));
+        tags[8189] = 5;
+        assert_eq!(diagnostic(&tags), Some(2));
+        tags[0] = 0;
+        assert_eq!(diagnostic(&tags), Some(1));
+    }
+}

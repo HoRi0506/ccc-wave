@@ -1,0 +1,183 @@
+"""Offline regression checks against an installed CCC binary (Python 3.9)."""
+
+import importlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+from unittest import mock
+import uuid
+
+
+def require(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+
+def jsonl(events):
+    return "\n".join(json.dumps(event) for event in events).encode("utf-8")
+
+
+def completed(cached=2):
+    return {
+        "type": "turn.completed",
+        "usage": {
+            "input_tokens": 10,
+            "cached_input_tokens": cached,
+            "output_tokens": 1,
+        },
+    }
+
+
+def spy_function(name, original, calls):
+    def wrapper(*args, **kwargs):
+        calls[name] += 1
+        return original(*args, **kwargs)
+
+    wrapper.argtypes = original.argtypes
+    wrapper.restype = original.restype
+    return wrapper
+
+
+def check_tokens(mode, response_decode, perf_observe, calls):
+    expected = dict(input=10, cached=2, output=1, cache_write=None)
+    cases = (
+        ("valid", [completed()], expected),
+        ("missing completed event", [], None),
+        ("missing usage", [{"type": "turn.completed"}], None),
+        ("duplicate", [completed(), completed()], None),
+        ("cached exceeds input", [completed(cached=11)], None),
+    )
+    for padding in (15, 16):
+        for case, tail, wanted in cases:
+            events = [{} for _ in range(padding)] + tail
+            raw = jsonl(events)
+            before = calls["ccc_turn_index"] if calls is not None else 0
+            with response_decode.scope():
+                actual = perf_observe.tokens("codex", raw)
+            label = "{}: {} with {} events".format(mode, case, len(events))
+            require(actual == wanted, "{}: expected {!r}, got {!r}".format(
+                label, wanted, actual
+            ))
+            if calls is not None and case == "valid":
+                invoked = calls["ccc_turn_index"] - before
+                if padding == 15:
+                    require(invoked == 0, label + ": native index was invoked")
+                else:
+                    require(invoked > 0, label + ": native index was skipped")
+
+
+def check_rejections(mode, response_decode, cgo_codex, calls):
+    prefix = [
+        {"type": "thread.started", "thread_id": str(uuid.UUID(int=1))},
+        {"type": "turn.started"},
+    ]
+    for event_type, code in (
+        ("turn.failed", "codex.turn_failed"),
+        ("turn.completed", "codex.message_missing"),
+    ):
+        raw = jsonl(prefix + [{"type": event_type}])
+        before = calls["ccc_reply_diagnostic"] if calls is not None else 0
+        label = "{}: {}".format(mode, event_type)
+        with response_decode.scope():
+            try:
+                cgo_codex.parse(raw)
+            except cgo_codex.CodexResponseError as error:
+                actual = cgo_codex.failure_code(error)
+                require(actual == code, "{}: expected {!r}, got {!r}".format(
+                    label, code, actual
+                ))
+            else:
+                raise RuntimeError(label + ": rejected reply unexpectedly parsed")
+        if calls is not None:
+            require(
+                calls["ccc_reply_diagnostic"] > before,
+                label + ": native reply diagnostic was skipped",
+            )
+
+
+def run_checks(response_decode, native_metrics, perf_observe, cgo_codex):
+    loaded = native_metrics._load()
+    require(isinstance(loaded, dict), "Native metrics did not load a dictionary")
+    original = dict(loaded)
+    required = ("ccc_turn_index", "ccc_reply_diagnostic")
+    for name in required:
+        require(callable(original.get(name)), "Required native function missing: " + name)
+
+    calls = {name: 0 for name in required}
+    actual = dict(original)
+    for name in required:
+        actual[name] = spy_function(name, original[name], calls)
+    legacy = dict(original)
+    for name in required:
+        del legacy[name]
+
+    for mode, mapping, observed in (
+        ("actual", actual, calls),
+        ("without event functions", legacy, None),
+        ("without native metrics", None, None),
+    ):
+        with mock.patch.object(native_metrics, "_functions", mapping):
+            check_tokens(mode, response_decode, perf_observe, observed)
+            check_rejections(mode, response_decode, cgo_codex, observed)
+        print("PASS: " + mode)
+
+
+def main():
+    require(len(sys.argv) == 2, "Usage: installed_event_summary.py ABSOLUTE_CCC_BINARY")
+    supplied = Path(sys.argv[1])
+    require(supplied.is_absolute(), "CCC binary path must be absolute")
+    binary = supplied.resolve()
+    require(binary.is_file(), "CCC binary does not exist: " + str(binary))
+    require(os.access(str(binary), os.X_OK), "CCC binary is not executable")
+
+    with tempfile.TemporaryDirectory(prefix="ccc-event-summary-") as temporary:
+        root = Path(temporary).resolve(strict=True)
+        home = root / "home"
+        home.mkdir()
+        environment = {
+            "HOME": str(home),
+            "PATH": "/usr/bin:/bin",
+            "CODEX_THREAD_ID": "offline",
+            "TMPDIR": str(root),
+        }
+        with mock.patch.dict(os.environ, environment, clear=True):
+            setup = subprocess.run(
+                [str(binary), "setup"],
+                cwd=str(home),
+                env=environment,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                check=False,
+            )
+            require(
+                setup.returncode == 0,
+                "CCC setup failed ({})\nstdout:\n{}\nstderr:\n{}".format(
+                    setup.returncode, setup.stdout, setup.stderr
+                ),
+            )
+            scripts = home / "Library/Application Support/CCC/wave/current/scripts"
+            require(scripts.is_dir(), "Installed scripts directory missing: " + str(scripts))
+            previous_path = list(sys.path)
+            sys.path[:0] = [str(scripts / "wave"), str(scripts)]
+            try:
+                modules = {}
+                for name in (
+                    "pulse", "cgo_peer", "response_decode", "native_metrics",
+                    "perf_observe", "cgo_codex",
+                ):
+                    modules[name] = importlib.import_module(name)
+                run_checks(
+                    modules["response_decode"], modules["native_metrics"],
+                    modules["perf_observe"], modules["cgo_codex"],
+                )
+            finally:
+                sys.path[:] = previous_path
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

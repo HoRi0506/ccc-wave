@@ -1,5 +1,7 @@
 """Checked optional diagnostics and turn selection with legacy fallback."""
 
+import itertools
+
 try:
     if __package__:
         from . import native_metrics as _native_metrics
@@ -61,9 +63,19 @@ def _native_turns(events):
         packed = bytes(1 if event.get('type') == 'turn.completed' else 0
                        for event in events)
         result = function(packed, len(packed))
-        if type(result) is not int or not 1 <= result <= len(packed):
+        if type(result) is not int:
             return None
-        if packed.count(b'\x01') != 1 or packed.find(b'\x01') != result - 1:
+        completed = packed.count(b'\x01')
+        if result == 0:
+            # Zero reports no or multiple completed turns; one completion is invalid.
+            if completed == 0:
+                return []
+            if completed > 1:
+                return list(itertools.compress(events, packed))
+            return None
+        if not 1 <= result <= len(packed):
+            return None
+        if completed != 1 or packed.find(b'\x01') != result - 1:
             return None
         return [events[result - 1]]
     except Exception:
@@ -114,15 +126,17 @@ def _reply_tag(event, index, size):
 
 
 def _reply_expected(tags):
-    if len(tags) < 3 or tags[:2] != b'\x01\x02':
+    size = len(tags)
+    if size < 3 or tags[:2] != b'\x01\x02':
         return 1
     if tags[-1] == 4:
         return 2
     if tags[-1] != 3:
         return 1
-    if any(tag not in (5, 6) for tag in tags[2:-1]):
+    end = size - 1
+    count = tags.count(6, 2, end)
+    if count + tags.count(5, 2, end) != size - 3:
         return 3
-    count = tags.count(b'\x06')
     return 4 if count == 0 else 5 if count > 1 else 7
 
 

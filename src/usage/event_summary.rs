@@ -1,3 +1,6 @@
+#[path = "reply_tags.rs"]
+mod reply_tags;
+
 /// Borrows a nonempty buffer after checking its length, nullness and address range.
 ///
 /// # Safety
@@ -66,31 +69,8 @@ pub unsafe extern "C" fn ccc_reply_diagnostic(
     let Some(tags) = (unsafe { checked_bytes(tags, n, 8192) }) else {
         return -1;
     };
-    if tags.iter().any(|&tag| tag > 7) {
-        return -1;
-    }
-    if tags.len() < 3 || tags[0] != 1 || tags[1] != 2 {
-        return 1;
-    }
-    let last = tags[tags.len() - 1];
-    if last == 4 {
-        return 2;
-    }
-    if last != 3 {
-        return 1;
-    }
-    let mut messages = 0;
-    for &tag in &tags[2..tags.len() - 1] {
-        match tag {
-            5 => {}
-            6 => messages += 1,
-            _ => return 3,
-        }
-    }
-    match messages {
-        0 => return 4,
-        1 => {}
-        _ => return 5,
+    if let Some(diagnostic) = reply_tags::diagnostic(tags) {
+        return diagnostic;
     }
     if size == 0 {
         return 6;
