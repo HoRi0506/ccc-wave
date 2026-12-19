@@ -1,0 +1,180 @@
+"""Checked optional diagnostics and turn selection with legacy fallback."""
+
+try:
+    if __package__:
+        from . import native_metrics as _native_metrics
+    else:
+        import native_metrics as _native_metrics
+except Exception:  # Optional native support must not prevent legacy filtering.
+    _native_metrics = None
+
+
+_TURN_INDEX = "ccc_turn_index"
+_REPLY_DIAGNOSTIC = "ccc_reply_diagnostic"
+_MAX_EVENTS = 8192
+_DIAGNOSTICS = (
+    "codex.boundary", "codex.turn_failed", "codex.event",
+    "codex.message_missing", "codex.message_multiple", "codex.thread_uuid",
+    "codex.answer_json",
+)
+
+
+def bind(library, functions, ctypes):
+    """Bind independent optional exports, without invoking either export."""
+    for name, pairs in ((_TURN_INDEX, 1), (_REPLY_DIAGNOSTIC, 2)):
+        try:
+            function = getattr(library, name)
+            function.argtypes = [ctypes.c_char_p, ctypes.c_int64] * pairs
+            function.restype = ctypes.c_int64
+        except Exception:
+            functions.pop(name, None)
+            continue
+        functions[name] = function
+
+
+def _turn_signature(function, ctypes):
+    arguments = getattr(function, "argtypes", None)
+    return (
+        type(arguments) in (list, tuple)
+        and len(arguments) == 2
+        and arguments[0] is ctypes.c_char_p
+        and arguments[1] is ctypes.c_int64
+        and getattr(function, "restype", None) is ctypes.c_int64
+    )
+
+
+def _native_turns(events):
+    if _native_metrics is None or type(events) is not list:
+        return None
+    if not 1 <= len(events) <= _MAX_EVENTS:
+        return None
+    if not all(type(event) is dict for event in events):
+        return None
+    try:
+        functions = _native_metrics._load()
+        if functions is None:
+            return None
+        function = functions.get(_TURN_INDEX)
+        ctypes = _native_metrics._ctypes
+        if function is None or ctypes is None or not _turn_signature(function, ctypes):
+            return None
+        packed = bytes(1 if event.get('type') == 'turn.completed' else 0
+                       for event in events)
+        result = function(packed, len(packed))
+        if type(result) is not int or not 1 <= result <= len(packed):
+            return None
+        if packed.count(b'\x01') != 1 or packed.find(b'\x01') != result - 1:
+            return None
+        return [events[result - 1]]
+    except Exception:
+        # Optional ABI failures fall back without logging event contents.
+        return None
+
+
+def select_turns(events):
+    """Return every completed turn, retaining duplicates and selected identity."""
+    selected = _native_turns(events)
+    if selected is not None:
+        return selected
+    # Keep legacy errors outside the native fallback boundary.
+    return [e for e in events if e.get('type') == 'turn.completed']
+
+
+def _reply_signature(function, ctypes):
+    arguments = getattr(function, "argtypes", None)
+    expected = [ctypes.c_char_p, ctypes.c_int64] * 2
+    return (
+        type(arguments) in (list, tuple)
+        and len(arguments) == len(expected)
+        and all(actual is wanted for actual, wanted in zip(arguments, expected))
+        and getattr(function, "restype", None) is ctypes.c_int64
+    )
+
+
+def _reply_tag(event, index, size):
+    if type(event) is not dict:
+        return 0
+    kind = event.get('type')
+    if index == 0:
+        return 1 if kind == 'thread.started' else 7
+    if index == 1:
+        return 2 if kind == 'turn.started' else 7
+    if index == size - 1:
+        return 3 if kind == 'turn.completed' else 4 if kind == 'turn.failed' else 7
+    item = event.get('item')
+    if type(item) is dict:
+        if item.get('type') == 'reasoning' and kind in (
+            'item.started', 'item.updated', 'item.completed',
+        ):
+            return 5
+        if (item.get('type') == 'agent_message' and 'text' in item
+                and kind == 'item.completed'):
+            return 6
+    return 7
+
+
+def _reply_expected(tags):
+    if len(tags) < 3 or tags[:2] != b'\x01\x02':
+        return 1
+    if tags[-1] == 4:
+        return 2
+    if tags[-1] != 3:
+        return 1
+    if any(tag not in (5, 6) for tag in tags[2:-1]):
+        return 3
+    count = tags.count(b'\x06')
+    return 4 if count == 0 else 5 if count > 1 else 7
+
+
+def _reply_thread(event):
+    if 'thread_id' not in event:
+        return b''
+    value = event['thread_id']
+    if type(value) is not str:
+        return None
+    if not value:
+        return b''
+    if len(value) == 36:
+        if any(value[index] != '-' for index in (8, 13, 18, 23)):
+            return None
+        compact = value[:8] + value[9:13] + value[14:18] + value[19:23] + value[24:]
+    elif len(value) == 32:
+        compact = value
+    else:
+        return None
+    if any(character not in '0123456789abcdefABCDEF' for character in compact):
+        return None
+    return value.encode('ascii')
+
+
+def diagnose(events):
+    """Return a checked fixed label for an already rejected reply, or None."""
+    if _native_metrics is None or type(events) is not list:
+        return None
+    if not 1 <= len(events) <= _MAX_EVENTS:
+        return None
+    try:
+        tags = bytes(_reply_tag(event, index, len(events))
+                     for index, event in enumerate(events))
+        expected = _reply_expected(tags)
+        thread = b''
+        if expected == 7:
+            thread = _reply_thread(events[0])
+            if thread is None:
+                return None
+            if not thread:
+                expected = 6
+        functions = _native_metrics._load()
+        if functions is None:
+            return None
+        function = functions.get(_REPLY_DIAGNOSTIC)
+        ctypes = _native_metrics._ctypes
+        if function is None or ctypes is None or not _reply_signature(function, ctypes):
+            return None
+        result = function(tags, len(tags), thread, len(thread))
+        if type(result) is not int or not 1 <= result <= 7 or result != expected:
+            return None
+        return _DIAGNOSTICS[result - 1]
+    except Exception:
+        # The facade performs legacy classification; event contents never escape.
+        return None

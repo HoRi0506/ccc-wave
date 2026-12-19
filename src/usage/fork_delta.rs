@@ -1,3 +1,5 @@
+#[path = "event_summary.rs"]
+mod event_summary;
 #[path = "fork_json.rs"]
 mod fork_json;
 #[path = "jsonl_lines.rs"]

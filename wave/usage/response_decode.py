@@ -20,6 +20,14 @@ try:
 except Exception:  # optional accelerator; legacy selection stays authoritative
     _message_phase = None
 
+try:
+    if __package__:
+        from . import event_summary as _event_summary
+    else:
+        import event_summary as _event_summary
+except Exception:  # optional accelerator; legacy filtering stays authoritative
+    _event_summary = None
+
 
 _MAX_INPUT_SIZE = 8 * 1024 * 1024
 _NATIVE_MIN_SIZE = 32 * 1024
@@ -128,3 +136,24 @@ def select_messages(frames, legacy):
     if _message_phase is not None:
         return _message_phase.select_messages(frames, legacy)
     return legacy(frames)
+
+
+def select_turns(events):
+    """Filter completed turns using an optional checked native index."""
+    if _event_summary is not None:
+        return _event_summary.select_turns(events)
+    return [e for e in events if e.get('type') == 'turn.completed']
+
+
+def diagnose(rows, legacy):
+    """Classify an already rejected response, preserving legacy errors."""
+    code = None
+    if _event_summary is not None:
+        try:
+            code = _event_summary.diagnose(rows)
+        except Exception:
+            # An absent or failing optional helper cannot replace legacy errors.
+            pass
+    if code is not None:
+        return code
+    return legacy(rows)

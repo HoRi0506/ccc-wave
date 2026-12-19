@@ -195,6 +195,9 @@ def contents(dashboard=None):
     response_overlay.apply(items)
     import phase_overlay
     phase_overlay.apply(items)
+    import event_overlay
+    event_overlay.apply(items)
+    event_overlay.apply_diagnostics(items)
     manifest = {k[8:]: hashlib.sha256(b).hexdigest()
                 for k,(b,_) in items.items() if k.startswith('payload/')}
     items['manifest.json'] = json.dumps(manifest, sort_keys=True).encode(), 0o600

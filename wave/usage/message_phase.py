@@ -3,6 +3,8 @@
 _EXPORT = "ccc_message_phase"
 _UNAVAILABLE = object()
 _MAX_MESSAGES = 8192
+_COMMENTARY = bytes([1])
+_FINAL = bytes([2])
 
 
 def bind(library, functions, ctypes):
@@ -35,38 +37,45 @@ def _native_status(tags):
 def _select(frames):
     if type(frames) is not list:
         return _UNAVAILABLE
-    indices, tags = [], []
+    indices, tags = [], bytearray()
+    add_index, add_tag = indices.append, tags.append
+    last = len(frames) - 1
+    count = 0
     for index, frame in enumerate(frames):
         if type(frame) is not dict:
             continue
         item = frame.get("item")
         if type(item) is not dict or item.get("type") != "agent_message":
             continue
-        indices.append(index)
-        tag = 0
-        if "phase" in item:
-            phase = item["phase"]
-            tag = 3
-            if (2 <= index < len(frames) - 1
-                    and frame.get("type") == "item.completed"
-                    and type(item.get("text")) is str
-                    and type(phase) is str):
-                if phase == "commentary":
-                    tag = 1
-                elif phase == "final_answer":
-                    tag = 2
-        tags.append(tag)
-    if not tags:
+        if count == _MAX_MESSAGES:
+            # Bound accumulation: oversized inputs use the legacy path.
+            return _UNAVAILABLE
+        count += 1
+        add_index(index)
+        if "phase" not in item:
+            add_tag(0)
+            continue
+        phase = item["phase"]
+        tag = 3
+        if (2 <= index < last
+                and frame.get("type") == "item.completed"
+                and type(item.get("text")) is str
+                and type(phase) is str):
+            if phase == "commentary":
+                tag = 1
+            elif phase == "final_answer":
+                tag = 2
+        add_tag(tag)
+    if not count:
         return frames
-    if len(tags) > _MAX_MESSAGES:
-        return _UNAVAILABLE
-    if all(tag == 0 for tag in tags):
+    packed = bytes(tags)
+    if packed == bytes(count):
         expected = 0
-    elif tags[-1] == 2 and all(tag == 1 for tag in tags[:-1]):
-        expected = len(tags)
+    elif packed == _COMMENTARY * (count - 1) + _FINAL:
+        expected = count
     else:
         expected = -2
-    status = _native_status(bytes(tags))
+    status = _native_status(packed)
     # A native result is usable only after independently checking every tag.
     if type(status) is not int or status != expected:
         return _UNAVAILABLE
@@ -74,7 +83,9 @@ def _select(frames):
         return frames
     if status == -2:
         return None
-    removed = {index for index, tag in zip(indices, tags) if tag == 1}
+    if count == 1:
+        return frames[:]
+    removed = set(indices[:-1])
     return [frame for index, frame in enumerate(frames) if index not in removed]
 
 

@@ -143,7 +143,7 @@ class MessagePhaseTests(unittest.TestCase):
 
     def test_unexpected_results_fall_back_once(self):
         frames = frames_for(["commentary", "final_answer"])
-        for result in (-1, -2, 0, 1, 3, None, True, 2.0, "2", 10 ** 30):
+        for result in (-1, -2, 0, 1, 3, 256, None, True, 2.0, "2", 10 ** 30):
             with self.subTest(result=result):
                 self.legacy.reset_mock()
                 self.export.result = result
@@ -194,6 +194,16 @@ class MessagePhaseTests(unittest.TestCase):
             self.legacy.reset_mock()
             self.assertEqual(self.select(frames), legacy_select(frames))
             self.legacy.assert_called_once_with(frames)
+
+    def test_oversized_unphased_and_late_malformed_tags(self):
+        frames = frames_for([_ABSENT] * 8193)
+        self.assertIs(self.select(frames), frames)
+        self.legacy.assert_called_once_with(frames)
+        self.assertEqual(self.export.calls, [])
+        frames = frames_for(["commentary"] * 8190 + ["bad", "final_answer"])
+        self.assertIsNone(self.select(frames))
+        self.assertEqual(self.export.calls, [(b"\x01" * 8190 + b"\x03\x02", 8192)])
+        self.legacy.assert_called_once()
 
 
 class PhaseOverlayTests(unittest.TestCase):
