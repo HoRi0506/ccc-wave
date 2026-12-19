@@ -1,5 +1,7 @@
 #[path = "cache_triples.rs"]
 mod cache_triples;
+#[path = "provider_usage.rs"]
+mod provider_usage;
 #[path = "storage_groups.rs"]
 mod storage_groups;
 
