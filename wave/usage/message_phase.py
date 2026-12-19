@@ -1,13 +1,24 @@
 """Optional native message-phase selection, checked against Python semantics."""
 
+from array import array
+import itertools
+
 _EXPORT = "ccc_message_phase"
 _MASK_EXPORT = "ccc_phase_drop_mask"
+_SPAN_EXPORT = "ccc_phase_span"
 _UNAVAILABLE = object()
 _MAX_MESSAGES = 8192
 _MASK_FRAMES = 63
 _NONMESSAGE = 4
 _COMMENTARY = bytes([1])
 _FINAL = bytes([2])
+_SPAN_KEEP = bytes(0 if tag == 1 else 1 for tag in range(256))
+# Index storage switches from a list to a compact array at this count.
+_LIST_INDICES = 64
+# Every index of at most 65536 frames is <= 65535 and fits uint16 ('H').
+_UINT16_FRAMES = 65536
+# Largest temporary slice made while copying retained spans.
+_CHUNK = 1024
 
 
 def _bind_export(library, functions, ctypes, name):
@@ -26,6 +37,11 @@ def bind(library, functions, ctypes):
     except Exception:
         # The drop mask is optional; a broken export keeps the ABI v1 path.
         functions.pop(_MASK_EXPORT, None)
+    try:
+        _bind_export(library, functions, ctypes, _SPAN_EXPORT)
+    except Exception:
+        # A broken span export preserves the independently bound exports.
+        functions.pop(_SPAN_EXPORT, None)
 
 
 def _native():
@@ -62,14 +78,29 @@ def _native_status(tags, ctypes=_UNAVAILABLE, functions=None):
     return function(tags, len(tags))
 
 
+def _copy_span(kept, frames, start, stop):
+    """Append frames[start:stop] using slices of at most _CHUNK references."""
+    # Normalize negative or oversized bounds exactly like slicing does.
+    start, stop, _ = slice(start, stop).indices(len(frames))
+    for begin in range(start, stop, _CHUNK):
+        kept += frames[begin:min(begin + _CHUNK, stop)]
+
+
 def _retain(frames, dropped):
     """Return a new list of frames outside the ascending dropped indices."""
     kept, start = [], 0
     for index in dropped:
         if start < index:
-            kept += frames[start:index]
+            # frames[start:index] never exceeds index - start references.
+            if index - start <= _CHUNK:
+                kept += frames[start:index]
+            else:
+                _copy_span(kept, frames, start, index)
         start = index + 1
-    kept += frames[start:]
+    if len(frames) - start <= _CHUNK:
+        kept += frames[start:]
+    else:
+        _copy_span(kept, frames, start, None)
     return kept
 
 
@@ -91,6 +122,27 @@ def _drop_commentary(frames, indices, tags, function, ctypes):
     return _retain(frames, dropped)
 
 
+def _drop_span(frames, indices, packed, function, ctypes):
+    """Validate a physical commentary span before retaining its complement."""
+    if not _signed(function, ctypes):
+        return _UNAVAILABLE
+    physical = bytearray([_NONMESSAGE]) * len(frames)
+    for index, tag in zip(indices, packed):
+        physical[index] = tag
+    expected = 0
+    if indices[-2] - indices[0] == len(indices) - 2:
+        expected = (indices[0] << 32) | (indices[-2] + 1)
+    status = function(bytes(physical), len(physical))
+    if type(status) is not int or status != expected:
+        return _UNAVAILABLE
+    if status == 0:
+        return list(itertools.compress(frames, physical.translate(_SPAN_KEEP)))
+    kept = []
+    _copy_span(kept, frames, 0, status >> 32)
+    _copy_span(kept, frames, status & 0xffffffff, None)
+    return kept
+
+
 def _select(frames):
     if type(frames) is not list:
         return _UNAVAILABLE
@@ -109,6 +161,12 @@ def _select(frames):
             return _UNAVAILABLE
         count += 1
         add_index(index)
+        if count == _LIST_INDICES:
+            # Switch once to compact storage; an impossible uint16 overflow
+            # would raise OverflowError and use the legacy path.
+            code = "H" if len(frames) <= _UINT16_FRAMES else "Q"
+            indices = array(code, indices)
+            add_index = indices.append
         if "phase" not in item:
             add_tag(0)
             continue
@@ -138,6 +196,12 @@ def _select(frames):
         else:
             expected = -2
         ctypes, functions = _native()
+        if (expected == count and count >= _LIST_INDICES
+                and len(frames) <= _UINT16_FRAMES
+                and count * 4 >= len(frames)):
+            span = functions.get(_SPAN_EXPORT) if functions is not None else None
+            if span is not None:
+                return _drop_span(frames, indices, packed, span, ctypes)
         if (32 <= len(frames) <= _MASK_FRAMES
                 and 2 <= count <= 3 and expected == count):
             mask = functions.get(_MASK_EXPORT) if functions is not None else None

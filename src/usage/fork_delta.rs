@@ -8,6 +8,8 @@ mod jsonl_lines;
 mod message_phase;
 #[path = "phase_mask.rs"]
 mod phase_mask;
+#[path = "phase_span.rs"]
+mod phase_span;
 
 #[repr(C)]
 pub struct ForkCounts {
