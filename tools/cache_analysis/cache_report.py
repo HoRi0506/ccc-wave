@@ -6,8 +6,8 @@ import cache_usage
 
 def compare(before, after):
     """Return usage summaries and fractional input and total savings."""
-    before_summary = cache_usage.summarize(before)
-    after_summary = cache_usage.summarize(after)
+    before_summary = cache_usage.summarize_auto(before)
+    after_summary = cache_usage.summarize_auto(after)
     return {
         "before": before_summary,
         "after": after_summary,
@@ -48,7 +48,7 @@ def by_provider(samples):
             else:
                 writes += written
 
-        summary = cache_usage.summarize(rows)
+        summary = cache_usage.summarize_auto(rows)
         if not rows or not writes_known:
             writes = None
         summary.update(

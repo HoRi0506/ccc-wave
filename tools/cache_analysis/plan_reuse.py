@@ -21,5 +21,5 @@ def compare_plan(samples, receipts):
             return None
     def stats(item):
         u = item['usage']
-        return cache_usage.summarize([(u['input'], u['cached'], u['output'])])
+        return cache_usage.summarize_auto([(u['input'], u['cached'], u['output'])])
     return dict(plan=stats(first), confirm=stats(second))

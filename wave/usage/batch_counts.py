@@ -121,7 +121,7 @@ def bind(library, functions, ctypes):
             ]
     except Exception:
         return
-    for symbol in (_SYMBOL, _REPORT_SYMBOL):
+    for symbol in (_SYMBOL, _REPORT_SYMBOL, "ccc_cache_triples"):
         try:
             function = getattr(library, symbol, None)
             if function is None:

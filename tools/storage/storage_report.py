@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 import stat
 
-from storage_totals import summarize
+from storage_totals import summarize_auto
 
 
 def rows(folder, category, seen):
@@ -50,7 +50,7 @@ def report(runs, base):
         if (base / name).exists():
             folders.append((name, base / name))
     seen = set()
-    totals = summarize(row for category, path in folders for row in rows(path, category, seen))
+    totals = summarize_auto(row for category, path in folders for row in rows(path, category, seen))
     return {k: dict(files=count, logical_bytes=size, allocated_bytes=blocks)
             for k, (count, size, blocks) in totals.items()}
 
