@@ -1,5 +1,7 @@
 """Revision-local cache counters. Do not persist raw prompts or usage records."""
 
+_COMPUTE = object()
+
 
 def _combined_totals(totals_module, samples, old):
     if old is not None and (type(old) is not list or len(old) != 3):
@@ -18,7 +20,8 @@ def _combined_totals(totals_module, samples, old):
     return counts, writes
 
 
-def observe(pulse, role, usage, previous_calls):
+def observe(pulse, role, usage, previous_calls, *, saving=_COMPUTE):
+    """Accumulate counters; a precomputed signed saving replaces cache_saving."""
     if __package__:
         from .call_cost import cache_saving
         from . import usage_totals
@@ -51,7 +54,7 @@ def observe(pulse, role, usage, previous_calls):
         counts = usage_totals.add_usage(None if old is None else old[:2], usage)
     else:
         counts, writes[index] = combined
-    saved = cache_saving(role, usage)
+    saved = cache_saving(role, usage) if saving is _COMPUTE else saving
     if counts[0] is None or saved is None or (old and old[2] is None):
         saved = None
     elif old:

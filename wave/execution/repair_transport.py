@@ -48,7 +48,12 @@ def invoke(bundle, role, prompt, stopped, cwd, parent=None):
     raw = cgo_peer.execute(argv, prompt.decode(), cwd, cancelled=stopped,
                            progress=cgo_peer.heartbeat(role))
     _monitor(role['provider'], raw)
-    event = cgo_peer.decode(raw)
+    try:
+        from response_decode import decode as response_decode
+    except ImportError:
+        response_decode = None
+    event = (cgo_peer.decode(raw) if response_decode is None
+             else response_decode(raw, cgo_peer.decode))
     cgo_peer.require(event['type'] == 'result' and event['subtype'] == 'success'
                      and event['is_error'] is False and event['session_id'] == session
                      and _is_uuid4(event['session_id'])

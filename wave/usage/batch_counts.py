@@ -10,11 +10,7 @@ _ROW_STRUCT = struct.Struct('=qqqq')
 
 
 def pack_rows(rows, row_count, ctypes):
-    """Validate and pack rows directly into one owned c_int64 array.
-
-    The count is a snapshot supplied by the adapter. Both the number packed
-    and the final list length must match it before the buffer can be used.
-    """
+    """Pack exactly row_count validated rows into one owned c_int64 array."""
     if type(rows) is not list or type(row_count) is not int:
         return None
     if not 0 <= row_count <= 2 ** 63 - 1 or len(rows) != row_count:
@@ -88,6 +84,14 @@ def sum_rows(rows, fields, row_count, ctypes, load, valid_rows, valid_array, cal
 def bind(library, functions, ctypes):
     """Bind each optional export independently with its own return ABI."""
     try:
+        if __package__:
+            from . import cost_pair
+        else:
+            import cost_pair
+        cost_pair.bind(library, functions, ctypes)
+    except Exception:
+        pass  # Optional pair export: absence keeps the scalar estimate paths.
+    try:
         function = getattr(library, "ccc_cache_detail", None)
         if function is not None:
             class CacheDetail(ctypes.Structure):
@@ -135,11 +139,7 @@ def bind(library, functions, ctypes):
 
 
 def sum_columns(functions, fields, row_count, array):
-    """Borrow the adapter's validated buffer, returning None to request fallback.
-
-    Only exact tuples of two through four exact field indices use batching.
-    The adapter retains ownership of the array throughout the synchronous call.
-    """
+    """Borrow the validated buffer for 2-4 exact field indices; None requests fallback."""
     if type(fields) is not tuple:
         return None
     field_count = len(fields)

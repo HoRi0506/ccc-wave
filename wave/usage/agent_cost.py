@@ -192,7 +192,17 @@ def extend(provider, raw, counts):
     if provider != 'claude':
         return
     try:
-        detail = json.loads(raw)['usage'].get('cache_creation')
+        event = None
+        try:
+            peek = getattr(sys.modules.get('response_decode'), 'peek', None)
+            decoder = getattr(sys.modules.get('transport'), 'decode', None)
+            if peek is not None and decoder is not None:
+                event = peek(raw, decoder)
+        except Exception:
+            event = None
+        if event is None:
+            event = json.loads(raw)
+        detail = event['usage'].get('cache_creation')
         if detail is None:
             return
         short = detail.get('ephemeral_5m_input_tokens', 0)

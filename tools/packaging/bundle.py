@@ -191,6 +191,8 @@ def contents(dashboard=None):
         items['payload/target/ccc-build/debug/ccc-orchestrator'] = Path(engine).read_bytes(), 0o700
     import provider_overlay
     provider_overlay.apply(items)
+    import response_overlay
+    response_overlay.apply(items)
     manifest = {k[8:]: hashlib.sha256(b).hexdigest()
                 for k,(b,_) in items.items() if k.startswith('payload/')}
     items['manifest.json'] = json.dumps(manifest, sort_keys=True).encode(), 0o600

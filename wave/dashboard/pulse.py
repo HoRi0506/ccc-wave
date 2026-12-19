@@ -185,24 +185,32 @@ def initialize(live, prior, plan):
 @contextmanager
 def measure(peers, stage, role, lane):
     from call_cost import estimate, accumulate
+    from cost_pair import pair
     key = (stage,lane,peers.turn(stage,lane))
     from cgo_usage import record
+    from response_decode import scope
     from run_resources import observing
     with observing(peers), TemporaryDirectory(dir=peers.folder) as tmp:
         path = Path(tmp)/'sample'
         try:
-            with record(path, 'plan' if stage=='odyssey' else stage, None, role):
+            with scope(), record(path, 'plan' if stage=='odyssey' else stage, None, role):
                 yield
         finally:
             try:
                 sample = load(path)['usage']
             except (OSError, ValueError, KeyError):
                 sample = None
+            # One native call yields cost and signed saving; None keeps the scalar paths.
+            costs = pair(role, sample)
             with peers.lock:
                 pulse = peers.live.data['pulse']
                 from provider_cache import observe
-                observe(pulse,role,sample,peers.measured)
-                accumulate(peers.live.data,key,estimate(role,sample))
+                if costs is None:
+                    observe(pulse,role,sample,peers.measured)
+                    accumulate(peers.live.data,key,estimate(role,sample))
+                else:
+                    observe(pulse,role,sample,peers.measured,saving=costs[1])
+                    accumulate(peers.live.data,key,costs[0])
                 pulse['measured_cost_calls'] = peers.measured + 1
                 samples = [sample]
                 if peers.measured:

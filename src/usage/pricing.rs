@@ -1,3 +1,6 @@
+#[path = "cost_pair.rs"]
+mod cost_pair;
+
 const MAX_COUNT: i64 = 1_000_000_000;
 const COST_LIMIT: i64 = 9_000_000_000_000_000;
 
