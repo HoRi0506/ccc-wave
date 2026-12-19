@@ -32,7 +32,7 @@ def catalog():
              if not item.name.startswith('.')}
     # Preserve the primary role, then prioritize evidence and navigation.
     order = ('implement', 'repair', 'tests', 'evidence', 'navigation',
-             'mapping', 'context', 'multi')
+             'mapping', 'context', 'multi', 'specialist')
     return dict(sorted(cards.items(), key=lambda kv: min(order.index(t) for t in kv[1][1])))
 
 
@@ -43,7 +43,9 @@ def bind(task, node, executable):
     keys = task['skills']
     if keys == 'auto':
         hints = signals(task['kind'], task['files'], task.get('context', []))
-        keys = match({k:v[1] for k,v in cards_by_id.items()}, hints)[:3]
+        automatic = {k:v[1] for k,v in cards_by_id.items()
+                     if 'specialist' not in v[1]}
+        keys = match(automatic, hints)[:3]
     require(isinstance(keys, list) and len(keys) <= 3
             and all(isinstance(k, str) and k in cards_by_id for k in keys)
             and len(keys) == len(set(keys)), 'invalid internal skills')

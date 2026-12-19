@@ -1,6 +1,6 @@
 """CCC orchestrator decision support."""
 
-ALLOWED_TRIGGERS = ("implement", "repair", "tests", "context", "multi", "mapping", "navigation", "evidence")
+ALLOWED_TRIGGERS = ("implement", "repair", "tests", "context", "multi", "mapping", "navigation", "evidence", "specialist")
 MAX_DESCRIPTION_LENGTH = 160
 
 
@@ -15,7 +15,8 @@ def parse(header, folder):
     """Parse a three-line skill header into (description, triggers).
 
     Lines must be 'name: ', 'description: ' and 'triggers: ' in order.
-    The name must equal folder. Raises ValueError on any violation.
+    The name must equal folder. The reserved specialist trigger must stand
+    alone. Raises ValueError on any violation.
     """
     lines = header.split(chr(10))
     if len(lines) != 3:
@@ -40,5 +41,7 @@ def parse(header, folder):
         raise ValueError("invalid trigger")
     if len(set(triggers)) != len(triggers):
         raise ValueError("duplicate trigger")
+    if "specialist" in triggers and len(triggers) != 1:
+        raise ValueError("specialist trigger must be used alone")
 
     return description, triggers
