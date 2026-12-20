@@ -8,6 +8,23 @@ _SLOT_MASK = (1 << _SLOT_BITS) - 1
 _MANY = 1 << 56
 
 
+class _CountedSelection:
+    """Supply a length hint for an already validated dense selection."""
+
+    __slots__ = ('_events', '_packed', '_count')
+
+    def __init__(self, events, packed, count):
+        self._events = events
+        self._packed = packed
+        self._count = count
+
+    def __len__(self):
+        return self._count
+
+    def __iter__(self):
+        return itertools.compress(self._events, self._packed)
+
+
 def select_positions(events, packed, result):
     """Validate every occupied slot, unused bits and the exact overflow sentinel."""
     if type(result) is not int:
@@ -16,6 +33,13 @@ def select_positions(events, packed, result):
     if count > 4:
         if result != _MANY:
             return None
+        if (type(events) is list and type(packed) is bytes
+                and 1024 <= len(packed) <= 8192
+                and len(events) == len(packed)):
+            if count == len(packed):
+                return events.copy()
+            if count * 2 >= len(packed) and packed.count(0) + count == len(packed):
+                return list(_CountedSelection(events, packed, count))
         return list(itertools.compress(events, packed))
     if result < 0 or result >> (count * _SLOT_BITS):
         return None

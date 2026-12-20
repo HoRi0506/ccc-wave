@@ -35,8 +35,10 @@ fn python_section() -> String {
         BEGIN,
         "def _turn_dicts(events):",
         r#"    """Return False at the first non-exact-dict event, else True.""""#,
+        "    event_type = type",
+        "    dict_type = dict",
         "    for event in events:",
-        "        if type(event) is not dict:",
+        "        if event_type(event) is not dict_type:",
         "            return False",
         "    return True",
         "",
@@ -150,12 +152,18 @@ mod tests {
             "1 if event.get('type') == 'turn.completed' else 0"
         );
         assert!(text.starts_with(&format!("{BEGIN}\ndef _turn_dicts(events):\n")));
+        assert!(
+            text.contains(
+                "\n    event_type = type\n    dict_type = dict\n    for event in events:\n"
+            )
+        );
+        assert!(text.contains("\n        if event_type(event) is not dict_type:\n"));
         assert!(text.ends_with(&format!("\n                 for event in events)\n{END}\n")));
         assert!(
             text.contains("\n    return bytes(1 if event.get('type') == 'turn.completed' else 0\n")
         );
         assert!(text.contains("\n\n\ndef _turn_tags(events):\n"));
-        assert_eq!(text.matches('\n').count(), 14);
+        assert_eq!(text.matches('\n').count(), 16);
         assert!(!text.contains('\t'));
         assert!(text.lines().all(|line| line.len() <= 79));
     }

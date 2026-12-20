@@ -9,7 +9,7 @@ from pathlib import Path
 USAGE = Path(__file__).resolve().parents[3] / 'wave' / 'usage'
 PATTERNS = USAGE / 'reply_patterns.py'
 MODULE = '_test_turn_rules_reply_patterns'
-SIZES = (0, 1, 16, 17, 8192, 8193)
+SIZES = (0, 1, 16, 17, 8192, 8193, 65536)
 
 
 def _load_patterns():
@@ -110,6 +110,7 @@ class TurnRulesTest(unittest.TestCase):
                 self.assertEqual(length, size)
                 expected = bytes(1 if i % 6 and i % 4 == 0 else 0 for i in range(size))
                 self.assertEqual(tags, ('ok', expected))
+                self.assertIs(type(tags[1]), bytes)
                 if size:
                     broken = self.assert_same(lambda log, n=size: sized(n)[:-1] + [None])
                     self.assertEqual(broken[0], ('ok', False))
