@@ -1,6 +1,52 @@
 /// Returns the sole completed tag's 1-based position, zero for none/multiple,
 /// or -1 if any tag is outside 0/1.
 pub(super) fn turn_index(tags: &[u8]) -> i64 {
+    if tags.len() < 64 {
+        return turn_index_scalar(tags);
+    }
+
+    const LOW_BITS: u64 = 0x0101_0101_0101_0101;
+    let mut position = 0;
+    let mut multiple = false;
+    let mut chunks = tags.chunks_exact(8);
+    for (word_index, chunk) in chunks.by_ref().enumerate() {
+        let word = u64::from_le_bytes([
+            chunk[0], chunk[1], chunk[2], chunk[3], chunk[4], chunk[5], chunk[6], chunk[7],
+        ]);
+        if word & !LOW_BITS != 0 {
+            return -1;
+        }
+        let completed = word & LOW_BITS;
+        if completed == 0 {
+            continue;
+        }
+        if position != 0 || completed & (completed - 1) != 0 {
+            multiple = true;
+        }
+        if position == 0 {
+            position = (word_index * 8 + completed.trailing_zeros() as usize / 8 + 1) as i64;
+        }
+    }
+
+    let remainder = chunks.remainder();
+    let remainder_start = tags.len() - remainder.len();
+    for (index, &tag) in remainder.iter().enumerate() {
+        match tag {
+            0 => {}
+            1 => {
+                if position == 0 {
+                    position = (remainder_start + index + 1) as i64;
+                } else {
+                    multiple = true;
+                }
+            }
+            _ => return -1,
+        }
+    }
+    if multiple { 0 } else { position }
+}
+
+fn turn_index_scalar(tags: &[u8]) -> i64 {
     let mut position = 0;
     for (index, &tag) in tags.iter().enumerate() {
         match tag {
@@ -83,6 +129,81 @@ mod tests {
             assert_eq!(turn_index(&tags), -1);
             tags[0] = 0;
             assert_eq!(turn_index(&tags), -1);
+        }
+    }
+
+    #[test]
+    fn boundary_lengths_and_positions_match_oracle() {
+        for len in [63, 64, 65, 71, 72, 73, 8191, 8192] {
+            let mut tags = vec![0; len];
+            assert_eq!(turn_index(&tags), oracle(&tags), "zeroes, len={len}");
+            tags.fill(1);
+            assert_eq!(turn_index(&tags), oracle(&tags), "ones, len={len}");
+            tags.fill(0);
+            for index in [0, 1, 7, 8, 15, 16, len / 2, len - 8, len - 2, len - 1] {
+                tags[index] = 1;
+                assert_eq!(turn_index(&tags), oracle(&tags), "len={len}, index={index}");
+                tags[index] = 0;
+            }
+            for (first, second) in [
+                (0, 1),
+                (6, 7),
+                (7, 8),
+                (8, 15),
+                (8, 16),
+                (len / 2, len / 2 + 1),
+                (len - 2, len - 1),
+            ] {
+                tags[first] = 1;
+                tags[second] = 1;
+                assert_eq!(
+                    turn_index(&tags),
+                    oracle(&tags),
+                    "len={len}, pair={first}/{second}"
+                );
+                for index in [0, len / 2, len - 1] {
+                    let saved = tags[index];
+                    tags[index] = 2;
+                    assert_eq!(
+                        turn_index(&tags),
+                        oracle(&tags),
+                        "len={len}, invalid={index}"
+                    );
+                    tags[index] = saved;
+                }
+                tags.fill(0);
+            }
+        }
+    }
+
+    fn check_invalid_values(tags: &mut [u8], index: usize) {
+        let saved = tags[index];
+        for invalid in 2..=u8::MAX {
+            tags[index] = invalid;
+            assert_eq!(
+                turn_index(tags),
+                oracle(tags),
+                "len={}, index={index}, invalid={invalid}",
+                tags.len()
+            );
+        }
+        tags[index] = saved;
+    }
+
+    #[test]
+    fn every_invalid_value_in_each_lane_and_remainder_matches_oracle() {
+        for len in [63, 64, 65, 71, 72, 73, 8191, 8192] {
+            let mut tags = vec![0; len];
+            tags[0] = 1;
+            tags[1] = 1;
+            for start in [0, (len / 16) * 8, (len / 8 - 1) * 8] {
+                for lane in 0..8 {
+                    check_invalid_values(&mut tags, start + lane);
+                }
+            }
+            for index in len / 8 * 8..len {
+                check_invalid_values(&mut tags, index);
+            }
         }
     }
 }

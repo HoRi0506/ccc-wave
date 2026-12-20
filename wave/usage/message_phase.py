@@ -199,9 +199,9 @@ def _select(frames):
             expected = count
         ctypes, functions = _native()
         dense = count >= _LIST_INDICES and count * 4 >= len(frames)
-        if (expected == count and count >= _LIST_INDICES
-                and len(frames) <= _UINT16_FRAMES
-                and (dense or indices[-2] - indices[0] == count - 2)):
+        if (expected == count and count >= _LIST_INDICES and len(frames) <= _UINT16_FRAMES
+                and (dense or indices[-2] - indices[0] == count - 2
+                     or (count >= 256 and len(frames) <= 5 * count))):
             helper = _phase_filter()
             if helper is not None:
                 selected = helper.select(frames, indices, functions, ctypes, _copy_span, _UNAVAILABLE)

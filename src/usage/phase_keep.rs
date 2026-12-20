@@ -191,4 +191,35 @@ mod tests {
         over.extend_from_slice(&65_534u16.to_ne_bytes());
         assert_untouched(&over, 16_386, 65_536);
     }
+
+    #[test]
+    fn fills_mask_for_scattered_gap_five() {
+        for count in [256u16, 4096] {
+            let indices: Vec<u16> = (0..count).map(|i| 2 + i * 5).collect();
+            let frames = usize::from(count) * 5;
+            assert!(check(&indices, frames));
+            let data = encode(&indices);
+            let (got, out) = run(&data, data.len() as i64, frames);
+            assert_eq!(got, i64::from(count) - 1);
+            let last = usize::from(indices[indices.len() - 1]);
+            assert_eq!(out[last], 1);
+            assert_eq!(
+                out.iter().filter(|&&b| b == 0).count(),
+                usize::from(count) - 1
+            );
+        }
+    }
+
+    #[test]
+    fn scattered_invalid_tail_leaves_output_untouched() {
+        let mut indices: Vec<u16> = (0..256u16).map(|i| 2 + i * 5).collect();
+        let data = encode(&indices);
+        assert_untouched(&data, data.len() as i64 - 1, 1280);
+        for tail in [1u16, 1280] {
+            if let Some(last) = indices.last_mut() {
+                *last = tail;
+            }
+            assert_untouched(&encode(&indices), 512, 1280);
+        }
+    }
 }

@@ -62,12 +62,13 @@ def select(frames, indices, functions, ctypes, copy_span, unavailable):
     buf = bytearray(len(frames))
     address = ctypes.addressof(ctypes.c_ubyte.from_buffer(buf))
     status = function(packed, len(packed), len(frames), address)
+    del packed
     dropped = len(indices) - 1
     if type(status) is not int or status != dropped:
         return unavailable
     valid = (buf.count(0) == dropped
              and buf.count(1) == len(frames) - dropped
-             and not any(map(buf.__getitem__, indices[:-1])))
+             and not any(map(buf.__getitem__, itertools.islice(indices, dropped))))
     if not valid:
         return unavailable
     return list(itertools.compress(frames, buf))
