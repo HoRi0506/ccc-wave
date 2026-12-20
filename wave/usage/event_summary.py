@@ -13,7 +13,9 @@ except Exception:  # Optional native support must not prevent legacy filtering.
 
 _TURN_INDEX = "ccc_turn_index"
 _REPLY_DIAGNOSTIC = "ccc_reply_diagnostic"
+_REPLY_BOUNDARY = "ccc_reply_boundary"
 _MAX_EVENTS = 8192
+_MIN_BOUNDARY_EVENTS = 64
 _DIAGNOSTICS = (
     "codex.boundary", "codex.turn_failed", "codex.event",
     "codex.message_missing", "codex.message_multiple", "codex.thread_uuid",
@@ -22,11 +24,15 @@ _DIAGNOSTICS = (
 
 
 def bind(library, functions, ctypes):
-    """Bind independent optional exports, without invoking either export."""
-    for name, pairs in ((_TURN_INDEX, 1), (_REPLY_DIAGNOSTIC, 2)):
+    """Bind independent optional exports, without invoking any export."""
+    for name, arguments in (
+        (_TURN_INDEX, [ctypes.c_char_p, ctypes.c_int64]),
+        (_REPLY_DIAGNOSTIC, [ctypes.c_char_p, ctypes.c_int64] * 2),
+        (_REPLY_BOUNDARY, [ctypes.c_int64] * 3),
+    ):
         try:
             function = getattr(library, name)
-            function.argtypes = [ctypes.c_char_p, ctypes.c_int64] * pairs
+            function.argtypes = arguments
             function.restype = ctypes.c_int64
         except Exception:
             functions.pop(name, None)
@@ -103,6 +109,16 @@ def _reply_signature(function, ctypes):
     )
 
 
+def _boundary_signature(function, ctypes):
+    arguments = getattr(function, "argtypes", None)
+    return (
+        type(arguments) in (list, tuple)
+        and len(arguments) == 3
+        and all(actual is ctypes.c_int64 for actual in arguments)
+        and getattr(function, "restype", None) is ctypes.c_int64
+    )
+
+
 def _reply_tag(event, index, size):
     if type(event) is not dict:
         return 0
@@ -140,6 +156,20 @@ def _reply_expected(tags):
     return 4 if count == 0 else 5 if count > 1 else 7
 
 
+def _boundary(events):
+    """Return (three tags, expected 1 or 2) when the boundary decides, else None."""
+    size = len(events)
+    if size < _MIN_BOUNDARY_EVENTS:
+        return None
+    tags = (_reply_tag(events[0], 0, size), _reply_tag(events[1], 1, size),
+            _reply_tag(events[-1], size - 1, size))
+    if tags[0] != 1 or tags[1] != 2:
+        return tags, 1
+    if tags[2] == 3:
+        return None
+    return tags, 2 if tags[2] == 4 else 1
+
+
 def _reply_thread(event):
     if 'thread_id' not in event:
         return b''
@@ -161,6 +191,35 @@ def _reply_thread(event):
     return value.encode('ascii')
 
 
+def _reply_function(functions):
+    function = None if functions is None else functions.get(_REPLY_DIAGNOSTIC)
+    ctypes = _native_metrics._ctypes
+    if function is None or ctypes is None or not _reply_signature(function, ctypes):
+        return None
+    return function
+
+
+def _full_diagnosis(events, functions):
+    tags = bytes(_reply_tag(event, index, len(events))
+                 for index, event in enumerate(events))
+    expected = _reply_expected(tags)
+    thread = b''
+    if expected == 7:
+        thread = _reply_thread(events[0])
+        if thread is None:
+            return None
+        if not thread:
+            expected = 6
+    function = _reply_function(
+        functions if functions is not None else _native_metrics._load())
+    if function is None:
+        return None
+    result = function(tags, len(tags), thread, len(thread))
+    if type(result) is not int or not 1 <= result <= 7 or result != expected:
+        return None
+    return _DIAGNOSTICS[result - 1]
+
+
 def diagnose(events):
     """Return a checked fixed label for an already rejected reply, or None."""
     if _native_metrics is None or type(events) is not list:
@@ -168,25 +227,20 @@ def diagnose(events):
     if not 1 <= len(events) <= _MAX_EVENTS:
         return None
     try:
-        tags = bytes(_reply_tag(event, index, len(events))
-                     for index, event in enumerate(events))
-        expected = _reply_expected(tags)
-        thread = b''
-        if expected == 7:
-            thread = _reply_thread(events[0])
-            if thread is None:
-                return None
-            if not thread:
-                expected = 6
+        boundary = _boundary(events)
+        if boundary is None:
+            return _full_diagnosis(events, None)
+        tags, expected = boundary
         functions = _native_metrics._load()
-        if functions is None:
+        if _reply_function(functions) is None:
             return None
-        function = functions.get(_REPLY_DIAGNOSTIC)
-        ctypes = _native_metrics._ctypes
-        if function is None or ctypes is None or not _reply_signature(function, ctypes):
+        function = functions.get(_REPLY_BOUNDARY)
+        if function is None:
+            return _full_diagnosis(events, functions)
+        if not _boundary_signature(function, _native_metrics._ctypes):
             return None
-        result = function(tags, len(tags), thread, len(thread))
-        if type(result) is not int or not 1 <= result <= 7 or result != expected:
+        result = function(*tags)
+        if type(result) is not int or result != expected:
             return None
         return _DIAGNOSTICS[result - 1]
     except Exception:

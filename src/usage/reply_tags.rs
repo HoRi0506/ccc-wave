@@ -24,6 +24,27 @@ impl TagSummary {
     }
 }
 
+/// Scalar boundary decision: -1 when any tag is outside 0..=7, 1 for a bad header
+/// (checked before the last tag) or a bad last tag, 2 for a failed turn after a
+/// valid header, and 0 when a completed turn still requires full diagnosis.
+#[unsafe(no_mangle)]
+pub extern "C" fn ccc_reply_boundary(first: i64, second: i64, last: i64) -> i64 {
+    if ![first, second, last]
+        .iter()
+        .all(|tag| (0..=7).contains(tag))
+    {
+        return -1;
+    }
+    if first != 1 || second != 2 {
+        return 1;
+    }
+    match last {
+        4 => 2,
+        3 => 0,
+        _ => 1,
+    }
+}
+
 /// Returns a tag diagnosis, or None when exactly one valid message needs UUID checks.
 /// Unknown tags take precedence over every boundary and interior diagnosis.
 pub(super) fn diagnostic(tags: &[u8]) -> Option<i64> {
@@ -38,14 +59,9 @@ pub(super) fn diagnostic(tags: &[u8]) -> Option<i64> {
     if *first > 7 || *second > 7 || *last > 7 || summary.unknown {
         return Some(-1);
     }
-    if *first != 1 || *second != 2 {
-        return Some(1);
-    }
-    if *last == 4 {
-        return Some(2);
-    }
-    if *last != 3 {
-        return Some(1);
+    match ccc_reply_boundary(i64::from(*first), i64::from(*second), i64::from(*last)) {
+        0 => {}
+        code => return Some(code),
     }
     if summary.invalid_interior {
         return Some(3);
@@ -59,7 +75,7 @@ pub(super) fn diagnostic(tags: &[u8]) -> Option<i64> {
 
 #[cfg(test)]
 mod tests {
-    use super::diagnostic;
+    use super::{ccc_reply_boundary, diagnostic};
 
     fn reference(tags: &[u8]) -> Option<i64> {
         if tags.iter().any(|&tag| tag > 7) {
@@ -160,5 +176,62 @@ mod tests {
         assert_eq!(diagnostic(&tags), Some(2));
         tags[0] = 0;
         assert_eq!(diagnostic(&tags), Some(1));
+    }
+
+    #[test]
+    fn boundary_spot_checks() {
+        for (first, second, last, expected) in [
+            (1, 2, 3, 0),
+            (1, 2, 4, 2),
+            (1, 2, 7, 1),
+            (0, 2, 4, 1),
+            (1, 0, 3, 1),
+            (1, 2, 8, -1),
+            (8, 0, 0, -1),
+            (-1, 2, 3, -1),
+            (1, 2, i64::MAX, -1),
+        ] {
+            assert_eq!(ccc_reply_boundary(first, second, last), expected);
+        }
+    }
+
+    #[test]
+    fn boundary_all_triples() {
+        let values: Vec<i64> = (-2..=9).chain([256, i64::MIN, i64::MAX]).collect();
+        for &first in &values {
+            for &second in &values {
+                for &last in &values {
+                    let in_range = [first, second, last]
+                        .iter()
+                        .all(|tag| (0..=7).contains(tag));
+                    let expected = match (in_range, first == 1 && second == 2, last) {
+                        (false, _, _) => -1,
+                        (true, false, _) => 1,
+                        (true, true, 4) => 2,
+                        (true, true, 3) => 0,
+                        (true, true, _) => 1,
+                    };
+                    assert_eq!(
+                        ccc_reply_boundary(first, second, last),
+                        expected,
+                        "{first} {second} {last}"
+                    );
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn boundary_matches_diagnostic() {
+        for first in 0..=9u8 {
+            for second in 0..=9u8 {
+                for last in 0..=9u8 {
+                    let code = ccc_reply_boundary(first.into(), second.into(), last.into());
+                    let expected = if code == 0 { None } else { Some(code) };
+                    let tags = [first, second, 6, last];
+                    assert_eq!(diagnostic(&tags), expected, "{tags:?}");
+                }
+            }
+        }
     }
 }

@@ -198,18 +198,21 @@ def _select(frames):
         else:
             expected = -2
         ctypes, functions = _native()
-        if (expected == count and count >= _LIST_INDICES
+        dense = count >= _LIST_INDICES and count * 4 >= len(frames)
+        if (expected == count and count >= 4
                 and len(frames) <= _UINT16_FRAMES
-                and count * 4 >= len(frames)):
+                and (dense or indices[-2] - indices[0] == count - 2)):
             helper = _phase_filter()
             if helper is not None:
-                selected = helper.select(frames, indices, functions, ctypes,
-                                         _copy_span, _UNAVAILABLE)
+                selected = helper._select_chain(frames, indices, functions,
+                                               ctypes, _copy_span,
+                                               _UNAVAILABLE, dense)
                 if selected is not NotImplemented:
                     return selected
-            span = functions.get(_SPAN_EXPORT) if functions is not None else None
-            if span is not None:
-                return _drop_span(frames, indices, packed, span, ctypes)
+            if dense:
+                span = functions.get(_SPAN_EXPORT) if functions is not None else None
+                if span is not None:
+                    return _drop_span(frames, indices, packed, span, ctypes)
         if (32 <= len(frames) <= _MASK_FRAMES
                 and 2 <= count <= 3 and expected == count):
             mask = functions.get(_MASK_EXPORT) if functions is not None else None

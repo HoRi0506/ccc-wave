@@ -10,6 +10,8 @@ import tempfile
 from unittest import mock
 import uuid
 
+import phase_cases
+
 
 def require(condition, message):
     if not condition:
@@ -164,7 +166,7 @@ def run_checks(response_decode, native_metrics, perf_observe, cgo_codex):
     loaded = native_metrics._load()
     require(isinstance(loaded, dict), "Native metrics did not load a dictionary")
     original = dict(loaded)
-    required = ("ccc_turn_index", "ccc_reply_diagnostic", "ccc_phase_drop_mask")
+    required = phase_cases.REQUIRED_FUNCTIONS
     for name in required:
         require(callable(original.get(name)), "Required native function missing: " + name)
 
@@ -172,9 +174,7 @@ def run_checks(response_decode, native_metrics, perf_observe, cgo_codex):
     actual = dict(original)
     for name in required:
         actual[name] = spy_function(name, original[name], calls)
-    legacy = dict(original)
-    for name in required:
-        del legacy[name]
+    legacy = {name: function for name, function in original.items() if name not in required}
 
     for mode, mapping, observed in (
         ("actual", actual, calls),
@@ -185,6 +185,9 @@ def run_checks(response_decode, native_metrics, perf_observe, cgo_codex):
             check_tokens(mode, response_decode, perf_observe, observed)
             check_rejections(mode, response_decode, cgo_codex, observed)
             check_selection(mode, response_decode, cgo_codex, observed)
+            phase_cases.run_checks(
+                mode, response_decode, cgo_codex, observed, build_frames, jsonl, require,
+            )
         print("PASS: " + mode)
 
 
