@@ -34,6 +34,7 @@ _NATIVE_MIN_SIZE = 32 * 1024
 # Dispatch policy only (not an event limit): exact lists at or below this
 # length use the legacy comprehension directly, skipping the native ABI.
 _SHORT_TURNS_MAX = 16
+_OBSERVED_TURNS_MAX = 64
 
 
 class _Holder:
@@ -152,6 +153,13 @@ def select_turns(events):
     if _event_summary is not None:
         return _event_summary.select_turns(events)
     return [e for e in events if e.get('type') == 'turn.completed']
+
+
+def select_observed_turns(events):
+    """Use the observer comprehension for exact lists of 17 through 64 rows."""
+    if type(events) is list and _SHORT_TURNS_MAX < len(events) <= _OBSERVED_TURNS_MAX:
+        return [e for e in events if e.get('type') == 'turn.completed']
+    return select_turns(events)
 
 
 def diagnose(rows, legacy):

@@ -7,6 +7,7 @@ _AFTER = (
     b"'select_turns', lambda events: [e for e in events "
     b"if e.get('type') == 'turn.completed'])(events)"
 )
+_OBSERVED_AFTER = _AFTER.replace(b"'select_turns'", b"'select_observed_turns'")
 
 
 def _full_line(body, expression):
@@ -15,14 +16,20 @@ def _full_line(body, expression):
 
 
 def apply(items):
-    """Replace exactly one complete line, retaining bytes, mode and other items."""
+    """Upgrade exactly one complete boundary, retaining bytes and mode."""
     body, mode = items[_KEY]
-    before, after = body.count(_BEFORE), body.count(_AFTER)
-    if before == 0 and after == 1 and _full_line(body, _AFTER):
-        return
-    if before != 1 or after != 0 or not _full_line(body, _BEFORE):
+    forms = (_BEFORE, _AFTER, _OBSERVED_AFTER)
+    counts = tuple(body.count(expression.lstrip(b' ')) for expression in forms)
+    if sum(counts) != 1:
         raise ValueError('unexpected observer turn boundary')
-    items[_KEY] = body.replace(_BEFORE, _AFTER), mode
+    boundary = forms[counts.index(1)]
+    if not _full_line(body, boundary):
+        raise ValueError('unexpected observer turn boundary')
+    if boundary == _OBSERVED_AFTER:
+        return
+    items[_KEY] = body.replace(
+        boundary.lstrip(b' '), _OBSERVED_AFTER.lstrip(b' '),
+    ), mode
 
 
 _DIAGNOSTIC_KEY = 'payload/scripts/cgo_codex.py'

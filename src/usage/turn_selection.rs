@@ -7,7 +7,6 @@ pub(super) fn turn_index(tags: &[u8]) -> i64 {
 
     const LOW_BITS: u64 = 0x0101_0101_0101_0101;
     let mut position = 0;
-    let mut multiple = false;
     let mut chunks = tags.chunks_exact(8);
     for (word_index, chunk) in chunks.by_ref().enumerate() {
         let word = u64::from_le_bytes([
@@ -21,11 +20,9 @@ pub(super) fn turn_index(tags: &[u8]) -> i64 {
             continue;
         }
         if position != 0 || completed & (completed - 1) != 0 {
-            multiple = true;
+            return validate_rest(&tags[(word_index + 1) * 8..]);
         }
-        if position == 0 {
-            position = (word_index * 8 + completed.trailing_zeros() as usize / 8 + 1) as i64;
-        }
+        position = (word_index * 8 + completed.trailing_zeros() as usize / 8 + 1) as i64;
     }
 
     let remainder = chunks.remainder();
@@ -33,17 +30,21 @@ pub(super) fn turn_index(tags: &[u8]) -> i64 {
     for (index, &tag) in remainder.iter().enumerate() {
         match tag {
             0 => {}
-            1 => {
-                if position == 0 {
-                    position = (remainder_start + index + 1) as i64;
-                } else {
-                    multiple = true;
-                }
-            }
+            1 if position == 0 => position = (remainder_start + index + 1) as i64,
+            1 => return validate_rest(&remainder[index + 1..]),
             _ => return -1,
         }
     }
-    if multiple { 0 } else { position }
+    position
+}
+
+/// After a duplicate completion, only invalid tags can change the result.
+fn validate_rest(rest: &[u8]) -> i64 {
+    if super::turn_positions::is_binary_tail(rest) {
+        0
+    } else {
+        -1
+    }
 }
 
 fn turn_index_scalar(tags: &[u8]) -> i64 {
@@ -52,13 +53,7 @@ fn turn_index_scalar(tags: &[u8]) -> i64 {
         match tag {
             0 => {}
             1 if position == 0 => position = index as i64 + 1,
-            1 => {
-                return if tags[index + 1..].iter().all(|&remaining| remaining <= 1) {
-                    0
-                } else {
-                    -1
-                };
-            }
+            1 => return validate_rest(&tags[index + 1..]),
             _ => return -1,
         }
     }
@@ -111,6 +106,18 @@ mod tests {
         assert_eq!(turn_index(&tags), 1);
         tags[1] = 1;
         assert_eq!(turn_index(&tags), 0);
+    }
+
+    #[test]
+    fn maximum_length_early_duplicates_validate_last_tag() {
+        let mut tags = [0; 8192];
+        tags[0] = 1;
+        tags[1] = 1;
+        assert_eq!(turn_index(&tags), 0);
+        for invalid in [2, u8::MAX] {
+            tags[8191] = invalid;
+            assert_eq!(turn_index(&tags), -1);
+        }
     }
 
     #[test]
@@ -172,6 +179,25 @@ mod tests {
                     tags[index] = saved;
                 }
                 tags.fill(0);
+            }
+        }
+    }
+
+    #[test]
+    fn duplicate_words_validate_remaining_tags() {
+        for len in [64, 65, 71, 72, 73, 8192] {
+            let pairs = [(3, 5), (3, 12), (7, 8), (0, len - 1), (9, len - 9)];
+            for (first, second) in pairs {
+                for invalid in [first + 1, second + 1, len / 2, len - 1, len] {
+                    let mut tags = vec![0; len];
+                    tags[first] = 1;
+                    tags[second] = 1;
+                    if invalid < len && invalid != first && invalid != second {
+                        tags[invalid] = 2;
+                    }
+                    let label = format!("len={len}, pair={first}/{second}, invalid={invalid}");
+                    assert_eq!(turn_index(&tags), oracle(&tags), "{label}");
+                }
             }
         }
     }

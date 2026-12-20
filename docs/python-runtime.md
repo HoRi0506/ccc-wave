@@ -225,8 +225,12 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 - [Rust 후반부 검사](../src/usage/turn_tail.rs)는 다섯 번째 완료를 포함한 블록을 처리한 뒤 남은 태그의 유효성만 검사한다.
 - [연속 완료 구간](../wave/usage/turn_bulk.py)은 Rust 결과와 태그가 일치할 때 원본 객체를 슬라이스로 수집한다. 불연속 입력은 기존 선택 경로를 유지한다.
 
+- [이벤트 분포 집계](../tools/cache_analysis/turn_distribution.rs)는 숫자 세 개(이벤트 수, 완료 수, 빈도)를 입력받아 구간별 빈도를 출력하는 독립 Rust 도구다. 상시 수집은 하지 않는다.
+- [짧은 입력](../wave/usage/response_decode.py)은 Codex 사용량 계산에서 JSON으로 읽은 17~64개 이벤트를 Python에서 바로 선택한다. 공개 함수의 기존 기준은 유지한다.
+- [단일 완료 판정](../src/usage/turn_selection.rs)은 두 번째 완료가 확인된 블록 이후 남은 태그의 유효성만 검사한다. [분산 입력](../wave/usage/turn_bulk.py)은 연속 구간이 아니라고 확인되면 즉시 기존 경로로 돌아간다.
+
 ## 다음 전환 순서
 
-1. 실제 작업에서 완료 이벤트의 개수와 분포를 원문 없이 집계한다.
-2. 짧은 입력에서 Rust 호출 비용과 단순 Python 선택 비용을 대조한다.
-3. 검증된 입력에 대한 중복 순회와 전송 비용을 줄일 수 있는지 검토한다.
+1. 다른 작업 유형에서도 익명 분포와 호출 비용을 함께 측정한다.
+2. JSON 파싱과 이벤트 선택의 시간 비중을 분리해 Rust 전환 후보를 정한다.
+3. 이전 설치본과 현재 설치본에서 경계값과 대체 경로의 동작을 계속 대조한다.

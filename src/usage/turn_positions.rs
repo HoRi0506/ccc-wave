@@ -5,6 +5,10 @@ const LOW: u64 = 0x0101_0101_0101_0101;
 #[path = "turn_tail.rs"]
 mod turn_tail;
 
+pub(super) fn is_binary_tail(tags: &[u8]) -> bool {
+    turn_tail::all_binary(tags)
+}
+
 /// Packs at most four ordered 1-based positions into successive 14-bit slots.
 /// Five or more matches return MANY, but invalid lengths or tags always win.
 /// Inputs of at least 64 tags are validated and scanned a word at a time.

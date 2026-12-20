@@ -49,7 +49,7 @@ def check_tokens(mode, response_decode, perf_observe, calls):
         ("duplicate", [completed(), completed()], None),
         ("cached exceeds input", [completed(cached=11)], None),
     )
-    for padding in (15, 16):
+    for padding in (15, 16, 63, 64):
         for case, tail, wanted in cases:
             events = [{} for _ in range(padding)] + tail
             raw = jsonl(events)
@@ -60,10 +60,10 @@ def check_tokens(mode, response_decode, perf_observe, calls):
             require(actual == wanted, "{}: expected {!r}, got {!r}".format(label, wanted, actual))
             if calls is not None and case == "valid":
                 invoked = calls["ccc_turn_index"] - before
-                if padding == 15:
+                if padding < 64:
                     require(invoked == 0, label + ": native index was invoked")
                 else:
-                    require(invoked > 0, label + ": native index was skipped")
+                    require(invoked == 1, label + ": expected one native index call")
 
 
 def check_rejections(mode, response_decode, cgo_codex, calls):
