@@ -2,6 +2,7 @@
 
 import importlib
 import itertools
+import re
 
 try:
     if __package__:
@@ -15,11 +16,14 @@ except Exception:  # Optional native support must not prevent legacy filtering.
 _TURN_INDEX = "ccc_turn_index"
 _REPLY_DIAGNOSTIC = "ccc_reply_diagnostic"
 _REPLY_BOUNDARY = "ccc_reply_boundary"
+_REPLY_THREAD = "ccc_reply_thread"
 _MAX_EVENTS = 8192
 _MIN_BOUNDARY_EVENTS = 64
 _DIAGNOSTICS = ("codex.boundary", "codex.turn_failed", "codex.event",
                 "codex.message_missing", "codex.message_multiple",
                 "codex.thread_uuid", "codex.answer_json")
+_THREAD_ID = re.compile(  # ASCII classes, no IGNORECASE; callers bound length first.
+    r'[0-9a-fA-F]{32}|[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}', re.ASCII)
 
 
 def bind(library, functions, ctypes):
@@ -28,6 +32,7 @@ def bind(library, functions, ctypes):
         (_TURN_INDEX, [ctypes.c_char_p, ctypes.c_int64]),
         (_REPLY_DIAGNOSTIC, [ctypes.c_char_p, ctypes.c_int64] * 2),
         (_REPLY_BOUNDARY, [ctypes.c_int64] * 3),
+        (_REPLY_THREAD, [ctypes.c_char_p, ctypes.c_int64]),
         ("ccc_reply_body", [ctypes.c_int64] * 3),  # Used by reply_body.py.
     ):
         try:
@@ -168,15 +173,7 @@ def _reply_thread(event):
         return None
     if not value:
         return b''
-    if len(value) == 36:
-        if any(value[index] != '-' for index in (8, 13, 18, 23)):
-            return None
-        compact = value[:8] + value[9:13] + value[14:18] + value[19:23] + value[24:]
-    elif len(value) == 32:
-        compact = value
-    else:
-        return None
-    if any(character not in '0123456789abcdefABCDEF' for character in compact):
+    if len(value) not in (32, 36) or _THREAD_ID.fullmatch(value) is None:
         return None
     return value.encode('ascii')
 
@@ -193,18 +190,21 @@ def _full_diagnosis(events, functions, tags=None):
     tags = tags or bytes(_reply_tag(event, index, len(events))
                          for index, event in enumerate(events))
     expected = _reply_expected(tags)
-    thread = b''
-    if expected == 7:
-        thread = _reply_thread(events[0])
-        if thread is None:
-            return None
-        if not thread:
-            expected = 6
-    function = _reply_function(
-        functions if functions is not None else _native_metrics._load())
+    single = expected == 7  # Intermediate marker: exactly one valid message.
+    thread = _reply_thread(events[0]) if single else b''
+    if thread is None:
+        return None
+    if single and not thread:
+        expected = 6
+    functions = _native_metrics._load() if functions is None else functions
+    function = _reply_function(functions)  # Required and signed even if unused.
     if function is None:
         return None
-    result = function(tags, len(tags), thread, len(thread))
+    helper = functions.get(_REPLY_THREAD) if single else None
+    if helper is not None and not _turn_signature(helper, _native_metrics._ctypes):
+        return None  # The thread export shares the (c_char_p, c_int64) shape.
+    result = (function(tags, len(tags), thread, len(thread)) if helper is None
+              else helper(thread, len(thread)))
     if type(result) is not int or not 1 <= result <= 7 or result != expected:
         return None
     return _DIAGNOSTICS[result - 1]

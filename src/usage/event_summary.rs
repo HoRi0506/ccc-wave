@@ -4,6 +4,9 @@ mod reply_tags;
 #[path = "reply_body.rs"]
 mod reply_body;
 
+#[path = "reply_thread.rs"]
+mod reply_thread;
+
 /// Borrows a nonempty buffer after checking its length, nullness and address range.
 ///
 /// # Safety
@@ -75,27 +78,9 @@ pub unsafe extern "C" fn ccc_reply_diagnostic(
     if let Some(diagnostic) = reply_tags::diagnostic(tags) {
         return diagnostic;
     }
-    if size == 0 {
-        return 6;
-    }
-    if size != 32 && size != 36 {
-        return -1;
-    }
-    // SAFETY: This path requires the caller's conditional UUID buffer guarantee.
-    let Some(uuid) = (unsafe { checked_bytes(uuid, size, 36) }) else {
-        return -1;
-    };
-    for (index, &byte) in uuid.iter().enumerate() {
-        let hyphen = size == 36 && matches!(index, 8 | 13 | 18 | 23);
-        if if hyphen {
-            byte != b'-'
-        } else {
-            !byte.is_ascii_hexdigit()
-        } {
-            return -1;
-        }
-    }
-    7
+    // SAFETY: Exactly one valid message remains, so the caller's conditional UUID
+    // guarantee covers the thread helper's identical size gate and guards.
+    unsafe { reply_thread::ccc_reply_thread(uuid, size) }
 }
 
 #[cfg(test)]

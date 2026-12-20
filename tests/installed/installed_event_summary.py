@@ -1,5 +1,6 @@
 """Offline regression checks against an installed CCC binary (Python 3.9)."""
 
+import ctypes
 import importlib
 import json
 import os
@@ -152,9 +153,15 @@ def run_checks(response_decode, native_metrics, perf_observe, cgo_codex):
     loaded = native_metrics._load()
     require(isinstance(loaded, dict), "Native metrics did not load a dictionary")
     original = dict(loaded)
-    required = phase_cases.REQUIRED_FUNCTIONS + ("ccc_reply_body",)
+    required = phase_cases.REQUIRED_FUNCTIONS + ("ccc_reply_body", "ccc_reply_thread")
     for name in required:
         require(callable(original.get(name)), "Required native function missing: " + name)
+    thread = original["ccc_reply_thread"]
+    argtypes = getattr(thread, "argtypes", None)
+    require(argtypes is not None and tuple(argtypes) == (ctypes.c_char_p, ctypes.c_int64),
+            "Current ccc_reply_thread argtypes must be (c_char_p, c_int64), got {!r}".format(argtypes))
+    require(getattr(thread, "restype", None) is ctypes.c_int64,
+            "Current ccc_reply_thread restype must be c_int64")
     calls = {name: 0 for name in required}
     actual = dict(original)
     for name in required:
@@ -177,6 +184,10 @@ def run_checks(response_decode, native_metrics, perf_observe, cgo_codex):
                     mode, response_decode, cgo_codex, observed,
                     "ccc_reply_body", build_frames, require,
                 )
+                prior_metrics.check_thread(
+                    mode, response_decode, cgo_codex, observed,
+                    "ccc_reply_thread", build_frames, require,
+                )
         print("PASS: " + mode)
 
 
@@ -189,7 +200,7 @@ def main():
     require(os.access(str(binary), os.X_OK), "CCC binary is not executable")
     with tempfile.TemporaryDirectory(prefix="ccc-event-summary-") as temporary:
         root = Path(temporary).resolve(strict=True)
-        prior_library = prior_metrics.build(root)
+        prior_libraries = prior_metrics.build_all(root)
         home = root / "home"
         home.mkdir()
         environment = {
@@ -219,10 +230,11 @@ def main():
                     modules["response_decode"], modules["native_metrics"],
                     modules["perf_observe"], modules["cgo_codex"],
                 )
-                if prior_library is not None:
+                for baseline, prior_library in prior_libraries:
                     prior_metrics.run_checks(
                         prior_library, modules["response_decode"], modules["native_metrics"],
                         modules["cgo_codex"], build_frames, jsonl, require,
+                        baseline=baseline,
                     )
             finally:
                 sys.path[:] = previous_path

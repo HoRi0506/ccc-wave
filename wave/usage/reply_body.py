@@ -25,22 +25,28 @@ def _signature(function, ctypes):
 def scan(events, tag):
     """Return (packed tags or None, messages, valid interior count).
 
-    The scan stops at the first interior tag other than reasoning (5) or agent
-    message (6). Packed tags exist only for a fully valid interior and keep the
-    validated header and turn.completed bytes, so callers never rescan.
+    Stop at the first interior tag other than reasoning (5) or agent message
+    (6). Only a fully valid interior with exactly one message produces packed
+    tags, including the header and turn.completed already checked by route.
+    Completion is indicated by valid interior count == len(events) - 3.
     """
     size = len(events)
-    packed = bytearray(b'\x01\x02')
     messages = 0
+    message_position = 0
     for index in range(2, size - 1):
         value = tag(events[index], index, size)
         if value == 6:
             messages += 1
+            if messages == 1:
+                message_position = index
         elif value != 5:
             return None, messages, index - 2
-        packed.append(value)
-    packed.append(3)
-    return bytes(packed), messages, size - 3
+    packed = None
+    if messages == 1:
+        before = message_position - 2
+        after = size - message_position - 2
+        packed = b'\x01\x02' + b'\x05' * before + b'\x06' + b'\x05' * after + b'\x03'
+    return packed, messages, size - 3
 
 
 def route(events, native, reply_function, tag, full):
@@ -65,11 +71,11 @@ def route(events, native, reply_function, tag, full):
     if function is None or reply_function(functions) is None:
         return full(events, functions)
     packed, messages, valid = scan(events, tag)
-    if packed is not None and messages == 1:
+    if valid == size - 3 and messages == 1:
         return full(events, functions, packed)
     if not _signature(function, native._ctypes):
         return None
-    expected = 3 if packed is None else 4 if messages == 0 else 5
+    expected = 3 if valid != size - 3 else 4 if messages == 0 else 5
     result = function(size - 3, valid - messages, messages)
     if type(result) is not int or result != expected:
         return None
