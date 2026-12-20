@@ -2,6 +2,7 @@
 
 Only the current installed scripts are checked here; pinned prior libraries
 keep their own behaviour and are verified elsewhere.
+Explicit exceptions keep all checks active under -B and -OB.
 """
 
 from unittest import mock
@@ -49,6 +50,95 @@ def _retry_cases():
     )
 
 
+def _aliases(word):
+    text = word.decode("ascii")
+    variants = ["".join("\\u{:04x}".format(ord(char)) for char in text),
+                "".join("\\u{:04X}".format(ord(char)) for char in text)]
+    for index, char in enumerate(text):
+        variants.append(text[:index] + "\\u{:04x}".format(ord(char)) + text[index + 1:])
+    return tuple(value.encode("ascii") for value in variants)
+
+
+def _large_escaped_line():
+    tail = (b',"meta\\u0064ata":{"text":"' + b"x" * 32768
+            + "한글😀".encode("utf-8")
+            + b'\\ud83d\\ude00\\ud800\\\\end","a\\u0062":1}')
+    raw = _turn(b"10", b"2", b"1", tail)
+    _require(len(raw) >= 32768 and b"\n" not in raw,
+             "large escaped fixture must be a single line of at least 32768 bytes")
+    return raw
+
+
+def _escape_native_cases():
+    unrelated = (
+        r"tag\u0021", r"typ\u0065s", r"\u0074yp", r"output\u005Ftokens_",
+        r"ty\\u0070e", r"turn\\u002ecompleted", r"type\\", r"ty\/pe",
+        r'ty\"pe', r"type\n", r"input\btokens", r"typ\u00e9",
+        "한글", "😀", r"\ud55c\uae00", r"\uD83D\uDE00", r"t\ud800ype",
+        r"turn\u2024completed", r"turn\ud800.completed",
+    )
+    for index, text in enumerate(unrelated):
+        escaped = text.encode("utf-8")
+        label = "unrelated escaped string {}".format(index)
+        yield label + " root key", _turn(b"10", b"2", b"1", b',"' + escaped + b'":0')
+        yield label + " usage key", _GOOD.replace(
+            b'"usage":{', b'"usage":{"' + escaped + b'":0,', 1)
+        nested = b',"meta":{"' + escaped + b'":[{"value":"' + escaped + b'"}]}'
+        yield label + " nested metadata", _turn(b"10", b"2", b"1", nested)
+        event = b'{"type":"' + escaped + b'"}'
+        yield label + " type before", event + b"\n" + _GOOD
+        yield label + " type after", _GOOD + b"\n" + event + b"\n"
+    yield "unrelated escaped value", _turn(
+        b"10", b"2", b"1", b',"ta\\u0067":"turn\\u002ecompleted"')
+    yield "large unrelated escaped metadata", _large_escaped_line()
+
+
+def _escape_retry_cases():
+    usage = b'{"input_tokens":10,"cached_input_tokens":2,"output_tokens":1}'
+    fields = (
+        (b"type", b'"turn.completed"', b'"other"'),
+        (b"usage", usage, b'{}'),
+        (b"input_tokens", b"10", b"1"),
+        (b"cached_input_tokens", b"2", b"11"),
+        (b"output_tokens", b"1", b"-1"),
+    )
+    for name, good, bad in fields:
+        aliases = _aliases(name)
+        token = b'"' + name + b'":' + good
+        for index, alias in enumerate(aliases):
+            replacement = b'"' + alias + b'":' + good
+            yield ("reserved {} alias {}".format(name.decode("ascii"), index),
+                   _GOOD.replace(token, replacement, 1), _COUNTS)
+        nested = b',"meta":{"' + aliases[0] + b'":0}'
+        yield ("nested reserved alias {!r}".format(name),
+               _turn(b"10", b"2", b"1", nested), _COUNTS)
+        event = b'{"' + aliases[0] + b'":0}\n'
+        yield "reserved alias in unrelated event {!r}".format(name), event + _GOOD, _COUNTS
+        orders = ((name, aliases[0]), (aliases[0], name), (aliases[0], aliases[2]))
+        for order, (first, second) in enumerate(orders):
+            for left, right, expected in ((bad, good, _COUNTS), (good, bad, None)):
+                replacement = b'"' + first + b'":' + left + b',"' + second + b'":' + right
+                label = "duplicate alias {!r} order {} final {!r}".format(name, order, right)
+                yield label, _GOOD.replace(token, replacement, 1), expected
+    for index, alias in enumerate(_aliases(b"turn.completed")):
+        yield ("completed value alias {}".format(index),
+               _GOOD.replace(b"turn.completed", alias, 1), _COUNTS)
+        nested = b',"meta":{"type":"' + alias + b'"}'
+        yield ("nested completed value alias {}".format(index),
+               _turn(b"10", b"2", b"1", nested), _COUNTS)
+    for escaped in (b"ty\\u007", b"ty\\u00zze", b"ty\\qe", b"ty\\U0079", b"ty\\x41"):
+        yield ("malformed escaped key {!r}".format(escaped),
+               _turn(b"10", b"2", b"1", b',"' + escaped + b'":0'), None)
+        yield ("malformed escaped type {!r}".format(escaped),
+               b'{"type":"' + escaped + b'"}\n' + _GOOD, None)
+    for invalid in (b"\xff", b"\xc3", b"\xc0\xaf", b"\xed\xa0\x80", b"\xf4\x90\x80\x80"):
+        event = b'{"ta\\u0067":"' + invalid + b'"}'
+        yield "invalid UTF8 before {!r}".format(invalid), event + b"\n" + _GOOD, None
+        event = b'{"a\\u0062' + invalid + b'":0}'
+        yield "invalid UTF8 after {!r}".format(invalid), _GOOD + b"\n" + event, None
+    yield "truncated escaped trailing event", _GOOD + b'\n{"a\\u0062"', None
+
+
 def _is_counts(value):
     return (type(value) is tuple and len(value) == 3
             and all(type(item) is int for item in value))
@@ -79,6 +169,10 @@ def _check_fallback(native_metrics, fork_usage, loaded):
     with mock.patch.object(native_metrics, "_functions", reduced):
         _require(native_metrics._load() is reduced, "patched _functions was not used by _load")
         _check(fork_usage, "fallback without ccc_fork_json", _GOOD, _COUNTS, 1)
+        _check(fork_usage, "large escaped fallback without ccc_fork_json",
+               _large_escaped_line(), _COUNTS, 1)
+        _require(native_metrics._functions is reduced and native_metrics._load() is reduced,
+                 "fallback checks changed the reduced cached dictionary")
     _require(native_metrics._functions is stored, "_functions was not restored after fallback")
     _require(native_metrics._load() is loaded, "_load no longer returns the cached dictionary")
     _require("ccc_fork_json" in loaded, "loaded dictionary lost ccc_fork_json")
@@ -100,6 +194,10 @@ def verify(native_metrics):
         _check(fork_usage, label, raw, _COUNTS, 0)
     for label, raw, expected in _retry_cases():
         _check(fork_usage, label, raw, expected, 1)
+    for label, raw in _escape_native_cases():
+        _check(fork_usage, label, raw, _COUNTS, 0)
+    for label, raw, expected in _escape_retry_cases():
+        _check(fork_usage, label, raw, expected, 1)
     _check_fallback(native_metrics, fork_usage, loaded)
     _require(native_metrics._functions is loaded, "_functions changed during checks")
     _require(loaded.keys() == snapshot.keys()
@@ -108,4 +206,6 @@ def verify(native_metrics):
     _require(loaded.get("ccc_fork_json") is native, "ccc_fork_json identity changed")
     label, raw = _native_cases()[0]
     _check(fork_usage, label + " after restore", raw, _COUNTS, 0)
+    _check(fork_usage, "large escaped metadata after restore", _large_escaped_line(), _COUNTS, 0)
     print("PASS: installed fork numbers")
+    print("PASS: installed fork escapes")

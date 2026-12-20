@@ -1,6 +1,8 @@
 use super::ForkCounts;
 use fork_numbers::Number;
 
+#[path = "fork_escapes.rs"]
+mod fork_escapes;
 #[path = "fork_numbers.rs"]
 mod fork_numbers;
 
@@ -8,7 +10,8 @@ mod fork_numbers;
 enum Value<'a> {
     Other,
     Text(&'a [u8]),
-    Escaped,
+    // Raw contents of a validated string that contains escapes.
+    Escaped(&'a [u8]),
     // Only an unsigned integer token without fraction or exponent.
     Number(i64),
     Object {
@@ -99,7 +102,7 @@ impl<'a> Parser<'a> {
             b'"' => {
                 let (text, escaped) = self.string()?;
                 Some(if escaped {
-                    Value::Escaped
+                    Value::Escaped(text)
                 } else {
                     Value::Text(text)
                 })
@@ -131,9 +134,13 @@ impl<'a> Parser<'a> {
         if !self.take(b'}') {
             loop {
                 self.space();
-                let (key, escaped) = self.string()?;
+                let (mut key, escaped) = self.string()?;
                 if escaped {
-                    return None;
+                    // Escaped spellings of relevant names keep the full replay.
+                    if fork_escapes::is_reserved_key(key) {
+                        return None;
+                    }
+                    key = b"".as_slice();
                 }
                 self.space();
                 if !self.take(b':') {
@@ -155,7 +162,11 @@ impl<'a> Parser<'a> {
                 seen |= bit;
                 match (key, value) {
                     (b"type", Value::Text(text)) => completed = text == b"turn.completed",
-                    (b"type", Value::Escaped) => return None,
+                    (b"type", Value::Escaped(raw)) => {
+                        if fork_escapes::decodes_to(raw, b"turn.completed") {
+                            return None;
+                        }
+                    }
                     (b"usage", Value::Object { counts, .. }) => usage = counts,
                     (b"input_tokens", Value::Number(n)) => input = Some(n),
                     (b"cached_input_tokens", Value::Number(n)) => cached = Some(n),
@@ -222,6 +233,9 @@ pub(super) fn parse(bytes: &[u8]) -> Option<ForkCounts> {
     result
 }
 
+#[cfg(test)]
+#[path = "fork_escapes_tests.rs"]
+mod escapes_tests;
 #[cfg(test)]
 #[path = "fork_json_tests.rs"]
 mod tests;

@@ -237,8 +237,12 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 - [Python 재검사](../wave/usage/fork_usage.py)는 32KiB 이상인 일반 bytes 응답을 LF 기준으로 한 줄씩 읽어 전체 행을 동시에 복사하지 않는다.
 - [설치본 검사](../tests/installed/installed_fork_numbers.py)는 실제 Rust 함수 사용과 Python 대체 처리의 횟수 및 결과를 확인한다.
 
+- [대형 응답 재검사](../wave/usage/fork_usage.py)는 일반 bytes 입력에서 32KiB 이상인 행을 복사하지 않고 원본을 참조해 UTF-8로 해석한다. 이전 행에서 읽은 객체는 다음 행을 해석하기 전에 해제한다.
+- [Rust 문자열 판정](../src/usage/fork_escapes.rs)은 이스케이프된 키와 이벤트 종류를 사용량 예약어와 비교한다. 예약어로 해석될 가능성이 있는 입력은 Python이 다시 확인한다.
+- [설치본 검사](../tests/installed/installed_fork_numbers.py)는 긴 응답과 이스케이프된 문자열에 대해 Rust 처리 결과와 Python 재검사 횟수를 대조한다.
+
 ## 다음 전환 순서
 
-1. 다양한 실제 작업에서 사용량 재검사 비율과 응답 크기를 계측한다.
-2. 큰 단일 행에서의 복사와 UTF-8 처리 비용을 비교한다.
-3. 잘못된 입력과 구버전에서 대체 처리 결과를 계속 대조한다.
+1. 실제 작업에서 긴 응답과 Python 재검사 빈도를 계측한다.
+2. 예약어를 포함한 입력의 중복 키 처리와 오류 위치를 대조한다.
+3. 단일 대형 문자열의 UTF-8 해석과 메모리 사용을 입력 유형별로 비교한다.

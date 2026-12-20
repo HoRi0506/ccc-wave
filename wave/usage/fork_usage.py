@@ -27,28 +27,38 @@ def _reject_constant(value):
 
 
 def _iter_lines(raw):
-    """Yield LF-delimited slices without retaining all lines at once."""
+    """Yield LF-delimited slices, viewing lines of at least 32768 bytes."""
+    view = memoryview(raw)
     start = 0
     while True:
         end = raw.find(b'\n', start)
-        if end < 0:
-            yield raw[start:]
+        last = end < 0
+        if last:
+            end = len(raw)
+        yield view[start:end] if end - start >= 32768 else raw[start:end]
+        if last:
             return
-        yield raw[start:end]
         start = end + 1
 
 
 def _python_counts(raw):
     if not isinstance(raw, bytes):
         return None
+    exact = type(raw) is bytes
     result = None
     completed = 0
     try:
         for line in (_iter_lines(raw)
-                     if type(raw) is bytes and len(raw) >= 32768
+                     if exact and len(raw) >= 32768
                      else raw.split(b'\n')):
-            line = line.decode('utf-8')
-            if not line.strip():
+            event = usage = None
+            line = (str(line, 'utf-8')
+                    if exact and type(line) is memoryview
+                    else line.decode('utf-8'))
+            if exact:
+                if not line or line.isspace():
+                    continue
+            elif not line.strip():
                 continue
             event = json.loads(line, parse_constant=_reject_constant)
             if type(event) is not dict or event.get('type') != 'turn.completed':
