@@ -191,12 +191,12 @@ def _select(frames):
         expected = 0 if tag == 0 else 1 if tag == 2 else -2
         status = _native_status(packed)
     else:
-        if packed == bytes(count):
+        del tags, add_tag
+        expected = -2
+        if packed.count(0) == count:
             expected = 0
-        elif packed == _COMMENTARY * (count - 1) + _FINAL:
+        elif packed[-1] == 2 and packed.count(1, 0, count - 1) == count - 1:
             expected = count
-        else:
-            expected = -2
         ctypes, functions = _native()
         dense = count >= _LIST_INDICES and count * 4 >= len(frames)
         if (expected == count and count >= _LIST_INDICES

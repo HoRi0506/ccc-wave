@@ -1,3 +1,6 @@
+#[path = "phase_sequence.rs"]
+mod phase_sequence;
+
 const MAX_TAGS: usize = 8192;
 
 /// Selects among agent_message occurrences already classified by the caller.
@@ -30,29 +33,7 @@ fn select_phase(tags: &[u8]) -> i64 {
     if !(1..=MAX_TAGS).contains(&tags.len()) {
         return -1;
     }
-    let mut unphased_count = 0;
-    let mut final_index = 0;
-    let mut rejected = false;
-    for (index, &tag) in tags.iter().enumerate() {
-        match tag {
-            0 => unphased_count += 1,
-            1 => rejected |= final_index != 0,
-            2 => {
-                rejected |= final_index != 0;
-                final_index = index as i64 + 1;
-            }
-            3 => rejected = true,
-            // Keep scanning defined tags after rejection so unknown tags win.
-            _ => return -1,
-        }
-    }
-    if unphased_count == tags.len() {
-        0
-    } else if rejected || unphased_count != 0 || final_index == 0 {
-        -2
-    } else {
-        final_index
-    }
+    phase_sequence::classify(tags)
 }
 
 #[cfg(test)]

@@ -82,16 +82,17 @@ def _native_turns(events):
         result = function(packed, len(packed))
         if type(result) is not int:
             return None
-        completed = packed.count(b'\x01')
+        first = packed.find(b'\x01')
+        multiple = first >= 0 and packed.find(b'\x01', first + 1) >= 0
         if result == 0:
-            if completed == 0:
+            if first < 0:
                 return []
-            if completed > 1:
+            if multiple:
                 return list(itertools.compress(events, packed))
             return None
         if not 1 <= result <= len(packed):
             return None
-        if completed != 1 or packed.find(b'\x01') != result - 1:
+        if multiple or first != result - 1:
             return None
         return [events[result - 1]]
     except Exception:

@@ -50,3 +50,34 @@ jobs:
           "$cli" wave checks "$PWD/demo" Example.java > checks.json || test "$?" -eq 2
           cat checks.json
           grep -F '"exit_code": 0' checks.json
+  binding-matrix:
+    runs-on: macos-15
+    strategy:
+      fail-fast: false
+      matrix:
+        rust: ['1.90.0', '1.95.0', '1.99.1']
+    steps:
+      - name: Check out the revision under test
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Run standalone Rust binding audit
+        env:
+          RUST_TOOLCHAIN_VERSION: ${{ matrix.rust }}
+        run: |
+          set -euo pipefail
+          rustup toolchain install "$RUST_TOOLCHAIN_VERSION" --profile minimal
+          export RUSTUP_TOOLCHAIN="$RUST_TOOLCHAIN_VERSION"
+          actual_version="$(rustc --version)"
+          case "$actual_version" in
+            "rustc $RUST_TOOLCHAIN_VERSION "*) ;;
+            *) printf 'Unexpected rustc version: %s (expected %s)\n' "$actual_version" "$RUST_TOOLCHAIN_VERSION" >&2; exit 1 ;;
+          esac
+          rustc --edition=2024 -D warnings --test "$PWD/tests/installed/binding_audit.rs" -o "$RUNNER_TEMP/binding-tests"
+          "$RUNNER_TEMP/binding-tests" --list > "$RUNNER_TEMP/binding-tests.list"
+          grep -Fx 'source_abi::source_mutations::mutated_source_copies_fail_for_specific_reasons: test' "$RUNNER_TEMP/binding-tests.list"
+          grep -Fx 'source_abi::tests::return_layout_probes_reject_mismatched_structs: test' "$RUNNER_TEMP/binding-tests.list"
+          "$RUNNER_TEMP/binding-tests" --test-threads=1 2>&1 | tee "$RUNNER_TEMP/binding-tests.log"
+          grep -Fx 'test source_abi::source_mutations::mutated_source_copies_fail_for_specific_reasons ... ok' "$RUNNER_TEMP/binding-tests.log"
+          grep -Fx 'test source_abi::tests::return_layout_probes_reject_mismatched_structs ... ok' "$RUNNER_TEMP/binding-tests.log"

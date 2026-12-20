@@ -7,6 +7,9 @@ mod reply_body;
 #[path = "reply_thread.rs"]
 mod reply_thread;
 
+#[path = "turn_selection.rs"]
+mod turn_selection;
+
 #[cfg(test)]
 #[path = "reply_exports.rs"]
 mod reply_exports;
@@ -51,19 +54,7 @@ pub unsafe extern "C" fn ccc_turn_index(tags: *const u8, n: i64) -> i64 {
     let Some(tags) = (unsafe { checked_bytes(tags, n, 8192) }) else {
         return -1;
     };
-    let mut count = 0;
-    let mut position = 0;
-    for (index, &tag) in tags.iter().enumerate() {
-        match tag {
-            0 => {}
-            1 => {
-                count += 1;
-                position = index as i64 + 1;
-            }
-            _ => return -1,
-        }
-    }
-    if count == 1 { position } else { 0 }
+    turn_selection::turn_index(tags)
 }
 
 /// Diagnoses an already rejected reply; no result accepts a response.
