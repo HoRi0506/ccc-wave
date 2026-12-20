@@ -90,6 +90,13 @@ def build(root):
                 error.returncode, error.stdout, error.stderr,
             )
         ) from error
+    subprocess.run(
+        [
+            str(destination), "--check-source",
+            str(Path(__file__).resolve().parents[2]), str(root),
+        ],
+        check=True,
+    )
     return destination
 
 

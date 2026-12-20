@@ -1,13 +1,5 @@
-const ABI1_70: &str = "646d8d10fb294e0ada9ff27715e7ef92b5a37136";
-const ABI1_71: &str = "86c38ba08b05371cf9fdace22cdc5e6512959308";
-
-pub(super) fn excluded(commit: &str) -> Result<&'static [&'static str], String> {
-    match commit {
-        ABI1_70 => Ok(&["ccc_reply_thread", "ccc_reply_body"]),
-        ABI1_71 => Ok(&["ccc_reply_thread"]),
-        _ => Err(format!("unknown prior ABI1 commit: {commit:?}")),
-    }
-}
+#[path = "prior_abi.rs"]
+pub(crate) mod prior_abi;
 
 #[cfg(test)]
 pub(super) const FIXTURE: &str = "\
@@ -87,6 +79,7 @@ ccc_fork_json\tib>input,cached,output
 
 #[cfg(test)]
 mod tests {
+    use super::prior_abi::{ABI1_70, ABI1_71};
     use super::*;
     use crate::signatures::{validate, validate_prior};
 

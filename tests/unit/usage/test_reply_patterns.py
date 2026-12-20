@@ -40,6 +40,17 @@ def _interiors():
             yield interior
 
 
+def _invalid_interiors():
+    for size in range(1, 4):
+        for interior in itertools.product((0, 5, 6, 7), repeat=size):
+            if sum(tag in (0, 7) for tag in interior) == 1:
+                yield interior
+
+
+def _key(interior):
+    return bytes((1, 2) + interior + (3,))
+
+
 def _want(interior):
     count = interior.count(6)
     return 4 if count == 0 else 7 if count == 1 else 5
@@ -51,9 +62,9 @@ class ReplyPatternsTest(unittest.TestCase):
         cls.patterns, cls.summary = _flat_import()
 
     def test_generated_table_matches_independent_counts(self):
-        keys = [bytes((1, 2) + interior + (3,)) for interior in _interiors()]
+        keys = [_key(interior) for interior in _interiors()]
         self.assertEqual(len(keys), 31)
-        self.assertEqual(list(self.patterns._PATTERNS), keys)
+        self.assertEqual(list(self.patterns._PATTERNS)[:31], keys)
         for interior, key in zip(_interiors(), keys):
             with self.subTest(key=key):
                 want = _want(interior)
@@ -61,9 +72,26 @@ class ReplyPatternsTest(unittest.TestCase):
                 self.assertEqual(self.patterns.expected(key), want)
                 self.assertEqual(self.patterns._reply_expected(key), want)
 
+    def test_generated_invalid_entries_report_three_without_fallback(self):
+        keys = [_key(interior) for interior in _invalid_interiors()]
+        sizes = [len(key) - 3 for key in keys]
+        self.assertEqual((sizes.count(1), sizes.count(2), sizes.count(3)), (2, 8, 24))
+        self.assertEqual(sizes, sorted(sizes))
+        self.assertEqual(len(self.patterns._PATTERNS), 65)
+        self.assertEqual(list(self.patterns._PATTERNS)[31:], keys)
+        original = self.patterns._reply_expected
+        with mock.patch.object(self.patterns, '_reply_expected',
+                               side_effect=AssertionError('fallback')) as fallback:
+            for key in keys:
+                with self.subTest(key=key):
+                    self.assertEqual(self.patterns._PATTERNS[key], 3)
+                    self.assertEqual(original(key), 3)
+                    self.assertEqual(self.patterns.expected(key), 3)
+        fallback.assert_not_called()
+
     def test_failed_and_broken_boundaries_use_original_logic(self):
         expected = self.patterns.expected
-        for interior in _interiors():
+        for interior in itertools.chain(_interiors(), _invalid_interiors()):
             with self.subTest(interior=interior):
                 self.assertEqual(expected(bytes((1, 2) + interior + (4,))), 2)
                 self.assertEqual(expected(bytes((1, 2) + interior + (7,))), 1)
@@ -73,8 +101,20 @@ class ReplyPatternsTest(unittest.TestCase):
     def test_invalid_interiors_report_three(self):
         for interior in ((7,), (0,), (5, 7), (6, 4), (5, 6, 3), (6, 6, 6, 1)):
             with self.subTest(interior=interior):
-                tags = bytes((1, 2) + interior + (3,))
+                tags = _key(interior)
                 self.assertEqual(self.patterns.expected(tags), 3)
+
+    def test_multiple_errors_and_long_invalid_use_fallback(self):
+        original = self.patterns._reply_expected
+        for interior in ((0, 7), (7, 0, 5), (0, 0, 0), (5, 5, 5, 0),
+                         (7, 6, 6, 6), (5, 5, 5, 5, 7)):
+            tags = _key(interior)
+            with self.subTest(interior=interior):
+                self.assertNotIn(tags, self.patterns._PATTERNS)
+                with mock.patch.object(self.patterns, '_reply_expected',
+                                       wraps=original) as spy:
+                    self.assertEqual(self.patterns.expected(tags), 3)
+                spy.assert_called_once_with(tags)
 
     def test_lengths_outside_table_use_original_logic(self):
         expected = self.patterns.expected
@@ -91,16 +131,22 @@ class ReplyPatternsTest(unittest.TestCase):
             pass
 
         key = b'\x01\x02\x06\x03'
+        bad = b'\x01\x02\x07\x03'
         long = b'\x01\x02\x05\x05\x06\x05\x05\x03'
         short = b'\x01\x02'
         expected = self.patterns.expected
-        with mock.patch.dict(self.patterns._PATTERNS, {key: 99, long: 99, short: 99}):
+        patch = {key: 99, bad: 99, long: 99, short: 99}
+        with mock.patch.dict(self.patterns._PATTERNS, patch):
             self.assertEqual(expected(key), 99)
+            self.assertEqual(expected(bad), 99)
             self.assertEqual(expected(Tags(key)), 7)
             self.assertEqual(expected(bytearray(key)), 7)
+            self.assertEqual(expected(Tags(bad)), 3)
+            self.assertEqual(expected(bytearray(bad)), 3)
             self.assertEqual(expected(long), 7)
             self.assertEqual(expected(short), 1)
         self.assertEqual(expected(key), 7)
+        self.assertEqual(expected(bad), 3)
 
     def test_mutable_inputs_are_evaluated_each_call(self):
         tags = bytearray(b'\x01\x02\x06\x03')

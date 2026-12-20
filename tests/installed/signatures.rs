@@ -38,7 +38,7 @@ const ABI1: &[(&str, &str)] = &[
     ("ib>input,cached,output", "fork_json"),
 ];
 
-fn expected() -> BTreeMap<String, &'static str> {
+pub(crate) fn expected() -> BTreeMap<String, &'static str> {
     ABI1.iter()
         .flat_map(|&(signature, names)| {
             names
@@ -53,13 +53,7 @@ pub(super) fn validate(input: &str) -> Result<String, String> {
 }
 
 pub(super) fn validate_prior(input: &str, commit: &str) -> Result<String, String> {
-    let mut expected = expected();
-    for &name in crate::profiles::excluded(commit)? {
-        if expected.remove(name).is_none() {
-            return Err(format!("invalid ABI1 profile for {commit}: {name}"));
-        }
-    }
-    validate_expected(input, expected, commit)
+    validate_expected(input, crate::profiles::prior_abi::expected(commit)?, commit)
 }
 
 fn validate_expected(
@@ -105,6 +99,13 @@ fn validate_expected(
 mod tests {
     use super::*;
     use crate::profiles::FIXTURE;
+    use crate::profiles::prior_abi::{self, ABI1_70, ABI1_71};
+
+    fn render(map: &BTreeMap<String, &'static str>) -> String {
+        map.iter()
+            .map(|(name, signature)| format!("{name}\t{signature}\n"))
+            .collect()
+    }
 
     #[test]
     fn abi1_fixture_has_exactly_72_bindings() {
@@ -169,6 +170,38 @@ mod tests {
         ] {
             assert!(FIXTURE.contains(before));
             assert!(validate(&FIXTURE.replacen(before, after, 1)).is_err());
+        }
+    }
+
+    #[test]
+    fn simulated_current_changes_leave_prior_profiles_intact() {
+        let mut current = expected();
+        current.insert("ccc_fake_added".to_string(), "iiii>i");
+        current.insert("ccc_version".to_string(), "i>i");
+        current.remove("ccc_reply_boundary");
+        let current_wire = render(&current);
+        assert!(validate_expected(&current_wire, current.clone(), "simulated").is_ok());
+        for (commit, count) in [(ABI1_70, 70), (ABI1_71, 71)] {
+            let frozen = prior_abi::expected(commit).unwrap();
+            assert_eq!(frozen.len(), count);
+            assert_eq!(frozen.get("ccc_version"), Some(&">i"));
+            assert_eq!(frozen.get("ccc_reply_boundary"), Some(&"iii>i"));
+            assert!(!frozen.contains_key("ccc_fake_added"));
+            let wire = render(&frozen);
+            assert_eq!(
+                validate_prior(&wire, commit).unwrap().lines().count(),
+                count
+            );
+            assert!(validate_prior(&current_wire, commit).is_err());
+            assert!(validate_prior(&format!("{wire}ccc_fake_added\tiiii>i\n"), commit).is_err());
+            assert!(
+                validate_prior(
+                    &wire.replacen("ccc_version\t>i", "ccc_version\ti>i", 1),
+                    commit
+                )
+                .is_err()
+            );
+            assert_eq!(prior_abi::expected(commit).unwrap(), frozen);
         }
     }
 }

@@ -1,9 +1,11 @@
 mod profiles;
 mod signatures;
+mod source_abi;
 
 use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::io::{self, Read};
+use std::path::Path;
 use std::process::{Command, ExitCode};
 
 fn insert_name(names: &mut BTreeSet<String>, name: &str) -> Result<(), String> {
@@ -89,16 +91,24 @@ fn exported_symbols(library: &OsStr) -> Result<BTreeSet<String>, String> {
 }
 
 fn run() -> Result<(), String> {
-    let mut args = std::env::args_os().skip(1);
-    let usage = "usage: binding-audit LIBRARY [PRIOR_COMMIT]";
+    run_with(std::env::args_os().skip(1))
+}
+
+fn run_with(mut args: impl Iterator<Item = std::ffi::OsString>) -> Result<(), String> {
+    let usage =
+        "usage: binding-audit LIBRARY [PRIOR_COMMIT] | binding-audit --check-source PROJECT TEMP";
     let library = args.next().ok_or(usage)?;
+    if library == "--check-source" {
+        let project = args.next().ok_or(usage)?;
+        let temporary = args.next().ok_or(usage)?;
+        if args.next().is_some() {
+            return Err(usage.to_owned());
+        }
+        return source_abi::check(Path::new(&project), Path::new(&temporary));
+    }
     let commit = args
         .next()
-        .map(|value| {
-            value
-                .into_string()
-                .map_err(|_| "prior commit is not UTF-8".to_owned())
-        })
+        .map(|value| value.into_string().map_err(|_| "prior commit is not UTF-8"))
         .transpose()?;
     if args.next().is_some() {
         return Err(usage.to_owned());
@@ -132,6 +142,18 @@ mod tests {
 
     fn names(values: &[&str]) -> BTreeSet<String> {
         values.iter().map(|value| (*value).to_owned()).collect()
+    }
+
+    #[test]
+    fn source_mode_requires_exact_arguments() {
+        for values in [
+            vec!["--check-source"],
+            vec!["--check-source", "project"],
+            vec!["--check-source", "project", "temp", "extra"],
+        ] {
+            let args = values.into_iter().map(std::ffi::OsString::from);
+            assert!(run_with(args).unwrap_err().starts_with("usage:"));
+        }
     }
 
     #[test]
@@ -187,17 +209,11 @@ mod tests {
             ("10 T _ccc_a\n20 T _ccc_a\n", true),
             ("10 T ccc_a\n20 T ccc_a\n", false),
         ] {
-            assert!(
-                parse_symbols(output, darwin)
-                    .unwrap_err()
-                    .contains("duplicate")
-            );
+            let error = parse_symbols(output, darwin).unwrap_err();
+            assert!(error.contains("duplicate"));
         }
-        assert!(
-            parse_bindings("ccc_a\nccc_a\n")
-                .unwrap_err()
-                .contains("duplicate")
-        );
+        let error = parse_bindings("ccc_a\nccc_a\n").unwrap_err();
+        assert!(error.contains("duplicate"));
     }
 
     #[test]
