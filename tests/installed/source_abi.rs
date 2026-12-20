@@ -135,6 +135,8 @@ fn audit(project: &Path, temporary: &Path) -> AuditResult<()> {
             "--edition=2024",
             "--crate-type=lib",
             "--emit=metadata",
+            "--color=never",
+            "--error-format=short",
             "--out-dir",
         ])
         .arg(&temporary)
@@ -154,6 +156,50 @@ fn audit(project: &Path, temporary: &Path) -> AuditResult<()> {
 
 pub(super) fn check(project: &Path, temporary: &Path) -> Result<(), String> {
     audit(project, temporary).map_err(|error| format!("source ABI check: {error}"))
+}
+
+#[cfg(test)]
+fn is_number(part: Option<&str>) -> bool {
+    let part = part.unwrap_or_default();
+    !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+/// A location path must not hide another `label: ` prefix such as `warning: `.
+#[cfg(test)]
+fn is_path(part: Option<&str>) -> bool {
+    part.is_some_and(|part| !part.is_empty() && !part.contains(": "))
+}
+
+/// Text after `error[CODE]:` when the line starts with that diagnostic,
+/// either bare or behind a single short-format `path:line:column:` location.
+#[cfg(test)]
+fn error_rest<'a>(line: &'a str, code: &str) -> Option<&'a str> {
+    let head = format!("error[{code}]:");
+    let rest = if let Some(rest) = line.strip_prefix(head.as_str()) {
+        rest
+    } else {
+        let needle = format!(": {head}");
+        let index = line.find(needle.as_str())?;
+        let mut parts = line[..index].rsplitn(3, ':');
+        let (column, row, path) = (parts.next(), parts.next(), parts.next());
+        if !is_number(column) || !is_number(row) || !is_path(path) {
+            return None;
+        }
+        &line[index + needle.len()..]
+    };
+    (rest.is_empty() || rest.starts_with(' ')).then_some(rest)
+}
+
+#[cfg(test)]
+fn has_error(output: &str, code: &str) -> bool {
+    output.lines().any(|line| error_rest(line, code).is_some())
+}
+
+#[cfg(test)]
+fn has_layout_error(output: &str, marker: &str) -> bool {
+    let rests = output.lines().filter_map(|line| error_rest(line, "E0080"));
+    let mut words = rests.flat_map(str::split_whitespace);
+    words.any(|word| word == marker || word.strip_suffix(':') == Some(marker))
 }
 
 #[cfg(test)]

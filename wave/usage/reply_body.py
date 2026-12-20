@@ -24,22 +24,24 @@ def _signature(function, ctypes):
 
 def scan(events, tag):
     """Return legacy packed tags, message count and valid interior count."""
-    return _scan(events, tag, compact=False)
+    # Public None callbacks must still fail only when an interior is visited.
+    callback = (lambda *args: tag(*args)) if tag is None else tag
+    return _scan(events, callback, compact=False)
 
 
 def _scan(events, tag, compact):
-    """Scan the interior, using True for a compact single-message result.
+    """Scan once, stopping at the first invalid interior event.
 
-    Stop at the first interior tag other than reasoning (5) or agent message
-    (6). Only a fully valid interior with exactly one message produces packed
-    tags or the internal True marker. Completion is indicated by valid interior
-    count == len(events) - 3. Only route enables compact results.
+    A None tag selects the generated interior classifier for internal callers.
+    Compact single-message results use True; public scans retain packed tags.
+    The valid count uses the current length, including after header callbacks.
     """
     size = len(events)
     messages = 0
     message_position = 0
     for index in range(2, size - 1):
-        value = tag(events[index], index, size)
+        value = (_interior_tag(events[index]) if tag is None
+                 else tag(events[index], index, size))
         if value == 6:
             messages += 1
             if messages == 1:
@@ -52,25 +54,29 @@ def _scan(events, tag, compact):
             return True, messages, size - 3
         before = message_position - 2
         after = size - message_position - 2
-        packed = b'\x01\x02' + b'\x05' * before + b'\x06' + b'\x05' * after + b'\x03'
+        packed = b''.join((b'\x01\x02', b'\x05' * before, b'\x06',
+                           b'\x05' * after, b'\x03'))
     return packed, messages, size - 3
 
 
 def route(events, native, reply_function, tag, full):
-    """Return a checked label for an eligible completed reply, or None.
-
-    Eligible replies are exact lists of 64..8192 events tagged thread.started,
-    turn.started and turn.completed at the boundary. Loads native functions
-    exactly once. A missing body export or original diagnostic keeps the full
-    path, and one valid message keeps the original diagnostic and UUID path
-    without calling the body export. Exceptions reach the caller's fallback.
-    """
+    """Validate public inputs and headers before routing with legacy callbacks."""
     size = len(events) if type(events) is list else 0
     if not _MIN_EVENTS <= size <= _MAX_EVENTS:
         return None
     if (tag(events[0], 0, size), tag(events[1], 1, size),
             tag(events[-1], size - 1, size)) != _HEADER:
         return None
+    return _route_body(events, native, reply_function, tag, full, size)
+
+
+def _route_completed(events, native, reply_function, tag, full):
+    """Route boundaries already checked with the original tag and exact types."""
+    return _route_body(events, native, reply_function, tag, full,
+                       len(events), completed=True)
+
+
+def _route_body(events, native, reply_function, tag, full, size, completed=False):
     functions = native._load()
     if functions is None:
         return None
@@ -78,7 +84,8 @@ def route(events, native, reply_function, tag, full):
     if function is None or reply_function(functions) is None:
         return full(events, functions)
     packed, messages, valid = _scan(
-        events, tag, compact=functions.get("ccc_reply_thread") is not None)
+        events, None if completed else tag,
+        compact=functions.get("ccc_reply_thread") is not None)
     if valid == size - 3 and messages == 1:
         return full(events, functions, packed)
     if not _signature(function, native._ctypes):
@@ -88,3 +95,24 @@ def route(events, native, reply_function, tag, full):
     if type(result) is not int or result != expected:
         return None
     return _LABELS[result]
+
+
+# BEGIN EVENT RULES by src/usage/event_rules.rs; do not edit.
+def _interior_tag(event):
+    """Return 5 reasoning, 6 message, 7 other or 0 non-dict."""
+    if type(event) is not dict:
+        return 0
+    kind = event.get('type')
+    item = event.get('item')
+    if type(item) is dict:
+        if item.get('type') == 'reasoning' and kind in (
+            'item.started',
+            'item.updated',
+            'item.completed',
+        ):
+            return 5
+        if (item.get('type') == 'agent_message' and 'text' in item
+                and kind == 'item.completed'):
+            return 6
+    return 7
+# END EVENT RULES

@@ -11,6 +11,10 @@ mod reply_thread;
 #[path = "reply_exports.rs"]
 mod reply_exports;
 
+#[cfg(test)]
+#[path = "event_rules.rs"]
+mod event_rules;
+
 /// Borrows a nonempty buffer after checking its length, nullness and address range.
 ///
 /// # Safety

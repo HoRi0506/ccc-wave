@@ -141,7 +141,7 @@ struct Mutation {
     label: &'static str,
     file: &'static str,
     edit: fn(&str) -> String,
-    rustc: bool,
+    layout: Option<&'static str>,
     needles: &'static [&'static str],
 }
 
@@ -151,28 +151,28 @@ fn mutations() -> [Mutation; 4] {
             label: "swapped CostPair fields",
             file: "usage/cost_pair.rs",
             edit: swap_cost_pair_fields,
-            rustc: true,
-            needles: &["rustc failed", "E0080", "offset_of!(CostPair"],
+            layout: Some("CCC_LAYOUT:CostPair:offset:actual"),
+            needles: &["rustc failed"],
         },
         Mutation {
             label: "ordinary reply body name",
             file: "usage/reply_body.rs",
             edit: |text| rename_reply_body(text, "reply_body_mutated"),
-            rustc: false,
+            layout: None,
             needles: &["missing source declarations: ccc_reply_body"],
         },
         Mutation {
             label: "unregistered reply body name",
             file: "usage/reply_body.rs",
             edit: |text| rename_reply_body(text, "ccc_fake"),
-            rustc: false,
+            layout: None,
             needles: &["unregistered source declaration: ccc_fake"],
         },
         Mutation {
             label: "duplicate reply body name",
             file: "usage/reply_body.rs",
             edit: |text| rename_reply_body(text, "ccc_version"),
-            rustc: false,
+            layout: None,
             needles: &["duplicate source declaration: ccc_version"],
         },
     ]
@@ -215,7 +215,10 @@ fn mutated_source_copies_fail_for_specific_reasons() {
             assert!(error.contains(needle), "{}: {error}", mutation.label);
         }
         let compiled = error.contains("rustc failed");
-        assert_eq!(compiled, mutation.rustc, "{error}");
+        assert_eq!(compiled, mutation.layout.is_some(), "{error}");
+        if let Some(marker) = mutation.layout {
+            assert!(super::has_layout_error(&error, marker), "{error}");
+        }
         fs::write(&target, before).expect("restore mutation");
         assert_eq!(snapshot(&copied).expect("read copy"), original);
     }

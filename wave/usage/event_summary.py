@@ -9,10 +9,9 @@ try:
         from . import native_metrics as _native_metrics
     else:
         import native_metrics as _native_metrics
-except Exception:  # Optional native support must not prevent legacy filtering.
+except Exception:
     _native_metrics = None
 
-# Required sibling shipped with this module; failures must surface, not fall back.
 if __package__:
     from .reply_patterns import expected as _reply_expected
 else:
@@ -28,7 +27,7 @@ _MIN_BOUNDARY_EVENTS = 64
 _DIAGNOSTICS = ("codex.boundary", "codex.turn_failed", "codex.event",
                 "codex.message_missing", "codex.message_multiple",
                 "codex.thread_uuid", "codex.answer_json")
-_THREAD_ID = re.compile(  # ASCII classes, no IGNORECASE; callers bound length first.
+_THREAD_ID = re.compile(
     r'[0-9a-fA-F]{32}|[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}', re.ASCII)
 
 
@@ -39,7 +38,7 @@ def bind(library, functions, ctypes):
         (_REPLY_DIAGNOSTIC, [ctypes.c_char_p, ctypes.c_int64] * 2),
         (_REPLY_BOUNDARY, [ctypes.c_int64] * 3),
         (_REPLY_THREAD, [ctypes.c_char_p, ctypes.c_int64]),
-        ("ccc_reply_body", [ctypes.c_int64] * 3),  # Used by reply_body.py.
+        ("ccc_reply_body", [ctypes.c_int64] * 3),
     ):
         try:
             function = getattr(library, name)
@@ -53,12 +52,10 @@ def bind(library, functions, ctypes):
 
 def _signature(function, expected, restype):
     arguments = getattr(function, "argtypes", None)
-    return (
-        type(arguments) in (list, tuple)
-        and len(arguments) == len(expected)
-        and all(actual is wanted for actual, wanted in zip(arguments, expected))
-        and getattr(function, "restype", None) is restype
-    )
+    return (type(arguments) in (list, tuple)
+            and len(arguments) == len(expected)
+            and all(actual is wanted for actual, wanted in zip(arguments, expected))
+            and getattr(function, "restype", None) is restype)
 
 
 def _turn_signature(function, ctypes):
@@ -87,7 +84,6 @@ def _native_turns(events):
             return None
         completed = packed.count(b'\x01')
         if result == 0:
-            # Zero reports no or multiple completed turns; one completion is invalid.
             if completed == 0:
                 return []
             if completed > 1:
@@ -108,7 +104,6 @@ def select_turns(events):
     selected = _native_turns(events)
     if selected is not None:
         return selected
-    # Keep legacy errors outside the native fallback boundary.
     return [e for e in events if e.get('type') == 'turn.completed']
 
 
@@ -142,8 +137,11 @@ def _reply_tag(event, index, size):
     return 7
 
 
+_ORIGINAL_REPLY_TAG = _reply_tag
+
+
 def _boundary(events):
-    """Return (three tags, expected 1 or 2) when the boundary decides, else None."""
+    """Return checked boundary tags and label, or None when undecided."""
     size = len(events)
     if size < _MIN_BOUNDARY_EVENTS:
         return None
@@ -181,19 +179,19 @@ def _full_diagnosis(events, functions, tags=None):
     tags = tags or bytes(_reply_tag(event, index, len(events))
                          for index, event in enumerate(events))
     expected = 7 if tags is True or tags == b'\x01\x02\x06\x03' else _reply_expected(tags)
-    single = expected == 7  # Intermediate marker: exactly one valid message.
+    single = expected == 7
     thread = _reply_thread(events[0]) if single else b''
     if thread is None:
         return None
     if single and not thread:
         expected = 6
     functions = _native_metrics._load() if functions is None else functions
-    function = _reply_function(functions)  # Required and signed even if unused.
+    function = _reply_function(functions)
     if function is None:
         return None
     helper = functions.get(_REPLY_THREAD) if single else None
     if helper is not None and not _turn_signature(helper, _native_metrics._ctypes):
-        return None  # The thread export shares the (c_char_p, c_int64) shape.
+        return None
     if tags is True and helper is None:
         return None
     result = (function(tags, len(tags), thread, len(thread)) if helper is None
@@ -204,7 +202,7 @@ def _full_diagnosis(events, functions, tags=None):
 
 
 def _body():
-    try:  # A missing optional helper keeps the original full diagnosis path.
+    try:
         return importlib.import_module(
             '.reply_body' if __package__ else 'reply_body', __package__)
     except Exception:
@@ -218,9 +216,18 @@ def diagnose(events):
     if not 1 <= len(events) <= _MAX_EVENTS:
         return None
     try:
+        size = len(events)
+        completed = (size >= _MIN_BOUNDARY_EVENTS and _reply_tag is _ORIGINAL_REPLY_TAG
+                     and all(type(events[i]) is dict and type(events[i].get('type')) is str
+                             for i in (0, 1, -1)))
         boundary = _boundary(events)
         if boundary is None:
             body = _body() if len(events) >= _MIN_BOUNDARY_EVENTS else None
+            route = (getattr(body, '_route_completed', None)
+                     if completed and len(events) == size else None)
+            if route is not None:
+                return route(events, _native_metrics, _reply_function,
+                             _reply_tag, _full_diagnosis)
             return _full_diagnosis(events, None) if body is None else body.route(
                 events, _native_metrics, _reply_function, _reply_tag, _full_diagnosis)
         tags, expected = boundary

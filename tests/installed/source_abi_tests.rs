@@ -100,37 +100,97 @@ fn return_layout_probes_reject_mismatched_structs() {
     let listed = "input,output,cached,written";
     let report = return_layout::probe("ReportPairs", listed).unwrap();
     assert!(report.contains("offset_of!(ReportPairs, claude_cached) == 24"));
+    assert!(report.contains("== 24, \"CCC_LAYOUT:ReportPairs:offset:claude_cached\");\n"));
+    assert!(report.contains("== 32, \"CCC_LAYOUT:ReportPairs:size\");\n"));
+    assert!(report.contains("\"CCC_LAYOUT:ReportPairs:align\");\n"));
     let (root, text) = fixture();
-    for (changed, message) in [
+    for (changed, code, marker) in [
         (
             text.replace("actual: i64, baseline: i64", "baseline: i64, actual: i64"),
-            "offset_of!(CostPair",
+            "E0080",
+            Some("CCC_LAYOUT:CostPair:offset:actual"),
         ),
         (
             text.replace("fresh: i64 }", "fresh: i64, extra: i64 }"),
-            "size_of::<CacheDetail>()",
+            "E0080",
+            Some("CCC_LAYOUT:CacheDetail:size"),
         ),
         (
             text.replace("baseline: i64", "baseline: u64"),
-            "mismatched types",
+            "E0308",
+            None,
         ),
         (
             text.replacen("#[repr(C)]", "#[repr(C, packed)]", 1),
-            "align_of::<CacheDetail>()",
+            "E0080",
+            Some("CCC_LAYOUT:CacheDetail:align"),
         ),
         (
             text.replace("claude_cached: i64", "written: i64"),
-            "claude_cached",
+            "E0609",
+            None,
         ),
     ] {
         fs::write(root.join("src/owned/mod.rs"), changed).unwrap();
         let error = check(&root, &root).unwrap_err();
         assert!(error.contains("rustc failed"), "{error}");
-        assert!(error.contains(message), "{error}");
+        assert!(has_error(&error, code), "{code}: {error}");
+        if let Some(marker) = marker {
+            assert!(has_layout_error(&error, marker), "{marker}: {error}");
+        }
     }
     fs::write(root.join("src/owned/mod.rs"), &text).unwrap();
     check(&root, &root).unwrap();
     fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn diagnostic_markers_require_exact_code_and_word() {
+    let marker = "CCC_LAYOUT:CostPair:offset:actual";
+    let line = |text: &str| format!("<anon>:1:15: error[E0080]: evaluation panicked: {text}: x\n");
+    assert!(has_layout_error(&line(marker), marker));
+    assert!(has_layout_error(
+        &format!("error[E0080]: {marker}\n"),
+        marker
+    ));
+    assert!(has_error(&line(marker), "E0080"));
+    assert!(has_error(
+        "src/a.rs:3:9: error[E0308]: mismatched\n",
+        "E0308"
+    ));
+    assert!(has_error("error[E0609]: no field\n", "E0609"));
+    for rejected in [
+        line("NOT_CCC_LAYOUT:CostPair:offset:actual"),
+        line("CCC_LAYOUT:CostPair:offset:actual_extra"),
+        line("CCC_LAYOUT:CostPair:offset:actual:extra"),
+        line("CCC_LAYOUT:CostPair:offset:baseline"),
+        line("CCC_LAYOUT:CostPair:offset:actual:"),
+        line("CCC_LAYOUT:CostPair:offset"),
+        format!("<anon>:1:15: error[E0080]: evaluation panicked\n{marker}\n"),
+        format!("<anon>:1:15: warning: error[E0080]: {marker}\n"),
+        format!("a.rs:1:2: warning: b.rs:3:4: error[E0080]: {marker}\n"),
+        format!("warning: b.rs:3:4: error[E0080]: {marker}\n"),
+        format!("warning: error[E0080]: {marker}\n"),
+        format!("<anon>:1:15: error[E0308]: {marker}\n"),
+        format!("<anon>:1:15: error[E0080] {marker}\n"),
+        format!("<anon>:1:15: error[E0080]:{marker}\n"),
+        format!("<anon>:x:15: error[E0080]: {marker}\n"),
+        format!(":1:15: error[E0080]: {marker}\n"),
+    ] {
+        assert!(!has_layout_error(&rejected, marker), "{rejected}");
+    }
+    for rejected in [
+        "warning: error[E0308]: x",
+        "a.rs:1:2: warning: error[E0308]: x",
+        "a.rs:1:2: warning: b.rs:3:4: error[E0308]: x",
+        "note: b.rs:3:4: error[E0308]: x",
+        "note: see error[E0308]: x",
+        "error[E03080]: x",
+        "error[E0308]x",
+        "a.rs:1:2: error[E0080]: x",
+    ] {
+        assert!(!has_error(rejected, "E0308"), "{rejected}");
+    }
 }
 
 #[cfg(unix)]
