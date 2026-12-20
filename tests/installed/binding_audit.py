@@ -4,6 +4,7 @@ import ctypes
 from pathlib import Path
 import re
 import subprocess
+import uuid
 
 
 _NAME = re.compile(r"ccc_[A-Za-z0-9_]+", re.ASCII)
@@ -14,6 +15,10 @@ _TYPES = (
     ("p", ctypes.POINTER(ctypes.c_int64)),
     ("u", ctypes.POINTER(ctypes.c_uint32)),
     ("v", ctypes.c_void_p),
+)
+_REQUIRED_TESTS = (
+    "source_abi::source_mutations::mutated_source_copies_fail_for_specific_reasons",
+    "source_abi::source_mutations::snapshot_rejects_symbolic_links",
 )
 
 
@@ -75,21 +80,53 @@ def _signature(name, function):
         ) from error
 
 
-def build(root):
-    destination = Path(root) / "binding-audit"
-    source = Path(__file__).resolve().with_suffix(".rs")
+def _captured(arguments, label):
     try:
-        subprocess.run(
-            ["rustc", "--edition=2024", str(source), "-o", str(destination)],
+        return subprocess.run(
+            arguments,
             check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             encoding="utf-8",
         )
     except subprocess.CalledProcessError as error:
         raise RuntimeError(
-            "Binding audit compilation failed ({})\nstdout:\n{}\nstderr:\n{}".format(
-                error.returncode, error.stdout, error.stderr,
+            "{} failed ({})\nstdout:\n{}\nstderr:\n{}".format(
+                label, error.returncode, error.stdout, error.stderr,
             )
         ) from error
+
+
+def _run_tests(root, source):
+    tests = Path(root) / "binding-audit-tests-{}".format(uuid.uuid4().hex)
+    _captured(
+        [
+            "rustc", "--edition=2024", "-D", "warnings", "--test",
+            str(source), "-o", str(tests),
+        ],
+        "Binding audit test compilation",
+    )
+    listed = _captured([str(tests), "--list"], "Binding audit test listing")
+    suffix = ": test"
+    names = set()
+    for line in listed.stdout.splitlines():
+        if line.endswith(suffix):
+            names.add(line[:-len(suffix)])
+    missing = [name for name in _REQUIRED_TESTS if name not in names]
+    if missing:
+        raise RuntimeError(
+            "Binding audit tests not found: {}\nlisted:\n{}".format(
+                ", ".join(missing), listed.stdout,
+            )
+        )
+    subprocess.run([str(tests)], check=True)
+
+
+def build(root):
+    destination = Path(root) / "binding-audit"
+    source = Path(__file__).resolve().with_suffix(".rs")
+    _captured(
+        ["rustc", "--edition=2024", str(source), "-o", str(destination)],
+        "Binding audit compilation",
+    )
     subprocess.run(
         [
             str(destination), "--check-source",
@@ -97,6 +134,7 @@ def build(root):
         ],
         check=True,
     )
+    _run_tests(root, source)
     return destination
 
 

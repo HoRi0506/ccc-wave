@@ -6,6 +6,9 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
+#[path = "return_layout.rs"]
+mod return_layout;
+
 type AuditResult<T> = Result<T, Box<dyn Error>>;
 static NEXT: AtomicUsize = AtomicUsize::new(0);
 
@@ -71,6 +74,7 @@ fn copy_tree(
         } else if path.extension().is_some_and(|extension| extension == "rs") {
             let mut text = fs::read_to_string(&path)?;
             let mut probes = String::new();
+            let mut layouts = BTreeMap::new();
             for line in text.lines() {
                 let line = line.trim_start();
                 let declaration = line
@@ -90,12 +94,17 @@ fn copy_tree(
                 if !seen.insert(name.to_owned()) {
                     return Err(format!("duplicate source declaration: {name}").into());
                 }
-                probes.push_str(&format!(
-                    "\nconst _: unsafe extern \"C\" fn{} = {name};\n",
-                    signature(name, wire)?
-                ));
+                let rendered = signature(name, wire)?;
+                let probe = format!("\nconst _: unsafe extern \"C\" fn{rendered} = {name};\n");
+                probes.push_str(&probe);
+                if let Some((layout, probe)) = return_layout::probe_for(&rendered, wire)? {
+                    layouts.insert(layout, probe);
+                }
             }
             text.push_str(&probes);
+            for probe in layouts.values() {
+                text.push_str(probe);
+            }
             fs::write(target, text)?;
         }
     }
@@ -150,3 +159,7 @@ pub(super) fn check(project: &Path, temporary: &Path) -> Result<(), String> {
 #[cfg(test)]
 #[path = "source_abi_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "source_mutations.rs"]
+mod source_mutations;

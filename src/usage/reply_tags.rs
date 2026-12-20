@@ -1,29 +1,7 @@
-/// Single-pass summary of the interior. Invalid tags do not stop the scan; only the
-/// first unknown tag (> 7) does, because it outranks every other diagnosis.
-#[derive(Default)]
-struct TagSummary {
-    unknown: bool,
-    invalid_interior: bool,
-    messages: usize,
-}
+#[path = "reply_scan.rs"]
+mod reply_scan;
 
-impl TagSummary {
-    fn from_interior(interior: &[u8]) -> Self {
-        let mut summary = Self::default();
-        for &tag in interior {
-            match tag {
-                5 => {}
-                6 => summary.messages += 1,
-                0..=7 => summary.invalid_interior = true,
-                _ => {
-                    summary.unknown = true;
-                    return summary;
-                }
-            }
-        }
-        summary
-    }
-}
+use reply_scan::TagSummary;
 
 /// Scalar boundary decision: -1 when any tag is outside 0..=7, 1 for a bad header
 /// (checked before the last tag) or a bad last tag, 2 for a failed turn after a

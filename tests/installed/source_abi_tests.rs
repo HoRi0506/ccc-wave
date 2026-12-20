@@ -1,12 +1,24 @@
 use super::*;
 
+const STRUCTS: &str = "CacheDetail state uncached fresh
+CostPair actual baseline
+ForkCounts input cached output
+ReportPairs codex_input codex_cached claude_input claude_cached
+BatchCounts input output cached written";
+
 fn fixture() -> (PathBuf, String) {
     let root = fresh_directory(&std::env::temp_dir()).unwrap();
     fs::create_dir_all(root.join("src/owned")).unwrap();
     fs::write(root.join("src/lib.rs"), "mod owned;\n").unwrap();
     let mut text = String::from("#![allow(dead_code)]\n");
-    for name in "CacheDetail CostPair ForkCounts ReportPairs BatchCounts".split_whitespace() {
-        text.push_str(&format!("#[repr(C)] pub struct {name} {{ value: i64 }}\n"));
+    for line in STRUCTS.lines() {
+        let (name, fields) = line.split_once(' ').unwrap();
+        let fields = fields
+            .split_whitespace()
+            .map(|field| format!("{field}: i64"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        text.push_str(&format!("#[repr(C)] pub struct {name} {{ {fields} }}\n"));
     }
     for (name, wire) in crate::signatures::expected() {
         let signature = signature(&name, wire).unwrap();
@@ -74,6 +86,50 @@ fn invalid_inventory_codes_and_rust_types_are_rejected() {
         let error = check(&root, &root).unwrap_err();
         assert!(error.contains(message), "{error}");
     }
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn return_layout_probes_reject_mismatched_structs() {
+    assert!(return_layout::probe("Unknown", "value").is_err());
+    assert!(return_layout::probe("CostPair", "actual").is_err());
+    assert!(return_layout::probe("CostPair", "actual,").is_err());
+    assert_eq!(return_layout::probe_for("() -> i64", ""), Ok(None));
+    assert!(return_layout::probe_for("() -> CostPair", "").is_err());
+    assert!(return_layout::probe_for("()", ">i").is_err());
+    let listed = "input,output,cached,written";
+    let report = return_layout::probe("ReportPairs", listed).unwrap();
+    assert!(report.contains("offset_of!(ReportPairs, claude_cached) == 24"));
+    let (root, text) = fixture();
+    for (changed, message) in [
+        (
+            text.replace("actual: i64, baseline: i64", "baseline: i64, actual: i64"),
+            "offset_of!(CostPair",
+        ),
+        (
+            text.replace("fresh: i64 }", "fresh: i64, extra: i64 }"),
+            "size_of::<CacheDetail>()",
+        ),
+        (
+            text.replace("baseline: i64", "baseline: u64"),
+            "mismatched types",
+        ),
+        (
+            text.replacen("#[repr(C)]", "#[repr(C, packed)]", 1),
+            "align_of::<CacheDetail>()",
+        ),
+        (
+            text.replace("claude_cached: i64", "written: i64"),
+            "claude_cached",
+        ),
+    ] {
+        fs::write(root.join("src/owned/mod.rs"), changed).unwrap();
+        let error = check(&root, &root).unwrap_err();
+        assert!(error.contains("rustc failed"), "{error}");
+        assert!(error.contains(message), "{error}");
+    }
+    fs::write(root.join("src/owned/mod.rs"), &text).unwrap();
+    check(&root, &root).unwrap();
     fs::remove_dir_all(root).unwrap();
 }
 
