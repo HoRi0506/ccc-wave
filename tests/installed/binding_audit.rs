@@ -1,3 +1,6 @@
+mod profiles;
+mod signatures;
+
 use std::collections::BTreeSet;
 use std::ffi::OsStr;
 use std::io::{self, Read};
@@ -87,15 +90,28 @@ fn exported_symbols(library: &OsStr) -> Result<BTreeSet<String>, String> {
 
 fn run() -> Result<(), String> {
     let mut args = std::env::args_os().skip(1);
-    let library = args.next().ok_or("usage: binding-audit LIBRARY")?;
+    let usage = "usage: binding-audit LIBRARY [PRIOR_COMMIT]";
+    let library = args.next().ok_or(usage)?;
+    let commit = args
+        .next()
+        .map(|value| {
+            value
+                .into_string()
+                .map_err(|_| "prior commit is not UTF-8".to_owned())
+        })
+        .transpose()?;
     if args.next().is_some() {
-        return Err("usage: binding-audit LIBRARY".to_owned());
+        return Err(usage.to_owned());
     }
     let mut input = String::new();
     io::stdin()
         .read_to_string(&mut input)
         .map_err(|error| format!("could not read UTF-8 bindings: {error}"))?;
-    let bindings = parse_bindings(&input)?;
+    let names = match commit.as_deref() {
+        Some(commit) => signatures::validate_prior(&input, commit)?,
+        None => signatures::validate(&input)?,
+    };
+    let bindings = parse_bindings(&names)?;
     let exports = exported_symbols(&library)?;
     compare(&exports, &bindings)
 }

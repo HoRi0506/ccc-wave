@@ -234,6 +234,7 @@ def main():
                 )
                 binding_audit.verify(binding_helper, modules["native_metrics"])
                 for baseline, prior_library in prior_libraries:
+                    binding_audit.verify_prior(binding_helper, modules["native_metrics"], prior_library, baseline.commit)
                     prior_metrics.run_checks(
                         prior_library, modules["response_decode"], modules["native_metrics"],
                         modules["cgo_codex"], build_frames, jsonl, require,

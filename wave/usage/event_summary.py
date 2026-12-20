@@ -12,6 +12,12 @@ try:
 except Exception:  # Optional native support must not prevent legacy filtering.
     _native_metrics = None
 
+# Required sibling shipped with this module; failures must surface, not fall back.
+if __package__:
+    from .reply_patterns import expected as _reply_expected
+else:
+    from reply_patterns import expected as _reply_expected
+
 
 _TURN_INDEX = "ccc_turn_index"
 _REPLY_DIAGNOSTIC = "ccc_reply_diagnostic"
@@ -134,21 +140,6 @@ def _reply_tag(event, index, size):
                 and kind == 'item.completed'):
             return 6
     return 7
-
-
-def _reply_expected(tags):
-    size = len(tags)
-    if size < 3 or tags[:2] != b'\x01\x02':
-        return 1
-    if tags[-1] == 4:
-        return 2
-    if tags[-1] != 3:
-        return 1
-    end = size - 1
-    count = tags.count(6, 2, end)
-    if count + tags.count(5, 2, end) != size - 3:
-        return 3
-    return 4 if count == 0 else 5 if count > 1 else 7
 
 
 def _boundary(events):
