@@ -11,6 +11,8 @@ from unittest import mock
 import uuid
 
 import phase_cases
+import prior_metrics
+from prior_metrics import spy_function
 
 
 def require(condition, message):
@@ -33,16 +35,6 @@ def completed(cached=2):
     }
 
 
-def spy_function(name, original, calls):
-    def wrapper(*args, **kwargs):
-        calls[name] += 1
-        return original(*args, **kwargs)
-
-    wrapper.argtypes = original.argtypes
-    wrapper.restype = original.restype
-    return wrapper
-
-
 def check_tokens(mode, response_decode, perf_observe, calls):
     expected = dict(input=10, cached=2, output=1, cache_write=None)
     cases = (
@@ -60,9 +52,7 @@ def check_tokens(mode, response_decode, perf_observe, calls):
             with response_decode.scope():
                 actual = perf_observe.tokens("codex", raw)
             label = "{}: {} with {} events".format(mode, case, len(events))
-            require(actual == wanted, "{}: expected {!r}, got {!r}".format(
-                label, wanted, actual
-            ))
+            require(actual == wanted, "{}: expected {!r}, got {!r}".format(label, wanted, actual))
             if calls is not None and case == "valid":
                 invoked = calls["ccc_turn_index"] - before
                 if padding == 15:
@@ -88,16 +78,12 @@ def check_rejections(mode, response_decode, cgo_codex, calls):
                 cgo_codex.parse(raw)
             except cgo_codex.CodexResponseError as error:
                 actual = cgo_codex.failure_code(error)
-                require(actual == code, "{}: expected {!r}, got {!r}".format(
-                    label, code, actual
-                ))
+                require(actual == code, "{}: expected {!r}, got {!r}".format(label, code, actual))
             else:
                 raise RuntimeError(label + ": rejected reply unexpectedly parsed")
         if calls is not None:
-            require(
-                calls["ccc_reply_diagnostic"] > before,
-                label + ": native reply diagnostic was skipped",
-            )
+            require(calls["ccc_reply_diagnostic"] > before,
+                    label + ": native reply diagnostic was skipped")
 
 
 def agent_message(index, phase):
@@ -166,16 +152,14 @@ def run_checks(response_decode, native_metrics, perf_observe, cgo_codex):
     loaded = native_metrics._load()
     require(isinstance(loaded, dict), "Native metrics did not load a dictionary")
     original = dict(loaded)
-    required = phase_cases.REQUIRED_FUNCTIONS
+    required = phase_cases.REQUIRED_FUNCTIONS + ("ccc_reply_body",)
     for name in required:
         require(callable(original.get(name)), "Required native function missing: " + name)
-
     calls = {name: 0 for name in required}
     actual = dict(original)
     for name in required:
         actual[name] = spy_function(name, original[name], calls)
     legacy = {name: function for name, function in original.items() if name not in required}
-
     for mode, mapping, observed in (
         ("actual", actual, calls),
         ("without event functions", legacy, None),
@@ -188,6 +172,11 @@ def run_checks(response_decode, native_metrics, perf_observe, cgo_codex):
             phase_cases.run_checks(
                 mode, response_decode, cgo_codex, observed, build_frames, jsonl, require,
             )
+            if mode == "actual":
+                prior_metrics.check_body(
+                    mode, response_decode, cgo_codex, observed,
+                    "ccc_reply_body", build_frames, require,
+                )
         print("PASS: " + mode)
 
 
@@ -198,33 +187,23 @@ def main():
     binary = supplied.resolve()
     require(binary.is_file(), "CCC binary does not exist: " + str(binary))
     require(os.access(str(binary), os.X_OK), "CCC binary is not executable")
-
     with tempfile.TemporaryDirectory(prefix="ccc-event-summary-") as temporary:
         root = Path(temporary).resolve(strict=True)
+        prior_library = prior_metrics.build(root)
         home = root / "home"
         home.mkdir()
         environment = {
-            "HOME": str(home),
-            "PATH": "/usr/bin:/bin",
-            "CODEX_THREAD_ID": "offline",
-            "TMPDIR": str(root),
+            "HOME": str(home), "PATH": "/usr/bin:/bin",
+            "CODEX_THREAD_ID": "offline", "TMPDIR": str(root),
         }
         with mock.patch.dict(os.environ, environment, clear=True):
             setup = subprocess.run(
-                [str(binary), "setup"],
-                cwd=str(home),
-                env=environment,
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                check=False,
+                [str(binary), "setup"], cwd=str(home), env=environment,
+                stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=False,
             )
-            require(
-                setup.returncode == 0,
-                "CCC setup failed ({})\nstdout:\n{}\nstderr:\n{}".format(
-                    setup.returncode, setup.stdout, setup.stderr
-                ),
-            )
+            require(setup.returncode == 0,
+                    "CCC setup failed ({})\nstdout:\n{}\nstderr:\n{}".format(
+                        setup.returncode, setup.stdout, setup.stderr))
             scripts = home / "Library/Application Support/CCC/wave/current/scripts"
             require(scripts.is_dir(), "Installed scripts directory missing: " + str(scripts))
             previous_path = list(sys.path)
@@ -240,6 +219,11 @@ def main():
                     modules["response_decode"], modules["native_metrics"],
                     modules["perf_observe"], modules["cgo_codex"],
                 )
+                if prior_library is not None:
+                    prior_metrics.run_checks(
+                        prior_library, modules["response_decode"], modules["native_metrics"],
+                        modules["cgo_codex"], build_frames, jsonl, require,
+                    )
             finally:
                 sys.path[:] = previous_path
     return 0

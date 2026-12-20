@@ -8,11 +8,12 @@ import copy
 
 
 REQUIRED_FUNCTIONS = (
-    "ccc_turn_index", "ccc_reply_diagnostic", "ccc_phase_drop_mask",
-    "ccc_phase_indices", "ccc_phase_keep", "ccc_reply_boundary",
+    "ccc_turn_index", "ccc_reply_diagnostic", "ccc_message_phase",
+    "ccc_phase_drop_mask", "ccc_phase_indices", "ccc_phase_keep",
+    "ccc_reply_boundary",
 )
 PHASE_FUNCTIONS = (
-    "ccc_phase_drop_mask", "ccc_phase_indices", "ccc_phase_keep",
+    "ccc_message_phase", "ccc_phase_drop_mask", "ccc_phase_indices", "ccc_phase_keep",
 )
 REPLY_FUNCTIONS = ("ccc_reply_diagnostic", "ccc_reply_boundary")
 
@@ -47,7 +48,7 @@ def mix_tools(frames):
 
 def check_selection(mode, response_decode, cgo_codex, calls, build_frames, require):
     cases = (
-        ("short", 16, 8, 1, "ccc_phase_indices"),
+        ("short", 16, 8, 1, "ccc_message_phase"),
         ("sparse", 1024, 64, 1, "ccc_phase_indices"),
         ("dense", 1024, 511, 2, "ccc_phase_keep"),
     )

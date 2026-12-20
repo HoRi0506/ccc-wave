@@ -1,6 +1,9 @@
 #[path = "reply_tags.rs"]
 mod reply_tags;
 
+#[path = "reply_body.rs"]
+mod reply_body;
+
 /// Borrows a nonempty buffer after checking its length, nullness and address range.
 ///
 /// # Safety

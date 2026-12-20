@@ -1,5 +1,6 @@
 """Checked optional diagnostics and turn selection with legacy fallback."""
 
+import importlib
 import itertools
 
 try:
@@ -16,11 +17,9 @@ _REPLY_DIAGNOSTIC = "ccc_reply_diagnostic"
 _REPLY_BOUNDARY = "ccc_reply_boundary"
 _MAX_EVENTS = 8192
 _MIN_BOUNDARY_EVENTS = 64
-_DIAGNOSTICS = (
-    "codex.boundary", "codex.turn_failed", "codex.event",
-    "codex.message_missing", "codex.message_multiple", "codex.thread_uuid",
-    "codex.answer_json",
-)
+_DIAGNOSTICS = ("codex.boundary", "codex.turn_failed", "codex.event",
+                "codex.message_missing", "codex.message_multiple",
+                "codex.thread_uuid", "codex.answer_json")
 
 
 def bind(library, functions, ctypes):
@@ -29,6 +28,7 @@ def bind(library, functions, ctypes):
         (_TURN_INDEX, [ctypes.c_char_p, ctypes.c_int64]),
         (_REPLY_DIAGNOSTIC, [ctypes.c_char_p, ctypes.c_int64] * 2),
         (_REPLY_BOUNDARY, [ctypes.c_int64] * 3),
+        ("ccc_reply_body", [ctypes.c_int64] * 3),  # Used by reply_body.py.
     ):
         try:
             function = getattr(library, name)
@@ -40,15 +40,18 @@ def bind(library, functions, ctypes):
         functions[name] = function
 
 
-def _turn_signature(function, ctypes):
+def _signature(function, expected, restype):
     arguments = getattr(function, "argtypes", None)
     return (
         type(arguments) in (list, tuple)
-        and len(arguments) == 2
-        and arguments[0] is ctypes.c_char_p
-        and arguments[1] is ctypes.c_int64
-        and getattr(function, "restype", None) is ctypes.c_int64
+        and len(arguments) == len(expected)
+        and all(actual is wanted for actual, wanted in zip(arguments, expected))
+        and getattr(function, "restype", None) is restype
     )
+
+
+def _turn_signature(function, ctypes):
+    return _signature(function, [ctypes.c_char_p, ctypes.c_int64], ctypes.c_int64)
 
 
 def _native_turns(events):
@@ -99,24 +102,11 @@ def select_turns(events):
 
 
 def _reply_signature(function, ctypes):
-    arguments = getattr(function, "argtypes", None)
-    expected = [ctypes.c_char_p, ctypes.c_int64] * 2
-    return (
-        type(arguments) in (list, tuple)
-        and len(arguments) == len(expected)
-        and all(actual is wanted for actual, wanted in zip(arguments, expected))
-        and getattr(function, "restype", None) is ctypes.c_int64
-    )
+    return _signature(function, [ctypes.c_char_p, ctypes.c_int64] * 2, ctypes.c_int64)
 
 
 def _boundary_signature(function, ctypes):
-    arguments = getattr(function, "argtypes", None)
-    return (
-        type(arguments) in (list, tuple)
-        and len(arguments) == 3
-        and all(actual is ctypes.c_int64 for actual in arguments)
-        and getattr(function, "restype", None) is ctypes.c_int64
-    )
+    return _signature(function, [ctypes.c_int64] * 3, ctypes.c_int64)
 
 
 def _reply_tag(event, index, size):
@@ -199,9 +189,9 @@ def _reply_function(functions):
     return function
 
 
-def _full_diagnosis(events, functions):
-    tags = bytes(_reply_tag(event, index, len(events))
-                 for index, event in enumerate(events))
+def _full_diagnosis(events, functions, tags=None):
+    tags = tags or bytes(_reply_tag(event, index, len(events))
+                         for index, event in enumerate(events))
     expected = _reply_expected(tags)
     thread = b''
     if expected == 7:
@@ -220,6 +210,14 @@ def _full_diagnosis(events, functions):
     return _DIAGNOSTICS[result - 1]
 
 
+def _body():
+    try:  # A missing optional helper keeps the original full diagnosis path.
+        return importlib.import_module(
+            '.reply_body' if __package__ else 'reply_body', __package__)
+    except Exception:
+        return None
+
+
 def diagnose(events):
     """Return a checked fixed label for an already rejected reply, or None."""
     if _native_metrics is None or type(events) is not list:
@@ -229,7 +227,9 @@ def diagnose(events):
     try:
         boundary = _boundary(events)
         if boundary is None:
-            return _full_diagnosis(events, None)
+            body = _body() if len(events) >= _MIN_BOUNDARY_EVENTS else None
+            return _full_diagnosis(events, None) if body is None else body.route(
+                events, _native_metrics, _reply_function, _reply_tag, _full_diagnosis)
         tags, expected = boundary
         functions = _native_metrics._load()
         if _reply_function(functions) is None:

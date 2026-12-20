@@ -32,24 +32,6 @@ def _signed(function, ctypes, keep):
     return function.argtypes == arguments and function.restype is ctypes.c_int64
 
 
-def _select_chain(frames, indices, functions, ctypes, copy_span, unavailable,
-                  dense):
-    """Route a validated chain, adapting short lists only for an indices export.
-
-    The caller bounds chains to 4..8192 messages and at most 65536 frames.
-    Outside its existing dense gate, only contiguous commentary may proceed;
-    unsupported arrays and missing exports retain the message-status route.
-    """
-    if not dense:
-        if indices[-2] - indices[0] != len(indices) - 2:
-            return NotImplemented
-        if functions is None or functions.get(_INDICES_EXPORT) is None:
-            return NotImplemented
-        if type(indices) is list:
-            indices = array("H", indices)
-    return select(frames, indices, functions, ctypes, copy_span, unavailable)
-
-
 def select(frames, indices, functions, ctypes, copy_span, unavailable):
     """Return NotImplemented only when the older native paths should run.
 

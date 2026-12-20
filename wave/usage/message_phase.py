@@ -199,14 +199,12 @@ def _select(frames):
             expected = -2
         ctypes, functions = _native()
         dense = count >= _LIST_INDICES and count * 4 >= len(frames)
-        if (expected == count and count >= 4
+        if (expected == count and count >= _LIST_INDICES
                 and len(frames) <= _UINT16_FRAMES
                 and (dense or indices[-2] - indices[0] == count - 2)):
             helper = _phase_filter()
             if helper is not None:
-                selected = helper._select_chain(frames, indices, functions,
-                                               ctypes, _copy_span,
-                                               _UNAVAILABLE, dense)
+                selected = helper.select(frames, indices, functions, ctypes, _copy_span, _UNAVAILABLE)
                 if selected is not NotImplemented:
                     return selected
             if dense:
@@ -228,6 +226,15 @@ def _select(frames):
         return None
     if count == 1:
         return frames[:]
+    if (4 <= count < _LIST_INDICES and len(frames) <= _UINT16_FRAMES
+            and indices[-2] - indices[0] == count - 2):
+        start, stop = indices[0], indices[-2] + 1
+        if start <= _CHUNK and len(frames) - stop <= _CHUNK:
+            return frames[:start] + frames[stop:]
+        kept = []
+        _copy_span(kept, frames, 0, start)
+        _copy_span(kept, frames, stop, None)
+        return kept
     return _retain(frames, indices[:-1])
 
 
