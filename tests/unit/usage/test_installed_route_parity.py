@@ -36,6 +36,7 @@ class InstalledRouteParityTests(unittest.TestCase):
         self.installed.write_bytes(self.source.read_bytes())
         self.turn_mode = "normal"
         self.phase_mode = "normal"
+        self.jsonl_effect = None
 
     @staticmethod
     def _function():
@@ -132,11 +133,20 @@ class InstalledRouteParityTests(unittest.TestCase):
             "message_phase": SimpleNamespace(select_messages=self._phases),
         }
         output = io.StringIO()
+        jsonl = mock.patch.object(PARITY.installed_jsonl_parity, "verify",
+                                  side_effect=self.jsonl_effect)
         try:
             with mock.patch.dict(sys.modules, modules), mock.patch.object(PARITY, "SOURCE", self.source):
-                with redirect_stdout(output):
-                    PARITY.verify(self.scripts, self.native, self._build_frames,
-                                  functions=functions, label=label)
+                with jsonl as verify, redirect_stdout(output):
+                    try:
+                        PARITY.verify(self.scripts, self.native, self._build_frames,
+                                      functions=functions, label=label)
+                    except Exception:
+                        if self.jsonl_effect is None:
+                            verify.assert_not_called()
+                        raise
+                    verify.assert_called_once_with(self.native, self.expected, label)
+                    self.assertIsNot(verify.call_args[0][1], supplied)
         finally:
             self.assertIs(self.native._functions, self.saved)
             self.assertEqual(supplied, self.expected)
@@ -159,6 +169,15 @@ class InstalledRouteParityTests(unittest.TestCase):
                 self.assertEqual((self.turn_count, self.phase_count), (9, 2))
                 self.assertNotIn("ccc_turn_positions", prior)
         self.native._load.assert_not_called()
+
+    def test_jsonl_failure_propagates_after_route_checks(self):
+        def fail(native, functions, label):
+            self.assertEqual((self.turn_count, self.phase_count), (9, 2))
+            self.assertIs(self.native._functions, self.saved)
+            raise RuntimeError("jsonl failed")
+        self.jsonl_effect = fail
+        with self.assertRaisesRegex(RuntimeError, "jsonl failed"):
+            self._run()
 
     def test_source_mismatch_and_missing_source(self):
         self.installed.write_bytes(b"different\n")

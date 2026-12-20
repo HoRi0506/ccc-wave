@@ -3,6 +3,8 @@
 from pathlib import Path
 from unittest import mock
 
+import installed_jsonl_parity
+
 
 SOURCE = Path(__file__).resolve().parents[2] / "wave/usage/turn_positions.py"
 TARGETS = (
@@ -119,4 +121,5 @@ def verify(scripts, native_metrics, build_frames, functions=None, label="current
         _require(callable(original.get(name)), "required native function missing: " + name)
     _turn_checks(event_summary, native_metrics, original, current)
     _phase_checks(message_phase, native_metrics, original, build_frames)
+    installed_jsonl_parity.verify(native_metrics, dict(original), label)
     print("PASS: installed route parity " + label)

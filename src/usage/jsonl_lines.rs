@@ -1,10 +1,14 @@
 use std::mem::{MaybeUninit, size_of};
 
+#[path = "jsonl_scan.rs"]
+mod jsonl_scan;
+use jsonl_scan::line_ends;
+
 /// Writes exclusive line ends: each LF's index, then `len` if unterminated.
 /// Only LF separates lines; any CR is rejected. Other bytes are unrestricted.
 /// Returns the line count, or -1 on invalid arguments, CR, or insufficient space.
 /// On failure, disregard all output; some entries may already have been written.
-/// Uses no allocation and skips separator-free eight-byte chunks.
+/// Uses no allocation and skips separator-free 32-byte blocks and eight-byte words.
 ///
 /// # Safety
 /// For arguments passing the size, null, alignment, address and overlap guards,
@@ -54,42 +58,6 @@ pub unsafe extern "C" fn ccc_jsonl_ends(
         )
     };
     line_ends(bytes, output).map_or(-1, |count| count as i64)
-}
-
-fn line_ends(bytes: &[u8], ends: &mut [MaybeUninit<u32>]) -> Option<usize> {
-    const ONES: u64 = 0x0101_0101_0101_0101;
-    const HIGHS: u64 = 0x8080_8080_8080_8080;
-    let mut count = 0;
-    for (chunk_index, chunk) in bytes.chunks(8).enumerate() {
-        if let Ok(word) = <[u8; 8]>::try_from(chunk) {
-            let word = u64::from_ne_bytes(word);
-            let lf = word ^ u64::from_ne_bytes([b'\n'; 8]);
-            let cr = word ^ u64::from_ne_bytes([b'\r'; 8]);
-            // A zero byte makes (x.wrapping_sub(ONES) & !x & HIGHS) nonzero.
-            // Borrows can also flag neighboring bytes: use only the existence
-            // test, then inspect possible matches in byte order on either endian.
-            let possible = (lf.wrapping_sub(ONES) & !lf) | (cr.wrapping_sub(ONES) & !cr);
-            if possible & HIGHS == 0 {
-                continue;
-            }
-        }
-        for (offset, &byte) in chunk.iter().enumerate() {
-            let index = chunk_index * 8 + offset;
-            match byte {
-                b'\r' => return None,
-                b'\n' => {
-                    ends.get_mut(count)?.write(u32::try_from(index).ok()?);
-                    count += 1;
-                }
-                _ => {}
-            }
-        }
-    }
-    if bytes.last().is_some_and(|&byte| byte != b'\n') {
-        ends.get_mut(count)?.write(u32::try_from(bytes.len()).ok()?);
-        count += 1;
-    }
-    Some(count)
 }
 
 #[cfg(test)]

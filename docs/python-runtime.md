@@ -229,8 +229,12 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 - [짧은 입력](../wave/usage/response_decode.py)은 Codex 사용량 계산에서 JSON으로 읽은 17~64개 이벤트를 Python에서 바로 선택한다. 공개 함수의 기존 기준은 유지한다.
 - [단일 완료 판정](../src/usage/turn_selection.rs)은 두 번째 완료가 확인된 블록 이후 남은 태그의 유효성만 검사한다. [분산 입력](../wave/usage/turn_bulk.py)은 연속 구간이 아니라고 확인되면 즉시 기존 경로로 돌아간다.
 
+- [Rust 줄 탐색](../src/usage/jsonl_scan.rs)은 32바이트씩 LF와 CR 후보를 확인하고 나머지는 8바이트 단위와 개별 바이트로 검사한다. [호출 경계](../src/usage/jsonl_lines.rs)는 기존 포인터, 용량, 길이 검사를 담당한다.
+- [Python 검증](../wave/usage/jsonl_lines.py)은 원본에서 찾은 다음 줄 경계와 반환 위치를 비교한다. 잘못된 결과나 함수 누락 시 기존 splitlines 경로를 사용한다. JSON 해석과 오류 처리는 기존 디코더가 맡는다.
+- [설치본 검사](../tests/installed/installed_jsonl_parity.py)는 실제 함수 호출과 반환값 사용을 구분해 현재 및 이전 두 라이브러리를 대조한다.
+
 ## 다음 전환 순서
 
-1. 다른 작업 유형에서도 익명 분포와 호출 비용을 함께 측정한다.
-2. JSON 파싱과 이벤트 선택의 시간 비중을 분리해 Rust 전환 후보를 정한다.
-3. 이전 설치본과 현재 설치본에서 경계값과 대체 경로의 동작을 계속 대조한다.
+1. 여러 요청 유형에서 디코딩 재사용과 중복 호출 빈도를 숫자로 측정한다.
+2. 원본 해석 규칙과 오류 위치를 유지할 수 있는 입력부터 JSON 처리 비용을 줄인다.
+3. 설치 환경별 시간과 최대 메모리 사용량을 함께 대조한다.

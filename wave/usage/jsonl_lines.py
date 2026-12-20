@@ -69,12 +69,11 @@ def _valid(raw, offsets):
     for end in offsets:
         if type(end) is not int or not previous < end <= size:
             return False
-        if raw.find(b"\n", previous + 1, end) != -1:
-            return False
-        if end < size:
-            if raw[end] != 10:
+        next_lf = raw.find(b"\n", previous + 1)
+        if next_lf == -1:
+            if not unterminated or end != size:
                 return False
-        elif not unterminated:
+        elif end != next_lf:
             return False
         previous = end
     return previous == (size if unterminated else size - 1)
