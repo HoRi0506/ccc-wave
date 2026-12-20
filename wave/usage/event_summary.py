@@ -189,7 +189,7 @@ def _reply_function(functions):
 def _full_diagnosis(events, functions, tags=None):
     tags = tags or bytes(_reply_tag(event, index, len(events))
                          for index, event in enumerate(events))
-    expected = _reply_expected(tags)
+    expected = 7 if tags is True or tags == b'\x01\x02\x06\x03' else _reply_expected(tags)
     single = expected == 7  # Intermediate marker: exactly one valid message.
     thread = _reply_thread(events[0]) if single else b''
     if thread is None:
@@ -203,6 +203,8 @@ def _full_diagnosis(events, functions, tags=None):
     helper = functions.get(_REPLY_THREAD) if single else None
     if helper is not None and not _turn_signature(helper, _native_metrics._ctypes):
         return None  # The thread export shares the (c_char_p, c_int64) shape.
+    if tags is True and helper is None:
+        return None
     result = (function(tags, len(tags), thread, len(thread)) if helper is None
               else helper(thread, len(thread)))
     if type(result) is not int or not 1 <= result <= 7 or result != expected:

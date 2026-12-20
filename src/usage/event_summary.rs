@@ -7,6 +7,10 @@ mod reply_body;
 #[path = "reply_thread.rs"]
 mod reply_thread;
 
+#[cfg(test)]
+#[path = "reply_exports.rs"]
+mod reply_exports;
+
 /// Borrows a nonempty buffer after checking its length, nullness and address range.
 ///
 /// # Safety

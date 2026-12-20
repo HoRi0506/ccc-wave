@@ -23,12 +23,17 @@ def _signature(function, ctypes):
 
 
 def scan(events, tag):
-    """Return (packed tags or None, messages, valid interior count).
+    """Return legacy packed tags, message count and valid interior count."""
+    return _scan(events, tag, compact=False)
+
+
+def _scan(events, tag, compact):
+    """Scan the interior, using True for a compact single-message result.
 
     Stop at the first interior tag other than reasoning (5) or agent message
     (6). Only a fully valid interior with exactly one message produces packed
-    tags, including the header and turn.completed already checked by route.
-    Completion is indicated by valid interior count == len(events) - 3.
+    tags or the internal True marker. Completion is indicated by valid interior
+    count == len(events) - 3. Only route enables compact results.
     """
     size = len(events)
     messages = 0
@@ -43,6 +48,8 @@ def scan(events, tag):
             return None, messages, index - 2
     packed = None
     if messages == 1:
+        if compact:
+            return True, messages, size - 3
         before = message_position - 2
         after = size - message_position - 2
         packed = b'\x01\x02' + b'\x05' * before + b'\x06' + b'\x05' * after + b'\x03'
@@ -70,7 +77,8 @@ def route(events, native, reply_function, tag, full):
     function = functions.get(REPLY_BODY)
     if function is None or reply_function(functions) is None:
         return full(events, functions)
-    packed, messages, valid = scan(events, tag)
+    packed, messages, valid = _scan(
+        events, tag, compact=functions.get("ccc_reply_thread") is not None)
     if valid == size - 3 and messages == 1:
         return full(events, functions, packed)
     if not _signature(function, native._ctypes):
