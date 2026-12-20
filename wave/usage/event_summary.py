@@ -13,9 +13,9 @@ except Exception:
     _native_metrics = None
 
 if __package__:
-    from .reply_patterns import expected as _reply_expected
+    from .reply_patterns import _stable_header, expected as _reply_expected
 else:
-    from reply_patterns import expected as _reply_expected
+    from reply_patterns import _stable_header, expected as _reply_expected
 
 
 _TURN_INDEX = "ccc_turn_index"
@@ -218,8 +218,7 @@ def diagnose(events):
     try:
         size = len(events)
         completed = (size >= _MIN_BOUNDARY_EVENTS and _reply_tag is _ORIGINAL_REPLY_TAG
-                     and all(type(events[i]) is dict and type(events[i].get('type')) is str
-                             for i in (0, 1, -1)))
+                     and _stable_header(events))
         boundary = _boundary(events)
         if boundary is None:
             body = _body() if len(events) >= _MIN_BOUNDARY_EVENTS else None

@@ -84,3 +84,41 @@ jobs:
           python3 -B tools/packaging/linux_bundle.py "$tmp/engine" "$bundle_arch" "$CCC_LINUX_ARCHIVE"
           cargo +stable build --release --locked
           /usr/bin/python3 -B tests/installed/installed_event_summary.py "$PWD/target/release/ccc-wave"
+  binding-matrix:
+    runs-on: ubuntu-22.04
+    strategy:
+      fail-fast: false
+      matrix:
+        rust: ['1.90.0', '1.95.0', '1.99.1']
+    steps:
+      - name: Check out the revision under test
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Rust 2024 binding audit
+        shell: bash
+        env:
+          RUST_TOOLCHAIN_VERSION: ${{ matrix.rust }}
+        run: |
+          set -euo pipefail
+          rustup toolchain install "$RUST_TOOLCHAIN_VERSION" --profile minimal
+          export RUSTUP_TOOLCHAIN="$RUST_TOOLCHAIN_VERSION"
+          actual_version="$(rustc --version)"
+          case "$actual_version" in
+            "rustc $RUST_TOOLCHAIN_VERSION "*) ;;
+            *) printf 'unexpected rustc version: %s\n' "$actual_version" >&2; exit 1 ;;
+          esac
+          rustc --edition=2024 -D warnings --test "$PWD/tests/installed/binding_audit.rs" -o "$RUNNER_TEMP/binding-tests"
+          "$RUNNER_TEMP/binding-tests" --list > "$RUNNER_TEMP/binding-tests.list"
+          grep -Fx 'source_abi::source_mutations::mutated_source_copies_fail_for_specific_reasons: test' "$RUNNER_TEMP/binding-tests.list"
+          grep -Fx 'source_abi::tests::return_layout_probes_reject_mismatched_structs: test' "$RUNNER_TEMP/binding-tests.list"
+          if "$RUNNER_TEMP/binding-tests" --test-threads=1 --format pretty --color never > "$RUNNER_TEMP/binding-tests.log" 2>&1; then
+            cat "$RUNNER_TEMP/binding-tests.log"
+          else
+            status=$?
+            cat "$RUNNER_TEMP/binding-tests.log" >&2
+            exit "$status"
+          fi
+          grep -Fx 'test source_abi::source_mutations::mutated_source_copies_fail_for_specific_reasons ... ok' "$RUNNER_TEMP/binding-tests.log"
+          grep -Fx 'test source_abi::tests::return_layout_probes_reject_mismatched_structs ... ok' "$RUNNER_TEMP/binding-tests.log"

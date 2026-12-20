@@ -52,10 +52,8 @@ def _scan(events, tag, compact):
     if messages == 1:
         if compact:
             return True, messages, size - 3
-        before = message_position - 2
-        after = size - message_position - 2
-        packed = b''.join((b'\x01\x02', b'\x05' * before, b'\x06',
-                           b'\x05' * after, b'\x03'))
+        packed = _pack_single(message_position - 2,
+                              size - message_position - 2)
     return packed, messages, size - 3
 
 
@@ -95,6 +93,27 @@ def _route_body(events, native, reply_function, tag, full, size, completed=False
     if type(result) is not int or result != expected:
         return None
     return _LABELS[result]
+
+
+# BEGIN PACKING RULES by src/usage/packing_rules.rs; do not edit.
+_PACK_BLOCK = b'\x05' * 1024
+
+
+def _pack_single(before, after):
+    """Return legacy single-message tags with shared blocks."""
+    total = before + after + 4
+    if not 2048 <= total <= 8192:
+        return b''.join((b'\x01\x02', b'\x05' * before, b'\x06',
+                         b'\x05' * after, b'\x03'))
+    parts = [b'\x01\x02']
+    parts.extend((_PACK_BLOCK,) * (before // 1024))
+    parts.append(_PACK_BLOCK[:before % 1024])
+    parts.append(b'\x06')
+    parts.extend((_PACK_BLOCK,) * (after // 1024))
+    parts.append(_PACK_BLOCK[:after % 1024])
+    parts.append(b'\x03')
+    return b''.join(parts)
+# END PACKING RULES
 
 
 # BEGIN EVENT RULES by src/usage/event_rules.rs; do not edit.

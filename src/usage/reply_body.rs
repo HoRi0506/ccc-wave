@@ -38,6 +38,10 @@ pub extern "C" fn ccc_reply_body(total: i64, reasoning: i64, messages: i64) -> i
 mod patterns;
 
 #[cfg(test)]
+#[path = "packing_rules.rs"]
+mod packing_rules;
+
+#[cfg(test)]
 mod tests {
     use super::ccc_reply_body;
 
