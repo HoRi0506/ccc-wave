@@ -22,7 +22,7 @@ const ABI1: &[(&str, &str)] = &[
     ("iip>i", "cost_sum storage_groups sum"),
     (
         "bi>i",
-        "inotify_removed message_phase phase_drop_mask phase_span reply_thread turn_index",
+        "inotify_removed message_phase phase_drop_mask phase_span reply_thread turn_index turn_positions",
     ),
     ("bii>i", "inotify_watch phase_indices"),
     ("biui>i", "jsonl_ends"),
@@ -108,21 +108,21 @@ mod tests {
     }
 
     #[test]
-    fn abi1_fixture_has_exactly_72_bindings() {
-        assert_eq!(expected().len(), 72);
+    fn abi1_fixture_has_exactly_73_bindings() {
+        assert_eq!(expected().len(), 73);
         assert_eq!(
             ABI1.iter()
                 .map(|(_, names)| names.split_whitespace().count())
                 .sum::<usize>(),
-            72
+            73
         );
         let names = validate(FIXTURE).unwrap();
-        assert_eq!(names.lines().count(), 72);
+        assert_eq!(names.lines().count(), 73);
         for (wire, name) in FIXTURE.lines().zip(names.lines()) {
             assert_eq!(wire.split_once('\t').unwrap().0, name);
         }
         let reversed = FIXTURE.lines().rev().collect::<Vec<_>>().join("\n");
-        assert_eq!(validate(&reversed).unwrap().lines().count(), 72);
+        assert_eq!(validate(&reversed).unwrap().lines().count(), 73);
     }
 
     #[test]
@@ -187,6 +187,7 @@ mod tests {
             assert_eq!(frozen.get("ccc_version"), Some(&">i"));
             assert_eq!(frozen.get("ccc_reply_boundary"), Some(&"iii>i"));
             assert!(!frozen.contains_key("ccc_fake_added"));
+            assert!(!frozen.contains_key("ccc_turn_positions"));
             let wire = render(&frozen);
             assert_eq!(
                 validate_prior(&wire, commit).unwrap().lines().count(),

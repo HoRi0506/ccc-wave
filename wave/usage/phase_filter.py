@@ -5,6 +5,29 @@ import itertools
 
 _INDICES_EXPORT = "ccc_phase_indices"
 _KEEP_EXPORT = "ccc_phase_keep"
+_PRESIZE_MIN_DROPPED = 255
+_PRESIZE_MIN_FRAMES = 1024
+
+
+class _KeptFrames:
+    """Sized view over a validated keep mask so list() preallocates exactly.
+
+    Only built after the mask holds exactly len(mask) - dropped ones and
+    dropped zeros, so the reported length equals the compressed length.
+    """
+
+    __slots__ = ("_frames", "_mask", "_count")
+
+    def __init__(self, frames, mask, dropped):
+        self._frames = frames
+        self._mask = mask
+        self._count = len(mask) - dropped
+
+    def __len__(self):
+        return self._count
+
+    def __iter__(self):
+        return itertools.compress(self._frames, self._mask)
 
 
 def bind(library, functions, ctypes):
@@ -71,4 +94,7 @@ def select(frames, indices, functions, ctypes, copy_span, unavailable):
              and not any(map(buf.__getitem__, itertools.islice(indices, dropped))))
     if not valid:
         return unavailable
+    if (type(frames) is list and dropped >= _PRESIZE_MIN_DROPPED
+            and len(frames) >= _PRESIZE_MIN_FRAMES):
+        return list(_KeptFrames(frames, buf, dropped))
     return list(itertools.compress(frames, buf))

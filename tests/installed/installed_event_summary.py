@@ -13,6 +13,7 @@ import uuid
 
 import binding_audit
 import installed_reply_parity
+import installed_route_parity
 import installed_usage_parity
 import phase_cases
 import prior_metrics
@@ -112,15 +113,13 @@ def build_frames(length, messages):
 def selection_cases():
     """Rows: label, frame length, (index, phase) messages, mask delta, keep list."""
     rows = [
-        ("phased pair", n, ((2, "commentary"), (n - 2, "final_answer")),
-         int(32 <= n <= 63), False)
+        ("phased pair", n, ((2, "commentary"), (n - 2, "final_answer")), int(32 <= n <= 63), False)
         for n in (31, 32, 63, 64)
     ]
     return rows + [
         ("single final", 32, ((30, "final_answer"),), 0, False),
         ("unphased pair", 32, ((2, None), (30, None)), 0, True),
-        ("phased triple", 32, ((2, "commentary"), (3, "commentary"),
-                               (30, "final_answer")), 1, False),
+        ("phased triple", 32, ((2, "commentary"), (3, "commentary"), (30, "final_answer")), 1, False),
         ("phased quad", 32, ((2, "commentary"), (3, "commentary"), (4, "commentary"),
                              (30, "final_answer")), 0, False),
     ]
@@ -163,8 +162,7 @@ def run_checks(response_decode, native_metrics, perf_observe, cgo_codex):
     argtypes = getattr(thread, "argtypes", None)
     require(argtypes is not None and tuple(argtypes) == (ctypes.c_char_p, ctypes.c_int64),
             "Current ccc_reply_thread argtypes must be (c_char_p, c_int64), got {!r}".format(argtypes))
-    require(getattr(thread, "restype", None) is ctypes.c_int64,
-            "Current ccc_reply_thread restype must be c_int64")
+    require(getattr(thread, "restype", None) is ctypes.c_int64, "Current ccc_reply_thread restype must be c_int64")
     calls = {name: 0 for name in required}
     actual = dict(original)
     for name in required:
@@ -233,6 +231,7 @@ def main():
                            modules["perf_observe"], modules["cgo_codex"])
                 installed_usage_parity.verify_runtime(modules["native_metrics"])
                 installed_reply_parity.verify(scripts, modules["native_metrics"])
+                installed_route_parity.verify(scripts, modules["native_metrics"], build_frames)
                 binding_audit.verify(binding_helper, modules["native_metrics"])
                 for baseline, prior_library in prior_libraries:
                     binding_audit.verify_prior(binding_helper, modules["native_metrics"], prior_library, baseline.commit)

@@ -62,6 +62,7 @@ ccc_phase_drop_mask\tbi>i
 ccc_phase_span\tbi>i
 ccc_reply_thread\tbi>i
 ccc_turn_index\tbi>i
+ccc_turn_positions\tbi>i
 ccc_inotify_watch\tbii>i
 ccc_phase_indices\tbii>i
 ccc_jsonl_ends\tbiui>i
@@ -84,7 +85,9 @@ mod tests {
     use crate::signatures::{validate, validate_prior};
 
     fn fixture(commit: &str) -> String {
-        let wire = FIXTURE.replace("ccc_reply_thread\tbi>i\n", "");
+        let wire = FIXTURE
+            .replace("ccc_reply_thread\tbi>i\n", "")
+            .replace("ccc_turn_positions\tbi>i\n", "");
         if commit == ABI1_70 {
             wire.replace("ccc_reply_body\tiii>i\n", "")
         } else {
@@ -100,6 +103,7 @@ mod tests {
             let names = validate_prior(&wire, commit).unwrap();
             assert_eq!(names.lines().count(), count);
             assert!(!names.lines().any(|name| name == "ccc_reply_thread"));
+            assert!(!names.lines().any(|name| name == "ccc_turn_positions"));
             assert_eq!(
                 names.lines().any(|name| name == "ccc_reply_body"),
                 count == 71
@@ -123,7 +127,7 @@ mod tests {
         }
         assert!(validate_prior(&fixture(ABI1_70), ABI1_71).is_err());
         assert!(validate_prior(&fixture(ABI1_71), ABI1_70).is_err());
-        assert_eq!(validate(FIXTURE).unwrap().lines().count(), 72);
+        assert_eq!(validate(FIXTURE).unwrap().lines().count(), 73);
     }
 
     #[test]

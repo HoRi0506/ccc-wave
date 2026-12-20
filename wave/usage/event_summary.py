@@ -1,7 +1,6 @@
 """Checked optional diagnostics and turn selection with legacy fallback."""
 
 import importlib
-import itertools
 import re
 
 try:
@@ -13,14 +12,17 @@ except Exception:
     _native_metrics = None
 
 if __package__:
+    from . import turn_positions as _turn_positions
     from .reply_patterns import (
         _stable_header, _turn_dicts, _turn_tags, expected as _reply_expected)
 else:
+    import turn_positions as _turn_positions
     from reply_patterns import (
         _stable_header, _turn_dicts, _turn_tags, expected as _reply_expected)
 
 
 _TURN_INDEX = "ccc_turn_index"
+_TURN_POSITIONS = "ccc_turn_positions"
 _REPLY_DIAGNOSTIC = "ccc_reply_diagnostic"
 _REPLY_BOUNDARY = "ccc_reply_boundary"
 _REPLY_THREAD = "ccc_reply_thread"
@@ -37,6 +39,7 @@ def bind(library, functions, ctypes):
     """Bind independent optional exports, without invoking any export."""
     for name, arguments in (
         (_TURN_INDEX, [ctypes.c_char_p, ctypes.c_int64]),
+        (_TURN_POSITIONS, [ctypes.c_char_p, ctypes.c_int64]),
         (_REPLY_DIAGNOSTIC, [ctypes.c_char_p, ctypes.c_int64] * 2),
         (_REPLY_BOUNDARY, [ctypes.c_int64] * 3),
         (_REPLY_THREAD, [ctypes.c_char_p, ctypes.c_int64]),
@@ -64,6 +67,17 @@ def _turn_signature(function, ctypes):
     return _signature(function, [ctypes.c_char_p, ctypes.c_int64], ctypes.c_int64)
 
 
+def _select_native_turns(events, packed, index, functions, ctypes):
+    positions = (functions.get(_TURN_POSITIONS)
+                 if 1024 <= len(packed) <= _MAX_EVENTS else None)
+    if positions is not None:
+        if not _turn_signature(positions, ctypes):
+            return None
+        return _turn_positions.select_positions(
+            events, packed, positions(packed, len(packed)))
+    return _turn_positions.select_index(events, packed, index(packed, len(packed)))
+
+
 def _native_turns(events):
     if _native_metrics is None or type(events) is not list:
         return None
@@ -80,22 +94,7 @@ def _native_turns(events):
         if function is None or ctypes is None or not _turn_signature(function, ctypes):
             return None
         packed = _turn_tags(events)
-        result = function(packed, len(packed))
-        if type(result) is not int:
-            return None
-        first = packed.find(b'\x01')
-        multiple = first >= 0 and packed.find(b'\x01', first + 1) >= 0
-        if result == 0:
-            if first < 0:
-                return []
-            if multiple:
-                return list(itertools.compress(events, packed))
-            return None
-        if not 1 <= result <= len(packed):
-            return None
-        if multiple or first != result - 1:
-            return None
-        return [events[result - 1]]
+        return _select_native_turns(events, packed, function, functions, ctypes)
     except Exception:
         # Optional ABI failures fall back without logging event contents.
         return None

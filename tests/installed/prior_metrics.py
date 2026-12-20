@@ -7,6 +7,7 @@ import subprocess
 import sys
 from unittest import mock
 
+import installed_route_parity
 import phase_cases
 from metrics_baselines import BASELINES, validate_baselines
 
@@ -157,6 +158,9 @@ def run_checks(path, response_decode, native_metrics, cgo_codex, build_frames, j
     library = ctypes.CDLL(str(path))
     old = native_metrics._bind(library)
     require(isinstance(old, dict), "Prior metrics did not bind a dictionary")
+    installed_route_parity.verify(
+        None, native_metrics, build_frames, functions=old, label=mode,
+    )
     require(hasattr(library, "ccc_version"), "Required prior export missing: ccc_version")
     version = old.get("ccc_version")
     require(callable(version), "Required prior native function missing: ccc_version")

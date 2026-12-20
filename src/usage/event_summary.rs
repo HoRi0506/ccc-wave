@@ -10,6 +10,9 @@ mod reply_thread;
 #[path = "turn_selection.rs"]
 mod turn_selection;
 
+#[path = "turn_positions.rs"]
+mod turn_positions;
+
 #[cfg(test)]
 #[path = "reply_exports.rs"]
 mod reply_exports;
@@ -59,6 +62,23 @@ pub unsafe extern "C" fn ccc_turn_index(tags: *const u8, n: i64) -> i64 {
         return -1;
     };
     turn_selection::turn_index(tags)
+}
+
+/// Packs up to four 1-based turn positions, lowest 14-bit slot first.
+/// Returns zero for none, 1 << 56 for five or more, or -1 for invalid input.
+/// Unknown tags take priority over the five-or-more sentinel.
+///
+/// # Safety
+/// For non-null pointers, lengths in 1..=8192 and non-overflowing address ranges,
+/// `tags` must reference `n` readable bytes in one allocation, without concurrent
+/// mutation, for the duration of this call.
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn ccc_turn_positions(tags: *const u8, n: i64) -> i64 {
+    // SAFETY: The caller guarantees the buffer when the helper's guards pass.
+    let Some(tags) = (unsafe { checked_bytes(tags, n, 8192) }) else {
+        return -1;
+    };
+    turn_positions::positions(tags)
 }
 
 /// Diagnoses an already rejected reply; no result accepts a response.
