@@ -13,9 +13,11 @@ except Exception:
     _native_metrics = None
 
 if __package__:
-    from .reply_patterns import _stable_header, expected as _reply_expected
+    from .reply_patterns import (
+        _stable_header, _turn_dicts, _turn_tags, expected as _reply_expected)
 else:
-    from reply_patterns import _stable_header, expected as _reply_expected
+    from reply_patterns import (
+        _stable_header, _turn_dicts, _turn_tags, expected as _reply_expected)
 
 
 _TURN_INDEX = "ccc_turn_index"
@@ -67,7 +69,7 @@ def _native_turns(events):
         return None
     if not 1 <= len(events) <= _MAX_EVENTS:
         return None
-    if not all(type(event) is dict for event in events):
+    if not _turn_dicts(events):
         return None
     try:
         functions = _native_metrics._load()
@@ -77,8 +79,7 @@ def _native_turns(events):
         ctypes = _native_metrics._ctypes
         if function is None or ctypes is None or not _turn_signature(function, ctypes):
             return None
-        packed = bytes(1 if event.get('type') == 'turn.completed' else 0
-                       for event in events)
+        packed = _turn_tags(events)
         result = function(packed, len(packed))
         if type(result) is not int:
             return None

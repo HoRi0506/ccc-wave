@@ -12,6 +12,7 @@ from unittest import mock
 import uuid
 
 import binding_audit
+import installed_usage_parity
 import phase_cases
 import prior_metrics
 from prior_metrics import spy_function
@@ -219,19 +220,17 @@ def main():
                         setup.returncode, setup.stdout, setup.stderr))
             scripts = home / "Library/Application Support/CCC/wave/current/scripts"
             require(scripts.is_dir(), "Installed scripts directory missing: " + str(scripts))
+            installed_usage_parity.verify_files(scripts)
             previous_path = list(sys.path)
             sys.path[:0] = [str(scripts / "wave"), str(scripts)]
             try:
                 modules = {}
-                for name in (
-                    "pulse", "cgo_peer", "response_decode", "native_metrics",
-                    "perf_observe", "cgo_codex",
-                ):
+                for name in ("pulse", "cgo_peer", "response_decode", "native_metrics",
+                             "perf_observe", "cgo_codex"):
                     modules[name] = importlib.import_module(name)
-                run_checks(
-                    modules["response_decode"], modules["native_metrics"],
-                    modules["perf_observe"], modules["cgo_codex"],
-                )
+                run_checks(modules["response_decode"], modules["native_metrics"],
+                           modules["perf_observe"], modules["cgo_codex"])
+                installed_usage_parity.verify_runtime(modules["native_metrics"])
                 binding_audit.verify(binding_helper, modules["native_metrics"])
                 for baseline, prior_library in prior_libraries:
                     binding_audit.verify_prior(binding_helper, modules["native_metrics"], prior_library, baseline.commit)

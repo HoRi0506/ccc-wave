@@ -32,11 +32,12 @@ jobs:
         run: |
           set -eu
           if /usr/libexec/java_home -F -v 25 >/dev/null 2>&1; then
-            export JAVA_HOME="$(/usr/libexec/java_home -F -v 25)"
+            JAVA_HOME="$(/usr/libexec/java_home -F -v 25)"
           else
             brew install openjdk@25
-            export JAVA_HOME="$(brew --prefix openjdk@25)/libexec/openjdk.jdk/Contents/Home"
+            JAVA_HOME="$(brew --prefix openjdk@25)/libexec/openjdk.jdk/Contents/Home"
           fi
+          export JAVA_HOME
           export PATH="$JAVA_HOME/bin:$PATH"
           java -version
           brew install jdtls

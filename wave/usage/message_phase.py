@@ -166,7 +166,7 @@ def _select(frames):
         count += 1
         add_index(index)
         if count == _LIST_INDICES:
-            code = "H" if len(frames) <= _UINT16_FRAMES else "Q"
+            code = "H" if (length := len(frames)) <= _UINT16_FRAMES else ("I" if length <= 4294967296 else "Q")
             indices = array(code, indices)
             add_index = indices.append
         if "phase" not in item:

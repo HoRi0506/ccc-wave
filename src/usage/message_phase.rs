@@ -1,6 +1,10 @@
 #[path = "phase_sequence.rs"]
 mod phase_sequence;
 
+#[cfg(test)]
+#[path = "index_width.rs"]
+mod index_width;
+
 const MAX_TAGS: usize = 8192;
 
 /// Selects among agent_message occurrences already classified by the caller.
