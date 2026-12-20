@@ -1,5 +1,17 @@
 //! Completed-reply body diagnostics from validated interior tag counts.
 
+/// Classifies completed-body content after boundary and count validation.
+pub(super) fn completed_diagnostic(invalid: bool, messages: u64) -> Option<i64> {
+    if invalid {
+        return Some(3);
+    }
+    match messages {
+        0 => Some(4),
+        1 => None,
+        _ => Some(5),
+    }
+}
+
 /// Classifies a completed reply body after the host validated its header.
 ///
 /// `total` is the interior length (61..=8189, matching 64..=8192 events), and
@@ -14,12 +26,9 @@ pub extern "C" fn ccc_reply_body(total: i64, reasoning: i64, messages: i64) -> i
         return -1;
     }
     match reasoning.checked_add(messages) {
-        Some(sum) if sum == total => match messages {
-            0 => 4,
-            1 => 0,
-            _ => 5,
-        },
-        Some(sum) if sum < total => 3,
+        Some(sum) if sum <= total => {
+            completed_diagnostic(sum < total, messages as u64).unwrap_or(0)
+        }
         _ => -1,
     }
 }
@@ -81,6 +90,38 @@ mod tests {
                 (0, total - 1),
             ] {
                 assert_eq!(ccc_reply_body(total, reasoning, messages), 3);
+            }
+        }
+    }
+
+    #[test]
+    fn body_and_tag_routes_agree_at_abi_bounds() {
+        for total in [61_i64, 8189] {
+            for (invalid, reasoning, messages, expected) in [
+                (false, total, 0, Some(4)),
+                (false, total - 1, 1, None),
+                (false, total - 2, 2, Some(5)),
+                (true, total - 4, 2, Some(3)),
+            ] {
+                let mut tags = vec![5; total as usize + 3];
+                tags[0] = 1;
+                tags[1] = 2;
+                let last = tags.len() - 1;
+                tags[last] = 3;
+                tags[2..2 + messages as usize].fill(6);
+                let prefix_end = 2 + (reasoning + messages) as usize;
+                if invalid {
+                    tags[prefix_end] = 0;
+                }
+                assert_eq!(
+                    ccc_reply_body(total, reasoning, messages),
+                    expected.unwrap_or(0)
+                );
+                assert_eq!(super::super::reply_tags::diagnostic(&tags), expected);
+                if invalid {
+                    tags[prefix_end + 1] = 8;
+                    assert_eq!(super::super::reply_tags::diagnostic(&tags), Some(-1));
+                }
             }
         }
     }

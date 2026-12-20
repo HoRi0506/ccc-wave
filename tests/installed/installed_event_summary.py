@@ -11,6 +11,7 @@ import tempfile
 from unittest import mock
 import uuid
 
+import binding_audit
 import phase_cases
 import prior_metrics
 from prior_metrics import spy_function
@@ -201,6 +202,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="ccc-event-summary-") as temporary:
         root = Path(temporary).resolve(strict=True)
         prior_libraries = prior_metrics.build_all(root)
+        binding_helper = binding_audit.build(root)
         home = root / "home"
         home.mkdir()
         environment = {
@@ -230,6 +232,7 @@ def main():
                     modules["response_decode"], modules["native_metrics"],
                     modules["perf_observe"], modules["cgo_codex"],
                 )
+                binding_audit.verify(binding_helper, modules["native_metrics"])
                 for baseline, prior_library in prior_libraries:
                     prior_metrics.run_checks(
                         prior_library, modules["response_decode"], modules["native_metrics"],

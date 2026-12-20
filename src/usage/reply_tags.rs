@@ -1,4 +1,6 @@
-/// Summary of the entire interior, including tags after an invalid interior tag.
+/// Single-pass summary of the interior. Invalid tags do not stop the scan; only the
+/// first unknown tag (> 7) does, because it outranks every other diagnosis.
+#[derive(Default)]
 struct TagSummary {
     unknown: bool,
     invalid_interior: bool,
@@ -7,17 +9,16 @@ struct TagSummary {
 
 impl TagSummary {
     fn from_interior(interior: &[u8]) -> Self {
-        let mut summary = Self {
-            unknown: false,
-            invalid_interior: false,
-            messages: 0,
-        };
+        let mut summary = Self::default();
         for &tag in interior {
-            summary.unknown |= tag > 7;
             match tag {
                 5 => {}
                 6 => summary.messages += 1,
-                _ => summary.invalid_interior = true,
+                0..=7 => summary.invalid_interior = true,
+                _ => {
+                    summary.unknown = true;
+                    return summary;
+                }
             }
         }
         summary
@@ -63,14 +64,7 @@ pub(super) fn diagnostic(tags: &[u8]) -> Option<i64> {
         0 => {}
         code => return Some(code),
     }
-    if summary.invalid_interior {
-        return Some(3);
-    }
-    match summary.messages {
-        0 => Some(4),
-        1 => None,
-        _ => Some(5),
-    }
+    super::reply_body::completed_diagnostic(summary.invalid_interior, summary.messages as u64)
 }
 
 #[cfg(test)]
@@ -126,6 +120,24 @@ mod tests {
         ] {
             assert_eq!(diagnostic(tags), expected, "{tags:?}");
         }
+    }
+
+    #[test]
+    fn completed_interior_scan_matches_reference() {
+        let interiors: [&[u8]; 7] = [&[], &[5], &[6], &[5, 5], &[5, 6], &[6, 5], &[6, 6]];
+        for interior in interiors {
+            for last in [3, 4, 8] {
+                let tags = [&[1, 2][..], interior, &[last]].concat();
+                assert_eq!(diagnostic(&tags), reference(&tags), "{tags:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn unknown_after_multiple_invalid_tags_and_bad_header() {
+        assert_eq!(diagnostic(&[0, 2, 0, 7, 1, 8, 3]), Some(-1));
+        assert_eq!(diagnostic(&[1, 0, 0, 7, 1, 8, 4]), Some(-1));
+        assert_eq!(diagnostic(&[7, 7, 0, 7, 0, 8, 6]), Some(-1));
     }
 
     #[test]
