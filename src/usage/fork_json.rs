@@ -1,10 +1,15 @@
 use super::ForkCounts;
+use fork_numbers::Number;
+
+#[path = "fork_numbers.rs"]
+mod fork_numbers;
 
 // Unsupported input always requests full Python replay. No JSON tree is retained.
 enum Value<'a> {
     Other,
     Text(&'a [u8]),
     Escaped,
+    // Only an unsigned integer token without fraction or exponent.
     Number(i64),
     Object {
         completed: bool,
@@ -99,19 +104,13 @@ impl<'a> Parser<'a> {
                     Value::Text(text)
                 })
             }
-            b'0'..=b'9' => {
-                let start = self.pos;
-                let mut number = 0i64;
-                while let Some(byte @ b'0'..=b'9') = self.bytes.get(self.pos) {
-                    if self.pos > start && self.bytes[start] == b'0' {
-                        return None;
-                    }
-                    number = number
-                        .checked_mul(10)?
-                        .checked_add(i64::from(*byte - b'0'))?;
-                    self.pos += 1;
-                }
-                Some(Value::Number(number))
+            b'-' | b'0'..=b'9' => {
+                let (number, end) = fork_numbers::scan(self.bytes, self.pos)?;
+                self.pos = end;
+                Some(match number {
+                    Number::Count(count) => Value::Number(count),
+                    Number::Other => Value::Other,
+                })
             }
             _ => {
                 let literal = [b"true".as_slice(), b"false".as_slice(), b"null".as_slice()]

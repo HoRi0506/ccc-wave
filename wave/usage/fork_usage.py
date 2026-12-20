@@ -26,13 +26,27 @@ def _reject_constant(value):
     raise ValueError('Invalid JSON constant')
 
 
+def _iter_lines(raw):
+    """Yield LF-delimited slices without retaining all lines at once."""
+    start = 0
+    while True:
+        end = raw.find(b'\n', start)
+        if end < 0:
+            yield raw[start:]
+            return
+        yield raw[start:end]
+        start = end + 1
+
+
 def _python_counts(raw):
     if not isinstance(raw, bytes):
         return None
     result = None
     completed = 0
     try:
-        for line in raw.split(b'\n'):
+        for line in (_iter_lines(raw)
+                     if type(raw) is bytes and len(raw) >= 32768
+                     else raw.split(b'\n')):
             line = line.decode('utf-8')
             if not line.strip():
                 continue

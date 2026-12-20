@@ -180,3 +180,66 @@ fn ffi_guards_and_inclusive_size_limit() {
     maximum.push(b' ');
     fallback(&maximum);
 }
+
+fn before_good(line: &str) -> Vec<u8> {
+    [line.as_bytes(), b"\n".as_slice(), GOOD].concat()
+}
+
+fn usage([input, cached, output]: [&str; 3]) -> String {
+    format!(
+        "{{\"type\":\"turn.completed\",\"usage\":{{\"input_tokens\":{input},\"cached_input_tokens\":{cached},\"output_tokens\":{output}}}}}"
+    )
+}
+
+#[test]
+fn unrelated_signed_fraction_and_exponent_numbers_stay_native() {
+    for n in ["-1", "-0", "1.5", "1e-2", "-0.0E+0", "12E3", "-12e+3"] {
+        for line in [n.to_owned(), format!("[{n},{{\"v\":[{n}]}}]")] {
+            expect(&before_good(&line), [8, 2, 5]);
+        }
+        let inline = usage(["8", "2", &*format!("5,\"extra\":[{n}]")]);
+        let inline = inline.replacen('{', &format!("{{\"m\":{n},"), 1);
+        expect(inline.as_bytes(), [8, 2, 5]);
+    }
+}
+
+#[test]
+fn malformed_or_oversized_numbers_request_replay() {
+    let reject = |n: &str| {
+        fallback(&before_good(n));
+        fallback(&before_good(&format!("{{\"meta\":[{n}]}}")));
+        fallback(&[GOOD, b"\n".as_slice(), n.as_bytes()].concat());
+    };
+    for n in [
+        "-", "--1", "+1", "1.", ".5", "1e", "1e+", "1.e2", "-01", "1.5.2", "1e2e3", "0x1", "-a",
+    ] {
+        reject(n);
+    }
+    let big = "9".repeat(19);
+    for n in [big.clone(), format!("-{big}"), format!("{big}.5e-1")] {
+        reject(&n);
+    }
+    for (len, accepted) in [(128, true), (129, false)] {
+        let fraction = format!("0.{}", "0".repeat(len - 2));
+        for n in [fraction, format!("-1E+{}", "0".repeat(len - 4))] {
+            assert_eq!(n.len(), len);
+            let bytes = before_good(&format!("{{\"m\":[{n}]}}"));
+            if accepted {
+                expect(&bytes, [8, 2, 5]);
+            } else {
+                fallback(&bytes);
+            }
+        }
+    }
+}
+
+#[test]
+fn counters_reject_non_count_numbers_in_every_position() {
+    for position in 0..3 {
+        for n in ["-0", "-1", "0.0", "8.0", "1e0", "0E+0", "-0.5e-1"] {
+            let mut counts = ["8", "2", "5"];
+            counts[position] = n;
+            fallback(usage(counts).as_bytes());
+        }
+    }
+}

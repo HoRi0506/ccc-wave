@@ -10,8 +10,8 @@ import sys
 import tempfile
 from unittest import mock
 import uuid
-
 import binding_audit
+import installed_fork_numbers
 import installed_reply_parity
 import installed_route_parity
 import installed_usage_parity
@@ -230,6 +230,7 @@ def main():
                 run_checks(modules["response_decode"], modules["native_metrics"],
                            modules["perf_observe"], modules["cgo_codex"])
                 installed_usage_parity.verify_runtime(modules["native_metrics"])
+                installed_fork_numbers.verify(modules["native_metrics"])
                 installed_reply_parity.verify(scripts, modules["native_metrics"])
                 installed_route_parity.verify(scripts, modules["native_metrics"], build_frames)
                 binding_audit.verify(binding_helper, modules["native_metrics"])

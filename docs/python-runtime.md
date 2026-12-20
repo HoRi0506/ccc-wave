@@ -233,8 +233,12 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 - [Python 검증](../wave/usage/jsonl_lines.py)은 원본에서 찾은 다음 줄 경계와 반환 위치를 비교한다. 잘못된 결과나 함수 누락 시 기존 splitlines 경로를 사용한다. JSON 해석과 오류 처리는 기존 디코더가 맡는다.
 - [설치본 검사](../tests/installed/installed_jsonl_parity.py)는 실제 함수 호출과 반환값 사용을 구분해 현재 및 이전 두 라이브러리를 대조한다.
 
+- [Rust 숫자 해석](../src/usage/fork_numbers.rs)은 작업 재개 시 사용량과 무관한 음수·소수·지수 표기를 확인한다. 토큰 필드는 기존 정수 조건을 유지한다. 처리할 수 없는 입력은 기존 Python 해석기로 넘긴다.
+- [Python 재검사](../wave/usage/fork_usage.py)는 32KiB 이상인 일반 bytes 응답을 LF 기준으로 한 줄씩 읽어 전체 행을 동시에 복사하지 않는다.
+- [설치본 검사](../tests/installed/installed_fork_numbers.py)는 실제 Rust 함수 사용과 Python 대체 처리의 횟수 및 결과를 확인한다.
+
 ## 다음 전환 순서
 
-1. 여러 요청 유형에서 디코딩 재사용과 중복 호출 빈도를 숫자로 측정한다.
-2. 원본 해석 규칙과 오류 위치를 유지할 수 있는 입력부터 JSON 처리 비용을 줄인다.
-3. 설치 환경별 시간과 최대 메모리 사용량을 함께 대조한다.
+1. 다양한 실제 작업에서 사용량 재검사 비율과 응답 크기를 계측한다.
+2. 큰 단일 행에서의 복사와 UTF-8 처리 비용을 비교한다.
+3. 잘못된 입력과 구버전에서 대체 처리 결과를 계속 대조한다.
