@@ -12,11 +12,11 @@ except Exception:
     _native_metrics = None
 
 if __package__:
-    from . import turn_positions as _turn_positions
+    from . import turn_bulk as _turn_bulk, turn_positions as _turn_positions
     from .reply_patterns import (
         _stable_header, _turn_dicts, _turn_tags, expected as _reply_expected)
 else:
-    import turn_positions as _turn_positions
+    import turn_bulk as _turn_bulk, turn_positions as _turn_positions
     from reply_patterns import (
         _stable_header, _turn_dicts, _turn_tags, expected as _reply_expected)
 
@@ -73,8 +73,9 @@ def _select_native_turns(events, packed, index, functions, ctypes):
     if positions is not None:
         if not _turn_signature(positions, ctypes):
             return None
-        return _turn_positions.select_positions(
-            events, packed, positions(packed, len(packed)))
+        return _turn_bulk.select_positions(
+            events, packed, positions(packed, len(packed)),
+            _turn_positions.select_positions)
     return _turn_positions.select_index(events, packed, index(packed, len(packed)))
 
 

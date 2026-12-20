@@ -29,6 +29,26 @@ def select_positions(events, packed, result):
     """Validate every occupied slot, unused bits and the exact overflow sentinel."""
     if type(result) is not int:
         return None
+    if (type(events) is list and type(packed) is bytes
+            and 1024 <= len(packed) <= 8192
+            and len(events) == len(packed)
+            and 0 <= result < _MANY):
+        selected = []
+        start = 0
+        remaining = result
+        while remaining:
+            position = remaining & _SLOT_MASK
+            if position == 0:
+                return None
+            found = packed.find(b'\x01', start)
+            if found < 0 or position != found + 1:
+                return None
+            selected.append(events[found])
+            start = found + 1
+            remaining >>= _SLOT_BITS
+        if packed.find(b'\x01', start) >= 0:
+            return None
+        return selected
     count = packed.count(1)
     if count > 4:
         if result != _MANY:
