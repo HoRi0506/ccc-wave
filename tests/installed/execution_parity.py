@@ -165,7 +165,7 @@ def compare(new, old, name, mode):
     errors = []
 
     def traced(key, *args):
-        if key == 'ccc_ready':
+        if key in ('ccc_ready', 'ccc_ready_pick'):
             return raw(key, *args)
         calls[key] += 1
         if mode == 'exception':

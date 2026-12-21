@@ -7,7 +7,14 @@ from completion import current, persist
 from plan import digest, load, require
 from runner_lock import busy, exclusive
 
+try:
+    from native_metrics import call as _native_call
+except ImportError:
+    _native_call = None
+
 MARKER = 'runner.json'
+_IDLE, _RUNNING, _INTERRUPTED = range(3)
+_STATES = ('idle', 'running', 'interrupted')
 
 
 def marker(folder):
@@ -46,10 +53,21 @@ def owner(folder, snap, phase):
                     pass
 
 
+def _status(expected, present, held, same):
+    """Name a state. A native code counts only if it equals the host decision."""
+    code = None
+    if _native_call is not None:
+        try:
+            code = _native_call('ccc_runner_status', present, held, same)
+        except Exception:
+            code = None  # Native is optional; the host decision below still applies.
+    return _STATES[code if type(code) is int and code == expected else expected]
+
+
 def observe(folder, queue=None):
     record = marker(folder)
     if record is None:
-        return 'idle'
+        return _status(_IDLE, 0, 0, 0)
     if queue is not None:
         watch = select.kevent(record['pid'],filter=select.KQ_FILTER_PROC,
                               flags=select.KQ_EV_ADD | select.KQ_EV_ONESHOT,
@@ -62,8 +80,9 @@ def observe(folder, queue=None):
     # The kernel releases flock on process exit, even after an unhandled kill.
     # Check again after registration, including the already-exited PID case.
     if busy(folder):
-        return 'running'
-    return 'interrupted' if marker(folder)==record else 'idle'
+        return _status(_RUNNING, 1, 1, 0)
+    same = marker(folder)==record
+    return _status(_INTERRUPTED if same else _IDLE, 1, 0, int(same))
 
 
 def reclaim(folder):

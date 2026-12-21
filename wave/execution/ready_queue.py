@@ -60,8 +60,8 @@ def _encode(deps, results, running_lanes):
     return n, rows, lo, hi, done, busy
 
 
-def _mask_is_consistent(mask, n, rows, done, busy):
-    """Postcondition: mask holds exactly the unfinished, idle, unblocked lanes."""
+def _mask_is_consistent(mask, n, rows, done, busy, pick=None):
+    """Check the complete ready mask and, when supplied, its lowest lane."""
     if type(mask) is not int or mask < 0 or mask >> n:
         return False
     for i in range(n):
@@ -69,7 +69,7 @@ def _mask_is_consistent(mask, n, rows, done, busy):
                     and rows[i] & ~done == 0)
         if bool((mask >> i) & 1) != eligible:
             return False
-    return True
+    return pick is None or (type(pick) is int and pick == (mask & -mask).bit_length())
 
 
 def _try_native_call(name, *args):
@@ -80,16 +80,17 @@ def _try_native_call(name, *args):
 
 
 def _native_next_ready(deps, results, running_lanes):
-    if _native_call is None:
-        return _FALLBACK
-    encoded = _encode(deps, results, running_lanes)
+    encoded = _encode(deps, results, running_lanes) if _native_call is not None else None
     if encoded is None:
         return _FALLBACK
     n, rows, lo, hi, done, busy = encoded
-    mask = _try_native_call("ccc_ready", n, lo, hi, done, busy)
-    if not _mask_is_consistent(mask, n, rows, done, busy):
+    packed = _try_native_call("ccc_ready_pick", n, lo, hi, done, busy)
+    if type(packed) is not int or packed < 0:
         return _FALLBACK
-    return (mask & -mask).bit_length() or None
+    mask, lane = packed >> 4, packed & 0xF
+    if not _mask_is_consistent(mask, n, rows, done, busy, lane):
+        return _FALLBACK
+    return lane or None
 
 
 def _next_ready(deps, results, running_lanes):
@@ -182,11 +183,9 @@ def _collect(done, running, results, error):
 
 
 def run_ready(deps, accepted, worker, cancel, *, capacity=None, slot=None):
-    """Run unresolved lanes of a DAG with at most two in flight.
+    """Run unresolved DAG lanes with at most two in flight; return sorted results.
 
-    Returns [results[i] for i in sorted(deps)]. Re-raises the first observed
-    worker exception after setting cancel and draining running work. Raises
-    RuntimeError on preset or observed cancellation, or on a stalled graph.
+    Drain workers before raising the first error, cancellation, or a stalled graph.
     """
     if cancel.is_set():
         raise RuntimeError("cancellation already requested")

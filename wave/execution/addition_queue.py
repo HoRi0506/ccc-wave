@@ -7,6 +7,7 @@ from completion import current, locked, persist
 from plan import digest, load, require, save
 from queue_policy import slot_decision
 from queue_display import publish
+from resume_ticket import ticket_position
 
 
 def index(parent):
@@ -42,8 +43,13 @@ def cancel(parent, ticket):
         require(binding(snap['plan'], parent) == snap['scope'] and snap['scope']['session'],
                 'queue session changed')
         number, pending = index(parent)
-        require(ticket in pending, 'not queued')
-        pending.remove(ticket)
+        position = ticket_position(ticket, pending)
+        if position < 0:  # unsupported types or duplicates keep plain list semantics
+            require(ticket in pending, 'not queued')
+            pending.remove(ticket)
+        else:
+            require(position > 0, 'not queued')
+            del pending[position - 1]
         store(parent, number, pending)
         publish(parent, pending)
     return dict(state='withdrawn', ticket=ticket)

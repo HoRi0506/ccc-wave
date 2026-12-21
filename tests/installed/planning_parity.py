@@ -90,29 +90,30 @@ def result(module, method, args):
 
 
 def inconsistent_masks(root):
-    """A stale or malformed native answer must never unblock an unsafe lane."""
+    """A stale or malformed packed native answer must never unblock an unsafe lane."""
     import native_metrics
     scenarios = [
-        ({1:(2,),2:()}, {}, set(), 1, 2),
-        ({2:(),1:()}, {}, set(), 2, 1),
-        ({1:(),2:()}, {}, {1}, 1, 2),
-        ({1:(),2:()}, {1:None}, set(), 1, 2),
-        ({1:(2,),2:(1,)}, {}, set(), 3, None),
+        ({1:(2,),2:()}, {}, set(), 17, 2),
+        ({2:(),1:()}, {}, set(), 34, 1),
+        ({1:(),2:()}, {}, {1}, 17, 2),
+        ({1:(),2:()}, {1:None}, set(), 17, 2),
+        ({1:(2,),2:(1,)}, {}, set(), 49, None),
         ({1:(),2:()}, {}, set(), 0, 1),
-        ({1:(),2:()}, {}, set(), 4, 1),
+        ({1:(),2:()}, {}, set(), 67, 1),
     ]
-    for deps,done,busy,mask,expected in scenarios:
-        with patch.object(native_metrics,'call',return_value=mask) as spy:
+    for deps,done,busy,packed,expected in scenarios:
+        with patch.object(native_metrics,'call',return_value=packed) as spy:
             queue_module = load(root,'ready_queue')
             assert queue_module._next_ready(deps,done,busy) == expected
             spy.assert_called_once()
+            assert spy.call_args[0][0] == 'ccc_ready_pick'
     # The first lane is correct even if the second eligible lane is missing.
     # Check that the partial set was rejected, not merely the returned index.
-    with patch.object(native_metrics, 'call', return_value=1) as spy:
+    with patch.object(native_metrics, 'call', return_value=17) as spy:
         queue_module = load(root, 'ready_queue')
         answer = queue_module._native_next_ready({1: (), 2: ()}, {}, set())
         assert answer is queue_module._FALLBACK
-        spy.assert_called_once_with('ccc_ready', 2, 0, 0, 0, 0)
+        spy.assert_called_once_with('ccc_ready_pick', 2, 0, 0, 0, 0)
     print('PASS invalid queue masks',len(scenarios) + 1)
 
 
