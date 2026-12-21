@@ -16,6 +16,9 @@ _LOG = logging.getLogger(__name__)
 _CHILD = os.path.join(os.path.dirname(os.path.abspath(__file__)), "resource_child.py")
 # Must match resource_child.READY; the helper is executed, never imported here.
 _READY = b"1"
+# Isolated, no site packages, no bytecode: the helper needs only the standard
+# library and its installed siblings, so skipping site keeps startup small.
+_INTERPRETER_FLAGS = ("-I", "-S", "-B")
 
 
 def _supported(reason):
@@ -32,7 +35,7 @@ def _spawn(reason):
         return None
     try:
         return subprocess.Popen(
-            [sys.executable, "-I", "-B", _CHILD, reason],
+            [sys.executable, *_INTERPRETER_FLAGS, _CHILD, reason],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.DEVNULL,

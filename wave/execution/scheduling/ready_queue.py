@@ -173,7 +173,7 @@ def _run_ready(deps, accepted, worker, cancel, capacity, slot):
                 continue
             error, action = settle_batch(
                 done, running, results, error, cancel, _collect,
-                native, _native_action)
+                native, _native_action, effects=True)
             if action == 2:
                 cancel.set()
             if action != 0:
@@ -183,7 +183,8 @@ def _run_ready(deps, accepted, worker, cancel, capacity, slot):
             done, _ = wait(list(running), return_when=FIRST_COMPLETED)
             error, _ = settle_batch(
                 done, running, results, error, cancel, _collect,
-                None if _native_call is None else _try_native_call, _native_action, after=False)
+                None if _native_call is None else _try_native_call, _native_action,
+                after=False, effects=True)
     has_error = error is not None
     terminal_stopped = not has_error and (stopped or bool(cancel.is_set()))
     unresolved = (not has_error and not terminal_stopped

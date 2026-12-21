@@ -191,7 +191,7 @@ def compare(new, old, name, mode):
     errors = []
 
     def traced(key, *args):
-        if key in ('ccc_dispatch_rules', 'ccc_settle_next'):  # Keep scalar paths covered.
+        if key in ('ccc_dispatch_rules', 'ccc_settle_next', 'ccc_settle_effects'):  # Keep scalar paths covered.
             return None
         # These decisions have their own dedicated checks.
         if key in ('ccc_ready', 'ccc_ready_pick', 'ccc_dispatch_pair', 'ccc_dispatch_state'):

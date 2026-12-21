@@ -2,6 +2,8 @@
 from concurrent.futures import Future
 from threading import Condition
 
+from batch_effects import settle_effects
+
 _FUTURE_METHODS = tuple((name, getattr(Future, name))
                         for name in ("done", "cancelled", "exception", "result"))
 
@@ -79,7 +81,7 @@ def _decision(batch, error, native_call):
 
 
 def settle_batch(done, running, results, error, cancel, collect, native_call,
-                 native_action, *, after=True):
+                 native_action, *, after=True, effects=False):
     """Return (first error, after action); drain mode never consults cancel.
 
     All packed fields are checked against Python observations before any pop or
@@ -87,6 +89,13 @@ def settle_batch(done, running, results, error, cancel, collect, native_call,
     ccc_after, including their mock contracts and exception behavior.
     """
     batch = _snapshot(done, running, results) if native_call is not None else None
+    if (effects and batch is not None
+            and (error is not None or batch[0][2] is not None
+                 or (len(batch) == 2 and batch[1][2] is not None))):
+        settled = settle_effects(batch, running, results, error, native_call,
+                                 after=after)
+        if settled is not None:
+            return settled
     decision = _decision(batch, error, native_call) if batch is not None else None
     if decision is not None:
         first, clear_action, cancelled_action = decision

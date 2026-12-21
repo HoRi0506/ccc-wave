@@ -1,6 +1,7 @@
 """Isolated helper for resource_watch: block on one event, then write one byte.
 
-Run as a file with -I -B. Any failure ends the process without the ready byte.
+Run as a file with -I -S -B: only the standard library and installed siblings
+are importable. Any failure ends the process without the ready byte.
 """
 
 import ctypes
