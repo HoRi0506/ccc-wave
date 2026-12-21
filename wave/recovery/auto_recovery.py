@@ -9,6 +9,37 @@ import sys
 from plan import digest, load, require
 from recovery_policy import retryable
 
+try:
+    from native_metrics import call as _native_call
+except Exception:  # Optional accelerator: the Python decision below is authoritative.
+    _native_call = None
+
+_REJECT, _PROCEED, _HOLD = 0, 1, 2
+
+
+def _recovery_gate(held, transfer):
+    """Return 2 to hold for additions, 1 to proceed, or 0 to reject.
+
+    Later evidence is read only when every earlier condition passed; unread flags are 0.
+    """
+    addition = 'addition_hold' in held
+    exited = clear = following = False
+    if addition and not transfer:
+        expected = _HOLD
+    else:
+        exited = held.get('reason') == 'runner_exit'
+        clear = exited and held.get('children_remaining') is False
+        following = clear and 'next_run' in held
+        expected = _PROCEED if clear and (following or transfer) else _REJECT
+    if _native_call is None:
+        return expected
+    try:
+        action = _native_call('ccc_recovery_gate', int(addition), int(transfer),
+                              int(exited), int(clear), int(following))
+    except Exception:  # A failed accelerator never changes the Python decision.
+        return expected
+    return action if type(action) is int and action == expected else expected
+
 
 def check_retry(folder, previous, frame, reuse, head):
     """Recheck under the same parent lock as reservation, before creating v2."""
@@ -49,11 +80,11 @@ def resume(folder, head, owner_pid=None):
                 transfer = bool(eligible_queue(folder, head))
             except (OSError, ValueError, KeyError, TypeError):
                 pass
-    if 'addition_hold' in held and not transfer:
+    gate = _recovery_gate(held, transfer)
+    if gate == _HOLD:
         return dict(state='anchor', reason='additional_assignments',
                     addition_hold=held['addition_hold'])
-    require(held.get('reason') == 'runner_exit' and held.get('children_remaining') is False
-            and ('next_run' in held or transfer), 'provider still running or exit not confirmed')
+    require(gate == _PROCEED, 'provider still running or exit not confirmed')
     table = record['draft']
     approval = ready(record['source'], folder, revised=True,
                      assignment=(table, table['sha256']), recovery_head=head)

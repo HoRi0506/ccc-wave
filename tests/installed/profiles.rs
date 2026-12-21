@@ -33,6 +33,7 @@ ccc_handoff\tiii>i
 ccc_hit\tiii>i
 ccc_lsp\tiii>i
 ccc_model\tiii>i
+ccc_queue_claim\tiii>i
 ccc_reply_body\tiii>i
 ccc_reply_boundary\tiii>i
 ccc_route\tiii>i
@@ -55,6 +56,7 @@ ccc_poll_event\tiiiii>i
 ccc_queue_slot\tiiiii>i
 ccc_ready\tiiiii>i
 ccc_ready_pick\tiiiii>i
+ccc_recovery_gate\tiiiii>i
 ccc_setup_checks\tiiiii>i
 ccc_ticket_position\tiiiii>i
 ccc_cost\tiiiiii>i
@@ -95,9 +97,11 @@ mod tests {
         let wire = FIXTURE
             .replace("ccc_collect_actions\t>i\n", "")
             .replace("ccc_collect_order\ti>i\n", "")
+            .replace("ccc_queue_claim\tiii>i\n", "")
             .replace("ccc_queue_recovery\tiiii>i\n", "")
             .replace("ccc_queue_slot\tiiiii>i\n", "")
             .replace("ccc_ready_pick\tiiiii>i\n", "")
+            .replace("ccc_recovery_gate\tiiiii>i\n", "")
             .replace("ccc_runner_status\tiii>i\n", "")
             .replace("ccc_ticket_position\tiiiii>i\n", "")
             .replace("ccc_reply_thread\tbi>i\n", "")
@@ -143,7 +147,7 @@ mod tests {
         }
         assert!(validate_prior(&fixture(ABI1_70), ABI1_71).is_err());
         assert!(validate_prior(&fixture(ABI1_71), ABI1_70).is_err());
-        assert_eq!(validate(FIXTURE).unwrap().lines().count(), 80);
+        assert_eq!(validate(FIXTURE).unwrap().lines().count(), 82);
     }
 
     #[test]

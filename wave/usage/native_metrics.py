@@ -45,10 +45,10 @@ _OPTIONAL_SCALAR_ARITY = {
     "ccc_collect_actions": 0, "ccc_merge_count": 2, "ccc_fork_delta": 7, "ccc_exit_many": 9,
     **dict.fromkeys(("ccc_exit_release", "ccc_group_exists", "ccc_collect_order"), 1),
     **dict.fromkeys(("ccc_child_grace", "ccc_queue_recovery", "ccc_setup_ready"), 4),
-    **dict.fromkeys(("ccc_setup_checks", "ccc_poll_event", "ccc_queue_slot", "ccc_ticket_position", "ccc_ready_pick"), 5),
+    **dict.fromkeys(("ccc_setup_checks", "ccc_poll_event", "ccc_queue_slot", "ccc_ticket_position", "ccc_ready_pick", "ccc_recovery_gate"), 5),
     **dict.fromkeys((
         "ccc_claude_cache", "ccc_handoff", "ccc_exit_register",
-        "ccc_exit_wait", "ccc_viewer_busy", "ccc_usage_input", "ccc_hit", "ccc_runner_status",
+        "ccc_exit_wait", "ccc_viewer_busy", "ccc_usage_input", "ccc_hit", "ccc_runner_status", "ccc_queue_claim",
     ), 3),
 }
 _UNLOADED = object()

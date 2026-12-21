@@ -55,8 +55,8 @@ def _encode(deps, results, running_lanes):
     busy = _lane_mask(running_lanes, n)
     if done is None or busy is None:
         return None
-    lo = sum(rows[i] << (8 * i) for i in range(4))
-    hi = sum(rows[4 + i] << (8 * i) for i in range(4))
+    lo = rows[0] | (rows[1] << 8) | (rows[2] << 16) | (rows[3] << 24)
+    hi = rows[4] | (rows[5] << 8) | (rows[6] << 16) | (rows[7] << 24)
     return n, rows, lo, hi, done, busy
 
 
