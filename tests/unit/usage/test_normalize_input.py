@@ -37,16 +37,19 @@ def _items():
         'scripts/cgo_peer': b'model == WORKER\n' * 3 + b'    from cgo_usage import observe\n',
         'scripts/cgo_usage': b"'gpt-6.1-sol', REVIEWER",
         'scripts/ccc_diagnostics': b"'gpt-6.1-sol','claude-opus-5-5'",
-        'scripts/cgo_live': b"'gpt-6.1-sol': 'sol'",
+        'scripts/cgo_live': b"'gpt-6.1-sol': 'sol', 'claude-opus-5-5': 'opus'",
         'scripts/perf_observe': _PERF,
         'examples/managed_repair/transport': b'\n'.join((
+            b"REVIEWER = 'claude-opus-5-5'",
             b'    output = bytearray()',
             b'                    require(status == 0,',
             b'                                    output.extend(chunk)',
             b'                    except BlockingIOError:',
         )),
     }
-    return {'payload/' + name + '.py': (data, 0o755) for name, data in sources.items()}
+    items = {'payload/' + name + '.py': (data, 0o755) for name, data in sources.items()}
+    items['diagnostics.py'] = (b"'gpt-6.1-sol','claude-opus-5-5'", 0o755)
+    return items
 
 
 class NormalizeInputTests(unittest.TestCase):

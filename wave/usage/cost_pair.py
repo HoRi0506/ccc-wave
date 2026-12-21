@@ -9,7 +9,11 @@ _SYMBOL = "ccc_cost_pair"
 _FIELDS = ("actual", "baseline")
 _USAGE_LIMIT = 10 ** 9
 _AMOUNT_LIMIT = 9 * 10 ** 15
-_MODELS = {("codex", "gpt-6.1-sol"): 1, ("claude", "claude-opus-5-5"): 2}
+_MODELS = {
+    ("codex", "gpt-6.1-sol"): 1,
+    ("claude", "claude-opus-5-5"): 2,
+    ("claude", "claude-opus-5-6"): 2,
+}
 
 
 def bind(library, functions, ctypes):

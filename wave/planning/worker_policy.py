@@ -34,9 +34,14 @@ def validate(policy):
 
 
 def read():
+    """Load policy, upgrading only the legacy Claude model in memory."""
     if not os.path.lexists(PATH):
         return defaults()
-    return validate(read_raw())
+    policy = read_raw()
+    if isinstance(policy, dict) and isinstance(policy.get('claude'), dict):
+        if policy['claude'].get('model') == 'claude-opus-5-5':
+            policy['claude']['model'] = 'claude-opus-5-6'
+    return validate(policy)
 
 
 def read_raw():

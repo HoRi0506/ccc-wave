@@ -75,11 +75,16 @@ class Rates:
 PRICES = {
     ('codex', 'gpt-6.1-sol'): ((0, Rates(20, 1, 100, 25)), (272001, Rates(40, 2, 150, 50))),
     ('claude', 'claude-opus-5-5'): ((0, Rates(40, 2, 200, 50, 80, require_writes=True)),),
+    ('claude', 'claude-opus-5-6'): ((0, Rates(40, 2, 200, 50, 80, require_writes=True)),),
+    # write is the 5-minute cache write (1.25x input), hour the 1-hour write.
+    ('claude', 'claude-sonnet-5-6'): ((0, Rates(20, 1, 100, 25, 40, require_writes=True)),),
 }
 
+# Sonnet 5.6 is scalar only: it has no native model id.
 _MODEL_IDS = {
     ('codex', 'gpt-6.1-sol'): 1,
     ('claude', 'claude-opus-5-5'): 2,
+    ('claude', 'claude-opus-5-6'): 2,
 }
 
 

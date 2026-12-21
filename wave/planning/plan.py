@@ -97,7 +97,7 @@ def selection(provider, review=False):
         model = selected()
         effort = 'xhigh' if review else 'high'
     else:
-        model = 'claude-opus-5-5'
+        model = 'claude-opus-5-6'
         effort = 'high' if review else 'medium'
     if type(provider) is str and type(review) is bool:
         try:

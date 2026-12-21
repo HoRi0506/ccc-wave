@@ -1,5 +1,7 @@
 """Extend the embedded CLI adapter without persisting provider diagnostics."""
 
+import claude_profile
+
 
 def apply(items):
     def patch(name, before, after, count=1):
@@ -49,3 +51,4 @@ def apply(items):
                         if pipe is not proc.stdin:
                             raise
                     except BlockingIOError:""")
+    claude_profile.apply(items)

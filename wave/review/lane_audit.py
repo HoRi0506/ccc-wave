@@ -20,15 +20,18 @@ def audit(expected, observed, *, assigned=False):
     model = next((r[3] for r in expected if r[2]=='codex'), None)
     if model not in ('gpt-6.1-sol', 'gpt-6.2-sol'):
         return False
+    claude_model = next((r[3] for r in expected if r[2]=='claude'), None)
+    if claude_model not in ('claude-opus-5-5', 'claude-opus-5-6'):
+        return False
     profiles = {
         ('codex', model, 'high'):
-            ('claude', 'claude-opus-5-5', 'high'),
-        ('claude', 'claude-opus-5-5', 'medium'):
+            ('claude', claude_model, 'high'),
+        ('claude', claude_model, 'medium'):
             ('codex', model, 'xhigh'),
     }
     if assigned:
-        profiles[('codex',model,'xhigh')] = ('claude','claude-opus-5-5','high')
-        profiles[('claude','claude-opus-5-5','high')] = ('codex',model,'xhigh')
+        profiles[('codex',model,'xhigh')] = ('claude',claude_model,'high')
+        profiles[('claude',claude_model,'high')] = ('codex',model,'xhigh')
     worker = expected[0][2:5]
     reviewer = profiles.get(worker)
     if reviewer is None:

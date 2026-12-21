@@ -149,6 +149,59 @@ class AuditTests(unittest.TestCase):
             with self.subTest(invalid=invalid):
                 self.assertIs(lane_audit.audit(invalid, invalid), False)
 
+    @staticmethod
+    def with_claude_model(rows, model):
+        return [replace_cell([row], 0, 3, model)[0]
+                if row[2] == 'claude' else row for row in rows]
+
+    def test_both_claude_generations_with_all_canonical_patterns(self):
+        for worker in WORKERS:
+            patterns = [sequence(worker), sequence(worker, revise=True),
+                        [('work', 0, *worker, 'failed')] + sequence(worker, True)[2:]]
+            for original in patterns:
+                for claude in ('claude-opus-5-5', 'claude-opus-5-6'):
+                    for codex in ('gpt-6.1-sol', 'gpt-6.2-sol'):
+                        for assigned in (False, True):
+                            rows = self.with_claude_model(original, claude)
+                            for index, row in enumerate(rows):
+                                if row[2] == 'codex':
+                                    rows = replace_cell(rows, index, 3, codex)
+                                if assigned and row[0] == 'work':
+                                    effort = 'xhigh' if row[2] == 'codex' else 'high'
+                                    rows = replace_cell(rows, index, 4, effort)
+                            with self.subTest(worker=worker, rows=rows, assigned=assigned):
+                                snapshot = list(rows)
+                                self.assertIs(lane_audit.audit(rows, list(rows),
+                                                              assigned=assigned), True)
+                                self.assertEqual(rows, snapshot)
+                                if assigned:
+                                    self.assertIs(lane_audit.audit(rows, rows), False)
+
+    def test_mixed_claude_generations_fail_even_when_lists_match(self):
+        for worker in WORKERS:
+            patterns = [sequence(worker), sequence(worker, True),
+                        [('work', 0, *worker, 'failed')] + sequence(worker, True)[2:]]
+            for original in patterns:
+                for model, other in (('claude-opus-5-5', 'claude-opus-5-6'),
+                                     ('claude-opus-5-6', 'claude-opus-5-5')):
+                    rows = self.with_claude_model(original, model)
+                    for index, row in enumerate(rows):
+                        if row[2] == 'claude' and sum(r[2] == 'claude' for r in rows) > 1:
+                            mixed = replace_cell(rows, index, 3, other)
+                            self.assertIs(lane_audit.audit(mixed, mixed), False)
+                            self.assertIs(lane_audit.audit(mixed, mixed, assigned=True), False)
+                    changed = self.with_claude_model(rows, other)
+                    self.assertIs(lane_audit.audit(rows, changed), False)
+                    self.assertIs(lane_audit.audit(changed, rows), False)
+
+    def test_arbitrary_claude_models_are_rejected(self):
+        for worker in WORKERS:
+            for revise in (False, True):
+                for model in ('other-model', 'claude-opus-5-7', '', 'CLAUDE-OPUS-5-6'):
+                    rows = self.with_claude_model(sequence(worker, revise), model)
+                    self.assertIs(lane_audit.audit(rows, rows), False)
+                    self.assertIs(lane_audit.audit(rows, rows, assigned=True), False)
+
 
 if __name__ == '__main__':
     unittest.main()
