@@ -192,7 +192,7 @@ def compare(new, old, name, mode):
 
     def traced(key, *args):
         # These decisions have their own dedicated checks.
-        if key in ('ccc_ready', 'ccc_ready_pick', 'ccc_dispatch_pair'):
+        if key in ('ccc_ready', 'ccc_ready_pick', 'ccc_dispatch_pair', 'ccc_dispatch_state'):
             return raw(key, *args)
         calls[key] += 1
         if mode == 'exception':

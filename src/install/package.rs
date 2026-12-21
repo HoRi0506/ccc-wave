@@ -27,7 +27,12 @@ fn materialize(stage: &Path, dest: &Path, linux_shared: bool) -> io::Result<()> 
     require_dir(dest)?;
     let payload = stage.join("payload");
     require_dir(&payload)?;
-    copy_children(&payload, dest, linux_shared)?;
+    let missing = if linux_shared {
+        MissingShared::Create
+    } else {
+        MissingShared::Skip
+    };
+    copy_children(&payload, dest, Some(missing))?;
     if linux_shared {
         ensure_target(&dest.join(TARGET_DIR))?;
     }
@@ -38,7 +43,15 @@ fn materialize(stage: &Path, dest: &Path, linux_shared: bool) -> io::Result<()> 
     set_mode(dest, PRIVATE_DIR)
 }
 
-fn copy_children(src: &Path, dst: &Path, shared_root: bool) -> io::Result<()> {
+/// What to do when the top-level target has no shared directory.
+#[derive(Clone, Copy)]
+enum MissingShared {
+    Create,
+    Skip,
+}
+
+/// Copies entries; `shared` is set only for the payload root, whose target holds the shared dir.
+fn copy_children(src: &Path, dst: &Path, shared: Option<MissingShared>) -> io::Result<()> {
     let mut names = fs::read_dir(src)?
         .map(|entry| entry.map(|entry| entry.file_name()))
         .collect::<io::Result<Vec<_>>>()?;
@@ -47,7 +60,7 @@ fn copy_children(src: &Path, dst: &Path, shared_root: bool) -> io::Result<()> {
         let (from, to) = (src.join(&name), dst.join(&name));
         let meta = fs::symlink_metadata(&from)?;
         if meta.is_dir() {
-            let secure = shared_root && name.to_str() == Some(TARGET_DIR);
+            let secure = shared.filter(|_| name.to_str() == Some(TARGET_DIR));
             copy_dir(&from, &to, &meta, secure)?;
         } else if meta.is_file() {
             copy_contents(&from, &meta, &to, meta.mode() & MODE_BITS)?;
@@ -58,11 +71,16 @@ fn copy_children(src: &Path, dst: &Path, shared_root: bool) -> io::Result<()> {
     Ok(())
 }
 
-fn copy_dir(from: &Path, to: &Path, meta: &Metadata, secure_shared: bool) -> io::Result<()> {
+fn copy_dir(
+    from: &Path,
+    to: &Path,
+    meta: &Metadata,
+    shared: Option<MissingShared>,
+) -> io::Result<()> {
     make_private_dir(to)?;
-    copy_children(from, to, false)?;
-    if secure_shared {
-        secure_shared_dir(to)?;
+    copy_children(from, to, None)?;
+    if let Some(missing) = shared {
+        secure_shared_dir(to, missing)?;
     }
     set_mode(to, meta.mode() & MODE_BITS)
 }
@@ -73,18 +91,21 @@ fn ensure_target(target: &Path) -> io::Result<()> {
         Ok(_) => Err(rejected(target)),
         Err(err) if err.kind() == io::ErrorKind::NotFound => {
             make_private_dir(target)?;
-            secure_shared_dir(target)
+            secure_shared_dir(target, MissingShared::Create)
         }
         Err(err) => Err(err),
     }
 }
 
-fn secure_shared_dir(target: &Path) -> io::Result<()> {
+fn secure_shared_dir(target: &Path, missing: MissingShared) -> io::Result<()> {
     let shared = target.join(SHARED_DIR);
     match fs::symlink_metadata(&shared) {
         Ok(meta) if meta.is_dir() => set_mode(&shared, PRIVATE_DIR),
         Ok(_) => Err(rejected(&shared)),
-        Err(err) if err.kind() == io::ErrorKind::NotFound => make_private_dir(&shared),
+        Err(err) if err.kind() == io::ErrorKind::NotFound => match missing {
+            MissingShared::Create => make_private_dir(&shared),
+            MissingShared::Skip => Ok(()),
+        },
         Err(err) => Err(err),
     }
 }

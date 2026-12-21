@@ -184,7 +184,7 @@ class SlotWatchTest(FlatCase):
                 helper.kill()
 
     def test_unsupported_is_noop(self):
-        cases = (("slot", "win32"), ("memory", "linux"), ("unknown", "darwin"))
+        cases = (("slot", "win32"), ("memory", "win32"), ("unknown", "darwin"))
         for reason, platform in cases:
             fake = SimpleNamespace(platform=platform, executable=sys.executable)
             with self.subTest(reason), mock.patch.object(self.watch, "sys", fake):
@@ -202,6 +202,7 @@ class SlotWatchTest(FlatCase):
 
 class MemoryChildTest(FlatCase):
     def start_wait(self, level):
+        self.patch(mock.patch.object(self.child.sys, "platform", "darwin"))
         library = mock.MagicMock()
         library.dispatch_source_create.return_value = 42
         register = library.dispatch_source_set_registration_handler_f

@@ -21,7 +21,9 @@ _READY = b"1"
 def _supported(reason):
     if reason == "slot":
         return sys.platform == "darwin" or sys.platform.startswith("linux")
-    return reason == "memory" and sys.platform == "darwin"
+    return reason == "memory" and (
+        sys.platform == "darwin" or sys.platform.startswith("linux")
+    )
 
 
 def _spawn(reason):

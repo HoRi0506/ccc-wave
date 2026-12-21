@@ -1,3 +1,5 @@
+#[path = "scheduling/dispatch_state.rs"]
+mod dispatch_state;
 #[path = "completion/settle.rs"]
 mod settle;
 

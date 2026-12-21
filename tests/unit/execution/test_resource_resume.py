@@ -99,8 +99,26 @@ class ResourceResumeTest(unittest.TestCase):
         self.assertEqual(self.watches, ['memory'])
         self.assertEqual(self.displays[0], (self.peers, 7, 'memory'))
 
-    def test_normal_unknown_and_linux_memory_keep_existing_wait(self):
-        for platform, level in (('darwin', 1), ('darwin', None), ('linux', 2)):
+    def test_linux_refusal_watches_without_probe_and_rechecks_gate(self):
+        for released, expected in ((False, signal.Gate.BLOCKED), (True, signal.Gate.OPEN)):
+            with self.subTest(released=released):
+                self.available, self.capacity, self.release_on_show = False, 1, released
+                self.watches.clear()
+                future, wake, probe = Future(), signal.ReviewSignal(), mock.Mock(return_value=1)
+                running = {future: 3}
+                with mock.patch.object(signal.sys, 'platform', 'linux'), \
+                        mock.patch.object(sys.modules['memory_pressure'], 'mac_level', probe), \
+                        signal.scheduler_context(self.peers), ExitStack() as stack:
+                    self.assertIs(self.gate(running, stack), signal.Gate.BLOCKED)
+                    self.assertIsNone(wake.wait_for(wait, running, True))
+                    self.assertIs(self.gate(running, stack), expected)
+                    if not released:
+                        self.assertEqual(wake.wait_for(self.finish, running, True), {future})
+                probe.assert_not_called()
+                self.assertEqual(self.watches, ['memory'])
+
+    def test_normal_unknown_and_unsupported_memory_keep_existing_wait(self):
+        for platform, level in (('darwin', 1), ('darwin', None), ('win32', 2)):
             with self.subTest(platform=platform, level=level):
                 self.level = level
                 future = Future()

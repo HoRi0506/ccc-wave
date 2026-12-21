@@ -72,6 +72,11 @@ def _level(memory_pressure):
 
 
 def wait_memory():
+    if sys.platform.startswith("linux"):
+        import linux_memory_wake
+
+        return linux_memory_wake.wait_memory()
+
     import memory_pressure
 
     library = _libdispatch()

@@ -8,6 +8,8 @@ from pathlib import Path
 import sys
 from threading import Lock, local
 
+import dispatch_state
+
 _active = local()
 _scheduler = local()
 _LOG = logging.getLogger(__name__)
@@ -31,10 +33,18 @@ class Gate(Enum):
     STOP = 'stop'
 
 
+# RETRY is consumed only when a refused slot is eligible for another attempt.
+_GATES = (Gate.OPEN, Gate.BLOCKED, Gate.COLLECT, Gate.STOP, Gate.BLOCKED)
+
+
 def _observe(reason):
     """Snapshot eligibility at refusal, before display can release a resource."""
     try:
         if reason == 'memory':
+            if sys.platform == 'linux':
+                # capacity() already refused; a second probe could miss a release.
+                # resource_watch registers first, then does the fresh check.
+                return True
             if sys.platform != 'darwin':
                 return False
             import memory_pressure
@@ -55,6 +65,11 @@ def _blocked(running, cancel, reason):
     observed = _observe(reason)
     state['blocked'] = (future, reason, observed is True, cancel)
     return observed
+
+
+def _checkpoint(future, cancel):
+    flags = 2 if future.done() else 1 if cancel.is_set() else 0
+    return dispatch_state.decision(1, flags, 0)
 
 
 class ReviewSignal:
@@ -117,18 +132,20 @@ class ReviewSignal:
         key = (future, reason)
         try:
             with ExitStack() as contexts:
-                if future.done():
+                action = _checkpoint(future, cancel)
+                if action == 2:
                     return {future}
-                if cancel.is_set():
+                if action == 3:
                     return None
                 peers = state['peers']
                 lock_type = type(getattr(peers, 'lock', None))
                 if hasattr(lock_type, '__enter__') and hasattr(lock_type, '__exit__'):
                     import wait_display
                     contexts.enter_context(wait_display.show(peers, running[future], reason))
-                if future.done():
+                action = _checkpoint(future, cancel)
+                if action == 2:
                     return {future}
-                if cancel.is_set():
+                if action == 3:
                     return None
                 with self._lock:
                     watch = eligible and key not in self._spent
@@ -138,9 +155,10 @@ class ReviewSignal:
                     import resource_watch
                     # Use the refusal snapshot: release during show must wake us.
                     contexts.enter_context(resource_watch.watch(reason, self.notify))
-                if future.done():
+                action = _checkpoint(future, cancel)
+                if action == 2:
                     return {future}
-                if cancel.is_set():
+                if action == 3:
                     return None
                 return self._wait(wait, running)
         finally:
@@ -166,23 +184,25 @@ def gate(running, cancel, capacity, slot, stack):
     state = getattr(_scheduler, 'state', None)
     if state is not None:
         state['blocked'] = None
-    if cancel.is_set():
-        return Gate.STOP
-    if _has_failure(running):
-        return Gate.COLLECT
+    flags = 1 if cancel.is_set() else 2 if _has_failure(running) else 0
+    action = dispatch_state.decision(0, flags, 0)
+    if action:
+        return _GATES[action]
     if running and capacity is not None and capacity() == 1:
         _blocked(running, cancel, 'memory')
-        return Gate.BLOCKED
+        return _GATES[dispatch_state.decision(0, 4, 0)]
     if running and slot and not stack.enter_context(slot()):
         observed = _blocked(running, cancel, 'slot')
+        retry = 0
         if state is not None and observed is False:
             import session_capacity
             future = next(iter(running))
-            if slot is session_capacity.extra_slot and future not in state['retried']:
-                # A release between refusal and busy() needs one immediate retry.
-                state['retried'].add(future)
-                return gate(running, cancel, capacity, slot, stack)
-        return Gate.BLOCKED
-    if cancel.is_set():
-        return Gate.STOP
-    return Gate.COLLECT if _has_failure(running) else Gate.OPEN
+            retry = int(slot is session_capacity.extra_slot and future not in state['retried'])
+        action = dispatch_state.decision(0, 8, retry)
+        if retry and action == 4:
+            # A release between refusal and busy() needs one immediate retry.
+            state['retried'].add(future)
+            return gate(running, cancel, capacity, slot, stack)
+        return _GATES[action]
+    flags = 1 if cancel.is_set() else 2 if _has_failure(running) else 0
+    return _GATES[dispatch_state.decision(0, flags, 0)]

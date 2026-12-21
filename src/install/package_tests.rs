@@ -180,6 +180,38 @@ fn skips_shared_when_disabled() {
 }
 
 #[test]
+fn secures_existing_shared_without_linux() {
+    let s = Scratch::new();
+    let shared = s.payload().join("target/ccc-shared");
+    let nested = s.payload().join("lib/target/ccc-shared");
+    for dir in [&shared, &nested] {
+        fs::create_dir_all(dir).unwrap();
+        set_mode(dir, 0o755).unwrap();
+    }
+    put(&shared.join("viewer"), "binary", 0o700);
+    set_mode(&s.payload().join(TARGET_DIR), 0o555).unwrap();
+    s.run(false).unwrap();
+    let out = s.dest().join(TARGET_DIR);
+    assert_eq!(mode_of(&out), 0o555);
+    assert_eq!(mode_of(&out.join(SHARED_DIR)), 0o700);
+    let viewer = out.join("ccc-shared/viewer");
+    assert_eq!(fs::read_to_string(&viewer).unwrap(), "binary");
+    assert_eq!(mode_of(&viewer), 0o700);
+    assert_eq!(mode_of(&s.dest().join("lib/target/ccc-shared")), 0o755);
+    assert_eq!(mode_of(&shared), 0o755);
+}
+
+#[test]
+fn rejects_invalid_shared_without_linux() {
+    let s = Scratch::new();
+    let target = s.payload().join(TARGET_DIR);
+    fs::create_dir(&target).unwrap();
+    put(&target.join(SHARED_DIR), "file", 0o600);
+    let err = s.run(false).unwrap_err();
+    assert_eq!(err.kind(), io::ErrorKind::InvalidData);
+}
+
+#[test]
 fn rejects_symlinked_payload_entry() {
     let s = Scratch::new();
     symlink("/etc", s.payload().join("link")).unwrap();
