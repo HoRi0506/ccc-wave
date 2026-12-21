@@ -1,18 +1,19 @@
 //! Strict JSON number scanning for the native fork usage parser.
 //!
 //! Grammar: `-?(0|[1-9][0-9]*)(\.[0-9]+)?([eE][+-]?[0-9]+)?`.
-//! Only an unsigned integer with no fraction and no exponent is an exact count.
+//! Only an unsigned integer or `-0`, with no fraction and no exponent, is an
+//! exact count. Python `json.loads` reads `-0` as the integer 0, so it counts as 0.
 //! Any other valid number is opaque metadata, and the caller decides whether it
 //! may appear. Malformed tokens, integer parts that overflow i64, and tokens
 //! longer than `MAX_TOKEN` return None so the host replays the whole response
-//! in Python. Trailing bytes such as the `1` in `01` are left for the caller's
-//! separator checks.
+//! in Python. Trailing bytes such as the `1` in `01` or `-01` are left for the
+//! caller's separator checks.
 
 /// Longest number token, in bytes, that the native parser accepts.
 const MAX_TOKEN: usize = 128;
 
 pub(super) enum Number {
-    /// Non-negative integer without a sign, fraction or exponent.
+    /// Non-negative integer without a fraction or exponent, including exact `-0`.
     Count(i64),
     /// Valid JSON number that must never be used as a counter.
     Other,
@@ -39,7 +40,7 @@ pub(super) fn scan(bytes: &[u8], start: usize) -> Option<(Number, usize)> {
             pos += 1;
         }
     }
-    let mut exact = !negative;
+    let mut exact = !negative || magnitude == 0;
     if bytes.get(pos) == Some(&b'.') {
         pos = digits(bytes, pos + 1)?;
         exact = false;

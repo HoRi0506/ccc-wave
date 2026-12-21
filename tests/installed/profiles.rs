@@ -42,6 +42,7 @@ ccc_worker\tiii>i
 ccc_admit\tiiii>i
 ccc_child_grace\tiiii>i
 ccc_peer\tiiii>i
+ccc_queue_recovery\tiiii>i
 ccc_resume\tiiii>i
 ccc_retry\tiiii>i
 ccc_retryable\tiiii>i
@@ -90,6 +91,7 @@ mod tests {
         let wire = FIXTURE
             .replace("ccc_collect_actions\t>i\n", "")
             .replace("ccc_collect_order\ti>i\n", "")
+            .replace("ccc_queue_recovery\tiiii>i\n", "")
             .replace("ccc_reply_thread\tbi>i\n", "")
             .replace("ccc_turn_positions\tbi>i\n", "");
         if commit == ABI1_70 {
@@ -132,7 +134,7 @@ mod tests {
         }
         assert!(validate_prior(&fixture(ABI1_70), ABI1_71).is_err());
         assert!(validate_prior(&fixture(ABI1_71), ABI1_70).is_err());
-        assert_eq!(validate(FIXTURE).unwrap().lines().count(), 75);
+        assert_eq!(validate(FIXTURE).unwrap().lines().count(), 76);
     }
 
     #[test]

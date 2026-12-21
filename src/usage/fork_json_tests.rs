@@ -117,7 +117,10 @@ fn repeated_reserved_keys_preserve_one_completion_and_use_final_usage() {
 fn only_supported_exact_integer_counts_are_accepted() {
     for number in [
         "-1",
-        "-0",
+        "-00",
+        "-01",
+        "-0.0",
+        "-0e0",
         "01",
         "1.0",
         "1e0",
@@ -143,6 +146,18 @@ fn only_supported_exact_integer_counts_are_accepted() {
     }
     let maximum = i64::MAX.to_string();
     expect(usage([&maximum; 3]).as_bytes(), [i64::MAX; 3]);
+}
+#[test]
+fn exact_negative_zero_is_a_zero_count() {
+    for (counts, expected) in [
+        (["-0", "0", "5"], [0, 0, 5]),
+        (["-0", "-0", "-0"], [0, 0, 0]),
+        (["8", "-0", "5"], [8, 0, 5]),
+        (["8", "2", "-0"], [8, 2, 0]),
+    ] {
+        expect(usage(counts).as_bytes(), expected);
+    }
+    fallback(usage(["-0", "2", "5"]).as_bytes());
 }
 #[test]
 fn nesting_is_bounded_even_in_overwritten_usage_and_nested_events_are_ignored() {

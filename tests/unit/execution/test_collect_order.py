@@ -41,8 +41,8 @@ def order_calls(native):
     return [c.args[1:] for c in native.call_args_list if c.args[0] == ORDER]
 
 
-def settled(value=None, error=None):
-    future = Future()
+def settled(value=None, error=None, *, factory=Future):
+    future = factory()
     if error is None:
         future.set_result(value)
     else:
@@ -67,19 +67,25 @@ class CollectOrderTest(unittest.TestCase):
         self.assertEqual(running, {})
         return results, error, python_sort.call_count
 
+    def check_order(self, native, lanes, sorts, mask=None, *, running=None, done=None):
+        running = batch(lanes) if running is None else running
+        results, error, actual_sorts = self.collect(native, running, done)
+        self.assertEqual((list(results), actual_sorts),
+                         (list(dict.fromkeys(lanes)), sorts))
+        self.assertIsNone(error)
+        if native is not None:
+            self.assertEqual(order_calls(native), [] if mask is None else [(mask,)])
+        return results
+
     def test_every_native_mask_is_used_in_lane_order(self):
         for mask in range(1, 256):
             lanes = [lane for lane in range(1, 9) if mask >> (lane - 1) & 1]
             if len(lanes) < 2:
                 continue
             with self.subTest(mask=mask):
-                native = kernel()
-                results, error, sorts = self.collect(native, batch(lanes))
+                results = self.check_order(kernel(), lanes, 0, mask)
                 self.assertEqual(list(results.items()),
                                  [(lane, "r%s" % lane) for lane in lanes])
-                self.assertIsNone(error)
-                self.assertEqual(sorts, 0)
-                self.assertEqual(order_calls(native), [(mask,)])
 
     def test_corrupt_native_order_falls_back(self):
         corrupt = (
@@ -90,9 +96,7 @@ class CollectOrderTest(unittest.TestCase):
         for value in corrupt:
             with self.subTest(value=value):
                 native = kernel(lambda mask: value)
-                results, _, sorts = self.collect(native, batch([2, 5, 7]))
-                self.assertEqual((list(results), sorts), ([2, 5, 7], 1))
-                self.assertEqual(order_calls(native), [(0b1010010,)])
+                self.check_order(native, [2, 5, 7], 1, 0b1010010)
 
     def test_only_exact_ascending_pair_order_is_used(self):
         pair = [settled(), settled()]  # Swapped lanes cover both unpack orders.
@@ -109,53 +113,49 @@ class CollectOrderTest(unittest.TestCase):
             for value in (good,) + corrupt:
                 with self.subTest(lanes=lanes, value=value):
                     native = kernel(lambda mask: value)
-                    results, _, sorts = self.collect(native, dict(zip(pair, lanes)))
-                    self.assertEqual((list(results), sorts), ([low, high], int(value is not good)))
-                    self.assertEqual(order_calls(native), [(1 << low - 1 | 1 << high - 1,)])
+                    self.check_order(native, [low, high], int(value is not good),
+                                     1 << low - 1 | 1 << high - 1, running=dict(zip(pair, lanes)))
 
     def test_missing_or_raising_native_pair_falls_back(self):
-        for native in (None, kernel(broken)):
-            results, _, sorts = self.collect(native, batch([1, 8]))
-            self.assertEqual((list(results), sorts), ([1, 8], 1))
-        self.assertEqual(order_calls(native), [(0b10000001,)])
+        self.test_missing_or_raising_native_falls_back([1, 8])
 
-    def test_missing_or_raising_native_falls_back(self):
+    def test_missing_or_raising_native_falls_back(self, lanes=(1, 4, 8)):
         for native in (None, kernel(broken)):
-            with self.subTest(native=native):
-                results, _, sorts = self.collect(native, batch([1, 4, 8]))
-                self.assertEqual((list(results), sorts), ([1, 4, 8], 1))
+            with self.subTest(native=native, lanes=lanes):
+                self.check_order(native, lanes, 1,
+                                 sum(1 << (lane - 1) for lane in lanes))
 
     def test_unusual_lanes_and_sizes_never_reach_native(self):
         for lanes in ([], [3], [0, 1], [8, 9], [-1, 2], [True, 2], [1.0, 2],
                       ["a", "b"], [4, 4], list(range(1, 10))):
             with self.subTest(lanes=lanes):
-                native = kernel()
-                results, _, sorts = self.collect(native, batch(lanes))
-                self.assertEqual((list(results), sorts), (list(dict.fromkeys(lanes)), 1))
-                self.assertEqual(order_calls(native), [])
+                self.check_order(kernel(), lanes, int(lanes != [3]))
 
     def test_unusual_containers_never_reach_native(self):
-        for convert in (list, tuple, frozenset, lambda fs: (f for f in fs)):
-            native = kernel()
-            running = batch([2, 6])
-            results, _, sorts = self.collect(
-                native, running, done=convert(list(running)))
-            self.assertEqual((list(results), sorts), ([2, 6], 1))
-            self.assertEqual(order_calls(native), [])
-        native = kernel()
-        results, _, _ = self.collect(native, DictSubclass(batch([2, 6])))
-        self.assertEqual(list(results), [2, 6])
-        self.assertEqual(order_calls(native), [])
+        for lanes in ([2], [2, 6]):
+            for convert in (list, tuple, frozenset, lambda fs: (f for f in fs)):
+                running = batch(lanes)
+                self.check_order(kernel(), lanes, 1, running=running,
+                                 done=convert(list(running)))
+            self.check_order(kernel(), lanes, 1, running=DictSubclass(batch(lanes)))
 
     def test_unknown_future_still_raises_before_any_pop(self):
         native = kernel()
         running = batch([1, 2])
-        done = set(running) | {settled()}
-        with mock.patch.object(ready_queue, "_native_call", native):
-            with self.assertRaises(KeyError):
-                ready_queue._collect(done, running, {}, None)
+        future = settled()
+        with mock.patch.object(ready_queue, "_native_call", native), self.assertRaises(KeyError):
+            ready_queue._collect(set(running) | {future}, running, {}, None)
         self.assertEqual(len(running), 2)
         self.assertEqual(order_calls(native), [])
+        with mock.patch.object(ready_queue, "_native_order") as native_order, \
+                mock.patch.object(ready_queue, "sorted", create=True) as python_sort:
+            order = ready_queue._collect_order({future}, {future: 3})
+            self.assertIs(type(order), list)
+            self.assertEqual(order, [future])
+            with self.assertRaises(KeyError):
+                ready_queue._collect_order({future}, {})
+            native_order.assert_not_called()
+            python_sort.assert_not_called()
 
     def test_lowest_failed_lane_wins_and_successes_survive(self):
         for native in (kernel(), None, kernel(broken), kernel(lambda mask: 0)):
@@ -182,12 +182,9 @@ class CollectOrderTest(unittest.TestCase):
                 return super().result(timeout)
 
         for lane in (3, 2, 1):
-            future = Recording()
+            future = settled(lane, ValueError("two") if lane == 2 else None,
+                             factory=Recording)
             future.lane = lane
-            if lane == 2:
-                future.set_exception(ValueError("two"))
-            else:
-                future.set_result(lane)
             running[future] = lane
         self.collect(kernel(), running)
         self.assertEqual(events, [
@@ -195,6 +192,7 @@ class CollectOrderTest(unittest.TestCase):
             ("exception", 2, False),
             ("exception", 3, False), ("result", 3, False),
         ])
+        self.check_order(kernel(), [1], 1, running={future: 1})
 
 
 class RunReadyOrderTest(unittest.TestCase):
@@ -226,11 +224,10 @@ class RunReadyOrderTest(unittest.TestCase):
     def test_worker_failure_precedes_simultaneous_cancellation(self):
         for native in (kernel(), None, kernel(broken)):
             for lanes in ((1, 2), (1,), (2,)):
-                with self.subTest(native=native, lanes=lanes):
-                    failures = {lane: ValueError(lane) for lane in lanes}
-                    with self.assertRaises(ValueError) as caught:
-                        self.run_pair(native, failures, True)
-                    self.assertIs(caught.exception, failures[lanes[0]])
+                failures = {lane: ValueError(lane) for lane in lanes}
+                with self.subTest(native=native, lanes=lanes), self.assertRaises(ValueError) as caught:
+                    self.run_pair(native, failures, True)
+                self.assertIs(caught.exception, failures[lanes[0]])
 
     def test_cancellation_without_failure_is_reported(self):
         with self.assertRaisesRegex(RuntimeError, "^cancelled$"):
@@ -239,9 +236,9 @@ class RunReadyOrderTest(unittest.TestCase):
     def test_preset_cancellation_starts_nothing(self):
         cancel, worker, native = threading.Event(), mock.Mock(), kernel()
         cancel.set()
-        with mock.patch.object(ready_queue, "_native_call", native):
-            with self.assertRaisesRegex(RuntimeError, "already requested"):
-                ready_queue.run_ready({1: (), 2: ()}, {}, worker, cancel)
+        with mock.patch.object(ready_queue, "_native_call", native), \
+                self.assertRaisesRegex(RuntimeError, "already requested"):
+            ready_queue.run_ready({1: (), 2: ()}, {}, worker, cancel)
         worker.assert_not_called()
         native.assert_not_called()
 

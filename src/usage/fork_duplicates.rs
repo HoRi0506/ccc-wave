@@ -53,6 +53,29 @@ fn repeated_counters_validate_only_the_final_ratio() {
     fallback(completed(r#""input_tokens":1,"input_tokens":8,"output_tokens":5"#).as_bytes());
 }
 #[test]
+fn negative_zero_duplicates_use_last_value_and_final_ratio() {
+    for (key, alias, index) in [
+        ("input_tokens", r"input_\u0074okens", 0),
+        ("cached_input_tokens", r"cached_input_\u0074okens", 1),
+        ("output_tokens", r"output_\u0074okens", 2),
+    ] {
+        let mut expected = [8_i64, 2, 5];
+        let value = std::mem::take(&mut expected[index]);
+        for (first, last) in [(key, key), (key, alias), (alias, key)] {
+            let fields = format!("{COUNTS},\"{first}\":-0,\"{last}\":{value}");
+            expect(completed(&fields).as_bytes(), [8, 2, 5]);
+            let event = completed(&format!("{COUNTS},\"{first}\":{value},\"{last}\":-0"));
+            if index == 0 {
+                fallback(event.as_bytes());
+            } else {
+                expect(event.as_bytes(), expected);
+            }
+            let line = format!("{{\"nested\":{event}}}");
+            expect(&with_good(line.as_bytes()), [8, 2, 5]);
+        }
+    }
+}
+#[test]
 fn unsupported_values_cannot_be_hidden_before_or_after_valid_duplicates() {
     for (key, alias, valid) in [
         ("input_tokens", r"input_\u0074okens", "8"),
@@ -61,7 +84,9 @@ fn unsupported_values_cannot_be_hidden_before_or_after_valid_duplicates() {
     ] {
         for bad in [
             "-1",
-            "-0",
+            "-01",
+            "-0.0",
+            "-0e0",
             "01",
             "1.0",
             "1e0",

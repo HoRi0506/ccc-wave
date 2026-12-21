@@ -45,18 +45,23 @@ def _native_cases():
     )
 
 
-def _retry_cases():
-    return (
-        ("input 1.0", _turn(b"1.0", b"0", b"1"), None),
-        ("cached 1.0", _turn(b"10", b"1.0", b"1"), None),
-        ("output 1.0", _turn(b"10", b"2", b"1.0"), None),
-        ("input -0", _turn(b"-0", b"0", b"1"), (0, 0, 1)),
-        ("cached -0", _turn(b"10", b"-0", b"1"), (10, 0, 1)),
-        ("output -0", _turn(b"10", b"2", b"-0"), (10, 2, 0)),
+def _cases():
+    for label, raw in chain(_native_cases(), _escape_native_cases(), _duplicate_native_cases()):
+        yield label, raw, _COUNTS, 0
+    for label, raw, expected in chain(_duplicate_retry_cases(), (
         ("truncated JSON", _GOOD[:-2], None),
         ("trailing invalid line", _GOOD + b"\n{", None),
         ("invalid metadata line", b'{"meta":-}\n' + _GOOD, None),
-    )
+        ("cached exceeds input -0", _turn(b"-0", b"2", b"1"), None),
+    )):
+        yield label, raw, expected, 1
+    for index, name in enumerate(("input", "cached", "output")):
+        for number in (b"1.0", b"-0", b"-0.0", b"-0e0"):
+            values = [b"10", b"0" if index == 0 else b"2", b"1"]
+            values[index] = number
+            expected = ((0, 0, 1), (10, 0, 1), (10, 2, 0))[index] if number == b"-0" else None
+            yield name + " " + number.decode("ascii"), _turn(*values), expected, int(expected is None)
+    yield from _escape_cases()
 
 
 def _repeat(name, good, *values, keys=None):
@@ -210,8 +215,8 @@ def _check_fallback(native_metrics, fork_usage, loaded):
              "reduced function copy is wrong")
     with mock.patch.object(native_metrics, "_functions", reduced):
         _require(native_metrics._load() is reduced, "patched _functions was not used by _load")
-        for label, raw in (("fallback", _GOOD),) + _large_cases():
-            _check(fork_usage, label + " without ccc_fork_json", raw, _COUNTS, 1)
+        for label, raw, expected, _ in chain((("fallback", _GOOD, _COUNTS, 1),), _cases()):
+            _check(fork_usage, label + " without ccc_fork_json", raw, expected, 1)
         _require(native_metrics._functions is reduced and native_metrics._load() is reduced,
                  "fallback checks changed the reduced cached dictionary")
     _require(native_metrics._functions is loaded, "_functions was not restored after fallback")
@@ -231,11 +236,7 @@ def verify(native_metrics):
     _require(fork_usage.fork_json is not None, "fork_usage could not import fork_json")
     _require(native_metrics._functions is loaded, "_load did not return the cached dictionary")
     snapshot = dict(loaded)
-    for label, raw in chain(_native_cases(), _escape_native_cases(), _duplicate_native_cases()):
-        _check(fork_usage, label, raw, _COUNTS, 0)
-    for label, raw, expected in chain(_retry_cases(), _duplicate_retry_cases()):
-        _check(fork_usage, label, raw, expected, 1)
-    for label, raw, expected, retries in _escape_cases():
+    for label, raw, expected, retries in _cases():
         _check(fork_usage, label, raw, expected, retries)
     _check_fallback(native_metrics, fork_usage, loaded)
     _require(native_metrics._functions is loaded, "_functions changed during checks")

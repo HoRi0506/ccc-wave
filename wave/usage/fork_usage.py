@@ -1,6 +1,8 @@
 """Report only the new Codex turn on worker forks."""
 
 from collections import OrderedDict
+import contextlib
+import contextvars
 import hashlib
 import json
 import threading
@@ -20,6 +22,36 @@ _FIELDS = ('input_tokens', 'cached_input_tokens', 'output_tokens')
 _I64_MAX = 2 ** 63 - 1
 _parents = OrderedDict()
 _lock = threading.Lock()
+_observed = contextvars.ContextVar('fork_usage_observed', default=None)
+
+
+@contextlib.contextmanager
+def observe_counts():
+    """Yield a dict of fixed label to call count for this context only.
+
+    Labels: native_success, unavailable, unsupported_type, size,
+    native_exception, native_declined. Inputs and errors are never stored.
+    """
+    counters = {}
+    token = _observed.set(counters)
+    try:
+        yield counters
+    finally:
+        _observed.reset(token)
+
+
+def _observe(label):
+    """Count one final native outcome when observation is on."""
+    try:
+        counters = _observed.get()
+        if counters is None:
+            return
+        previous = counters.get(label, 0)
+        if type(previous) is int:
+            counters[label] = previous + 1
+    except Exception:
+        # Diagnostics only: a broken counter must not change usage results.
+        pass
 
 
 def _reject_constant(value):
@@ -81,14 +113,22 @@ def _python_counts(raw):
 
 def _native_counts(raw):
     """Validated ccc_fork_json counters for exact bytes, else None (replay)."""
-    if native_metrics is None or fork_json is None or type(raw) is not bytes:
+    if native_metrics is None or fork_json is None:
+        _observe('unavailable')
+        return None
+    if type(raw) is not bytes:
+        _observe('unsupported_type')
         return None
     if not 1 <= len(raw) <= fork_json.MAX_BYTES:
+        _observe('size')
         return None
     try:
-        return fork_json.counts(native_metrics._load(), raw)
+        counts = fork_json.counts(native_metrics._load(), raw)
     except Exception:
+        _observe('native_exception')
         return None
+    _observe('native_declined' if counts is None else 'native_success')
+    return counts
 
 
 def _counts(raw):

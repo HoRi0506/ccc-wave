@@ -1,3 +1,6 @@
+#[path = "queue_recovery.rs"]
+mod queue_recovery;
+
 fn valid_flags(flags: &[i64]) -> bool {
     flags.iter().all(|&flag| flag == 0 || flag == 1)
 }

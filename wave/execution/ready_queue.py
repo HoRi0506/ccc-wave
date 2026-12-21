@@ -1,6 +1,6 @@
 """Bounded-parallel ready-queue scheduler for small prevalidated DAGs."""
 from contextlib import ExitStack
-from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 
 try:
     from native_metrics import call as _native_call
@@ -72,6 +72,13 @@ def _mask_is_consistent(mask, n, rows, done, busy):
     return True
 
 
+def _try_native_call(name, *args):
+    try:
+        return _native_call(name, *args)
+    except Exception:
+        return None
+
+
 def _native_next_ready(deps, results, running_lanes):
     if _native_call is None:
         return _FALLBACK
@@ -79,10 +86,7 @@ def _native_next_ready(deps, results, running_lanes):
     if encoded is None:
         return _FALLBACK
     n, rows, lo, hi, done, busy = encoded
-    try:
-        mask = _native_call("ccc_ready", n, lo, hi, done, busy)
-    except Exception:
-        return _FALLBACK
+    mask = _try_native_call("ccc_ready", n, lo, hi, done, busy)
     if not _mask_is_consistent(mask, n, rows, done, busy):
         return _FALLBACK
     return (mask & -mask).bit_length() or None
@@ -105,10 +109,7 @@ def _native_action(name, expected, *flags):
     """Use a native action only when it matches the independent Python decision."""
     if _native_call is None:
         return expected
-    try:
-        action = _native_call(name, *flags)
-    except Exception:
-        return expected
+    action = _try_native_call(name, *flags)
     return action if type(action) is int and action == expected else expected
 
 
@@ -119,10 +120,7 @@ def _pair_order(done, running):
         return None
     if low > high:
         first, second, low, high = second, first, high, low
-    try:
-        packed = _native_call("ccc_collect_order", 1 << (low - 1) | 1 << (high - 1))
-    except Exception:
-        return None
+    packed = _try_native_call("ccc_collect_order", 1 << (low - 1) | 1 << (high - 1))
     return [first, second] if type(packed) is int and packed == (high << 4 | low) else None
 
 
@@ -140,10 +138,7 @@ def _native_order(done, running):
     by_lane = dict(zip(lanes, done))
     if len(by_lane) != len(done):
         return None
-    try:
-        packed = _native_call("ccc_collect_order", mask)
-    except Exception:
-        return None
+    packed = _try_native_call("ccc_collect_order", mask)
     if type(packed) is not int or packed <= 0:
         return None
     order, previous = [], 0
@@ -157,6 +152,11 @@ def _native_order(done, running):
 
 
 def _collect_order(done, running):
+    if type(done) is set and len(done) == 1 and type(running) is dict:
+        future = next(iter(done))
+        if type(future) is Future:
+            running[future]  # Preserve the lookup before any future is consumed.
+            return [future]
     order = _native_order(done, running)
     return sorted(done, key=lambda f: running[f]) if order is None else order
 

@@ -14,7 +14,7 @@ enum Value<'a> {
     Text(&'a [u8]),
     // Raw contents of a validated string that contains escapes.
     Escaped(&'a [u8]),
-    // Only an unsigned integer token without fraction or exponent.
+    // Only an unsigned integer or exact `-0` token without fraction or exponent.
     Number(i64),
     Object {
         completed: bool,
