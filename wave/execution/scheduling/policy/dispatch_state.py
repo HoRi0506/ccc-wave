@@ -1,6 +1,8 @@
 """Optional native dispatch decisions with equivalent Python fallback."""
 import logging
 
+import dispatch_rules
+
 _LOG = logging.getLogger(__name__)
 
 
@@ -10,6 +12,9 @@ def decision(phase, flags, retry):
             or phase not in (0, 1) or retry not in (0, 1)
             or not 0 <= flags <= (15 if phase == 0 else 3)):
         return -1
+    action = dispatch_rules.state(phase, flags, retry)
+    if action is not None:
+        return action
     domain = (0, 1, 2, 3, 4) if phase == 0 else (0, 2, 3)
     try:
         import native_metrics

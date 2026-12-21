@@ -5,6 +5,7 @@ pub(crate) mod prior_abi;
 pub(super) const FIXTURE: &str = "\
 ccc_version\t>i
 ccc_collect_actions\t>i
+ccc_dispatch_rules\t>i
 ccc_collect_order\ti>i
 ccc_exit_release\ti>i
 ccc_group_exists\ti>i
@@ -114,7 +115,7 @@ ccc_carry_gap ccc_queue_next ccc_restore_guard ccc_child_count ccc_child_pending
 ccc_handoff_guard ccc_reuse_lane ccc_collect_actions ccc_collect_order ccc_queue_claim
 ccc_queue_recovery ccc_queue_slot ccc_ready_pick ccc_recovery_gate ccc_runner_status
 ccc_ticket_position ccc_reply_thread ccc_turn_positions ccc_review_mode ccc_registration
-ccc_cleanup_mask ccc_receipt_shape ccc_stage_plan ccc_dispatch_pair ccc_settle ccc_dispatch_state
+ccc_cleanup_mask ccc_receipt_shape ccc_stage_plan ccc_dispatch_pair ccc_settle ccc_dispatch_state ccc_dispatch_rules
 ";
 
     fn fixture(commit: &str) -> String {
@@ -165,7 +166,7 @@ ccc_cleanup_mask ccc_receipt_shape ccc_stage_plan ccc_dispatch_pair ccc_settle c
         }
         assert!(validate_prior(&fixture(ABI1_70), ABI1_71).is_err());
         assert!(validate_prior(&fixture(ABI1_71), ABI1_70).is_err());
-        assert_eq!(validate(FIXTURE).unwrap().lines().count(), 97);
+        assert_eq!(validate(FIXTURE).unwrap().lines().count(), 98);
     }
 
     #[test]

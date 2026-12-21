@@ -366,8 +366,14 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 
 [Linux 메모리 감시](../wave/execution/capacity/events/linux_memory_wake.py)는 cgroup v2의 제한·이벤트 파일이 바뀌면 여유를 다시 확인한다. 메모리 사용량 감소만으로는 알림이 오지 않을 수 있어 검수와 완료 신호도 유지한다. macOS에서는 설치 시 상황판 서버 디렉토리 권한을 0700으로 맞춘다.
 
+### 실행 규칙 일괄 조회
+
+[일괄 규칙](../src/workflow/scheduling/dispatch_rules.rs)은 제출 가능 여부와 대기 중 회수·취소, 종료 상태를 판정하는 조합을 한 번에 제공한다. [실행기](../wave/execution/scheduling/ready_queue.py)는 실제 작업 상태를 확인할 때 이 규칙을 적용한다. 기존 설치본에서는 개별 함수를 사용한다.
+
+[캐시 조건 비교](../tools/cache_analysis/cache_matched.py)는 transfer_report와 같은 입력을 받아 제공사별 캐시 토큰 수가 일치하는 쌍만 비용 비교에 포함한다. 적중 수가 같아도 문맥과 과금 조건은 다를 수 있다.
+
 ## 다음 전환 순서
 
-1. 실제 Linux 메모리 경합 환경에서 제한이 풀린 뒤 작업 재개까지의 시간을 측정한다.
-2. 제출 후보 선정과 대기 상태 판정의 반복 호출 비용을 측정하고 일괄 처리 여부를 결정한다.
-3. 캐시 상태를 맞춘 반복 시험에서 여러 구간을 수정할 때의 응답 크기와 추정 비용을 비교한다.
+1. 완료된 작업 회수와 다음 실행 후보 계산 사이의 중복을 측정한다.
+2. Linux 메모리 사용량만 줄고 제한 파일 변경이 없을 때의 재개 경로를 확인한다.
+3. 캐시 적중량이 0보다 큰 반복 시험으로 응답 전송 비용을 비교한다.

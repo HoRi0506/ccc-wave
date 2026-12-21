@@ -4,6 +4,7 @@ from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 
 from dispatch_batch import DispatchBatch
 from dispatch_signal import Gate, ReviewSignal, gate
+import dispatch_rules
 from settle_batch import settle_batch
 
 try:
@@ -179,6 +180,10 @@ def run_ready(deps, accepted, worker, cancel, *, capacity=None, slot=None):
     """
     if cancel.is_set():
         raise RuntimeError("cancellation already requested")
+    with dispatch_rules.scope(_native_call):
+        return _run_ready(deps, accepted, worker, cancel, capacity, slot)
+
+def _run_ready(deps, accepted, worker, cancel, capacity, slot):
     results = dict(accepted)
     running = {}
     error, stopped = None, False
@@ -222,8 +227,10 @@ def run_ready(deps, accepted, worker, cancel, *, capacity=None, slot=None):
     unresolved = (not has_error and not terminal_stopped
                   and any(lane not in results for lane in deps))
     expected = 3 if has_error else 2 if terminal_stopped else 1 if unresolved else 0
-    action = _native_action("ccc_end", expected, int(has_error),
-                            int(terminal_stopped), int(unresolved))
+    action = dispatch_rules.terminal(int(has_error), int(terminal_stopped), int(unresolved))
+    if action is None:
+        action = _native_action("ccc_end", expected, int(has_error),
+                                int(terminal_stopped), int(unresolved))
     if action == 3:
         cancel.set()
         assert cancel.is_set()

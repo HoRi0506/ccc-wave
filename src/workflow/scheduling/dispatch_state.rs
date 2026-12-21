@@ -1,3 +1,6 @@
+#[path = "dispatch_rules.rs"]
+mod dispatch_rules;
+
 const INVALID: i64 = -1;
 
 /// Submit gate: OPEN; blocked checkpoint: CONTINUE.

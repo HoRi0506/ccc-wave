@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 const ABI1: &[(&str, &str)] = &[
-    (">i", "version collect_actions"),
+    (">i", "version collect_actions dispatch_rules"),
     ("i>i", "collect_order exit_release group_exists state"),
     (
         "ii>i",
@@ -111,21 +111,21 @@ mod tests {
     }
 
     #[test]
-    fn abi1_fixture_has_exactly_97_bindings() {
-        assert_eq!(expected().len(), 97);
+    fn abi1_fixture_has_exactly_98_bindings() {
+        assert_eq!(expected().len(), 98);
         assert_eq!(
             ABI1.iter()
                 .map(|(_, names)| names.split_whitespace().count())
                 .sum::<usize>(),
-            97
+            98
         );
         let names = validate(FIXTURE).unwrap();
-        assert_eq!(names.lines().count(), 97);
+        assert_eq!(names.lines().count(), 98);
         for (wire, name) in FIXTURE.lines().zip(names.lines()) {
             assert_eq!(wire.split_once('\t').unwrap().0, name);
         }
         let reversed = FIXTURE.lines().rev().collect::<Vec<_>>().join("\n");
-        assert_eq!(validate(&reversed).unwrap().lines().count(), 97);
+        assert_eq!(validate(&reversed).unwrap().lines().count(), 98);
     }
 
     #[test]
@@ -200,6 +200,7 @@ mod tests {
             assert!(!frozen.contains_key("ccc_dispatch_pair"));
             assert!(!frozen.contains_key("ccc_settle"));
             assert!(!frozen.contains_key("ccc_dispatch_state"));
+            assert!(!frozen.contains_key("ccc_dispatch_rules"));
             let wire = render(&frozen);
             assert_eq!(
                 validate_prior(&wire, commit).unwrap().lines().count(),
