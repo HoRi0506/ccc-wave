@@ -62,6 +62,34 @@ def _ready_rows(ids, deps):
     return rows
 
 
+def _stage_levels(ids, rows):
+    """Accept an optional native plan only after checking every lane's depth."""
+    lo = sum(row << (8 * i) for i, row in enumerate(rows[:4]))
+    hi = sum(row << (8 * i) for i, row in enumerate(rows[4:]))
+    try:
+        from native_metrics import call
+        plan = call('ccc_stage_plan', len(rows), lo, hi)
+    except Exception:
+        # Optional acceleration: retain the existing readiness/Python fallback.
+        return None
+    if type(plan) is not int or not 0 <= plan < (1 << (4 * len(rows))):
+        return None
+    depths = [(plan >> (4 * i)) & 0xf for i in range(len(rows))]
+    if any(not 1 <= depth <= len(rows) for depth in depths):
+        return None
+    for depth, row in zip(depths, rows):
+        expected = 1 + max(
+            (depths[i] for i in range(len(rows)) if row & (1 << i)),
+            default=0,
+        )
+        if depth != expected:
+            return None
+    return [
+        [node_id for node_id, depth in zip(ids, depths) if depth == stage]
+        for stage in range(1, max(depths) + 1)
+    ]
+
+
 def _ready_mask(rows, done):
     lo = sum(row << (8 * i) for i, row in enumerate(rows[:4]))
     hi = sum(row << (8 * i) for i, row in enumerate(rows[4:]))
@@ -81,6 +109,10 @@ def _ready_mask(rows, done):
 
 def _levels(ids, deps):
     rows = _ready_rows(ids, deps)
+    if rows is not None:
+        planned = _stage_levels(ids, rows)
+        if planned is not None:
+            return planned
     done = set()
     levels = []
     while len(done) < len(ids):

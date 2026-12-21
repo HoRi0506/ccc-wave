@@ -257,7 +257,7 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 
 ## 결과 회수와 이벤트 처리
 
-- [동시 완료 순서](../src/workflow/collect_order.rs)는 완료한 작업 번호를 오름차순으로 반환한다. [실행 대기열](../wave/execution/ready_queue.py)은 한 작업만 완료됐을 때는 이 함수를 호출하지 않는다. 두 작업이 함께 끝나면 임시 사전과 반복문 없이 Rust가 돌려준 두 번호를 검증해 기존과 같은 리스트로 반환한다. 여러 작업이 완료됐을 때는 번호의 누락·중복과 순서를 확인하고, 함수가 없거나 결과가 잘못되면 Python 정렬을 사용한다. 첫 실패를 보존하고 실행 중인 작업을 회수한 뒤 취소보다 실패를 먼저 보고한다.
+- [동시 완료 순서](../src/workflow/collect_order.rs)는 완료한 작업 번호를 오름차순으로 반환한다. [실행 대기열](../wave/execution/scheduling/ready_queue.py)은 한 작업만 완료됐을 때는 이 함수를 호출하지 않는다. 두 작업이 함께 끝나면 임시 사전과 반복문 없이 Rust가 돌려준 두 번호를 검증해 기존과 같은 리스트로 반환한다. 여러 작업이 완료됐을 때는 번호의 누락·중복과 순서를 확인하고, 함수가 없거나 결과가 잘못되면 Python 정렬을 사용한다. 첫 실패를 보존하고 실행 중인 작업을 회수한 뒤 취소보다 실패를 먼저 보고한다.
 - [이벤트 종류](../src/usage/json/fork_json.rs)는 일반 키와 이스케이프된 키를 합쳐 `type`이 중복되면 마지막 값을 적용한다. 이스케이프된 `turn.completed` 값도 판별한다. 일반 키와 이스케이프된 키가 섞여도 마지막 `usage` 값을 적용한다. 완료 이벤트가 여러 개이거나 마지막 사용량이 유효하지 않으면 Python에서 전체 입력을 다시 확인한다.
 - [긴 문자열 검사](../src/usage/json/fork_string_scan.rs)는 긴 일반 구간을 묶어서 읽고 따옴표, 역슬래시, 제어 문자와 마지막 조각은 기존 문법에 따라 처리한다.
 
@@ -266,7 +266,7 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 ### 대기열 복구와 사용량 재검사
 
 - [대기열 복구](../src/workflow/recovery/queue_recovery.rs)는 대기 여부, 점유 상태, 승인 여부와 계획 일치 여부로 다섯 상태를 판정한다. 네 입력이 모두 참·거짓일 때만 Rust에 전달한다. 기존 Python 판정과 다르거나 구버전 라이브러리를 사용하면 Python 결과를 유지한다. 잠금과 실행 권한은 기존 실행기가 관리한다.
-- [완료 회수](../wave/execution/ready_queue.py)는 실제 Future 하나만 들어 있는 일반 집합에서 정렬을 생략한다. 동시 완료 시에는 기존 순서와 첫 오류를 유지한다.
+- [완료 회수](../wave/execution/scheduling/ready_queue.py)는 실제 Future 하나만 들어 있는 일반 집합에서 정렬을 생략한다. 동시 완료 시에는 기존 순서와 첫 오류를 유지한다.
 - [사용량 해석](../src/usage/json/fork_numbers.rs)은 정수 표기 `-0`을 0으로 처리한다. 소수·지수 표기와 범위 밖의 수치는 기존 재검사 경로를 유지한다.
 - [관측](../wave/usage/fork_usage.py)은 `with observe_counts() as report:` 범위에서만 Rust 처리와 Python 재검사 사유별 횟수를 모은다. 원문이나 경로를 저장하지 않는다.
 
@@ -281,7 +281,7 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 [세 가지 Rust 판정](../src/workflow/planning/queue_transitions.rs)은 외부 동작을 직접 수행하지 않는다. 실행기는 응답이 잘못됐거나 새 함수가 없는 경우에도 기존 Python 규칙을 적용한다.
 
 - **취소·재접속** — [대기표](../wave/execution/queue/resume_ticket.py)의 원문 대신 일치 위치를 비트로 전달한다. 명시적 취소는 해당 항목만 제거하고, 감시 프로세스의 자동 재접속은 강제 종료된 첫 시도에서 대기표가 여전히 유효할 때만 허용한다.
-- **회수 후 재배정** — [실행 대기열](../wave/execution/ready_queue.py)은 매번 의존성과 완료·실행 상태를 다시 읽는다. Rust에서 실행 가능한 전체 목록과 가장 낮은 순번을 한 번에 반환한다. Python에서 둘 모두 대조한다.
+- **회수 후 재배정** — [실행 대기열](../wave/execution/scheduling/ready_queue.py)은 매번 의존성과 완료·실행 상태를 다시 읽는다. Rust에서 실행 가능한 전체 목록과 가장 낮은 순번을 한 번에 반환한다. Python에서 둘 모두 대조한다.
 - **실행 상태** — [실행기 상태 조회](../wave/recovery/runner_state.py)는 실행 표시와 잠금 상태를 읽고 Rust에서 대기·실행·중단을 구분한다. 감시 등록, 잠금 획득, 중단 기록과 실제 재시작은 기존 실행기가 담당한다.
 
 ### 대기열 점유와 종료 후 복구
@@ -289,7 +289,7 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 - [점유 판정](../wave/execution/queue/queue_claim.py)은 새 작업과 재개 요청을 구분한다. 다른 작업자가 이미 점유했다면 둘 다 거부한다. 실제 잠금과 소유권 재확인은 실행기가 맡는다.
 - [자동 복구](../wave/recovery/auto_recovery.py)는 인계하지 못한 추가 작업이 있으면 보류한다. 실행기 종료와 자식 작업이 남아 있지 않음을 확인하고, 다음 실행 기록이나 인계 가능한 대기열이 있을 때만 재계획을 진행한다. 기존 중지·승인·재시도 조건도 그대로 적용한다.
 - 두 경로는 [Rust 함수](../src/workflow/recovery/queue_ownership.rs)의 결과와 독립적인 Python 판정을 대조한다. 함수 누락이나 잘못된 응답으로 허용 범위가 넓어지지 않는다.
-- [의존성 변환](../wave/execution/ready_queue.py)은 매번 최신 목록을 읽어 8개 행을 두 정수로 묶어 Rust에 전달한다. 준비 목록과 선택 순번을 모두 검증한다.
+- [의존성 변환](../wave/execution/scheduling/ready_queue.py)은 매번 최신 목록을 읽어 8개 행을 두 정수로 묶어 Rust에 전달한다. 준비 목록과 선택 순번을 모두 검증한다.
 
 ### 완료 작업 재사용과 대기표 인계
 
@@ -326,8 +326,14 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 - [대기표 선별](../wave/execution/queue/queue_cleanup.py)은 세대 목록의 반복 검사를 줄인다. 실제 철회 전에는 등록 상태를 다시 읽는다.
 - [상황판](../wave/dashboard/queue_display.py)은 회수 저장 직후 중단되어 표시한 대기표와 저장한 대기표가 달라졌을 때, 같은 세션의 현재 판본을 다시 조회하면 대기열을 갱신한다. 화면 기록은 실행 권한을 부여하지 않는다.
 
+### 실행 단계 계산
+
+[스케줄링](../wave/execution/scheduling/)에서 검증한 작업 최대 8개의 선행 관계를 [Rust](../src/workflow/planning/stage_plan.rs)에 한 번에 전달한다. Python은 단계 번호와 모든 선행 관계를 대조한다. 구버전 라이브러리, 순환, 호출 오류 또는 불일치에는 기존 단계별 처리로 돌아간다. 실제 작업 시작은 개별 선행 작업의 검수 통과와 가용 슬롯에 따른다.
+
+[변경분 전달 실험](../tests/unit/execution/test_delta_roundtrip.py)은 원본과 결과의 해시를 별도로 대조한다. 전송량이 줄어드는 파일만 변경 구간으로 복원한다. 실사용 프로토콜은 전체 파일을 유지한다.
+
 ## 다음 전환 순서
 
-1. 여러 파일 전체를 반복 생성하는 비용을 줄이기 위해 변경분 전달과 원본 대조를 시험한다.
-2. 한 번에 한 조건씩 넘기는 대신 작업 단위의 판정을 Rust에서 수행하도록 묶고 기존 구현과 대조한다.
+1. 선행 조건이 없는 단일 단계의 검증 비용을 줄이고 혼합형 그래프로 재측정한다.
+2. 변경분 전송을 실제 작업자 응답에 적용하기 전 경로, 크기, 원본 판본 오류와 전체 파일 전환을 시험한다.
 3. 상황판이 꺼져 있던 동안 누락된 알림의 재전송 조건을 점검한다.

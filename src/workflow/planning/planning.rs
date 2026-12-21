@@ -2,6 +2,8 @@
 mod queue_slot;
 #[path = "queue_transitions.rs"]
 mod queue_transitions;
+#[path = "stage_plan.rs"]
+mod stage_plan;
 
 #[unsafe(no_mangle)]
 pub extern "C" fn ccc_rank(size: i64, pref: i64) -> i64 {
