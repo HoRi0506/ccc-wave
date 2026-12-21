@@ -42,8 +42,20 @@ class LinuxResumeLatencyTests(unittest.TestCase):
 
     def _exercise(self, release_before_check):
         import cgroup_path
+        # linux_capacity imports this lazily and it binds ancestors by name, so
+        # load it before patching or the mock would leak into later tests.
+        import cgroup_pressure
         import linux_memory_wake
         import memory_pressure
+
+        original_ancestors = cgroup_path.ancestors
+
+        def assert_original_ancestors():
+            self.assertIs(cgroup_path.ancestors, original_ancestors)
+            self.assertIs(cgroup_pressure.ancestors, original_ancestors)
+
+        assert_original_ancestors()
+        self.addCleanup(assert_original_ancestors)
 
         with tempfile.TemporaryDirectory(prefix="linux-resume-") as directory:
             base = Path(directory)
