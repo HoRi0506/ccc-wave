@@ -1,4 +1,5 @@
 """Exercise held runs and fresh approvals without invoking providers."""
+import contextlib
 import json
 import os
 from pathlib import Path
@@ -69,7 +70,8 @@ def exercise(home,binary):
         return controller.dispatch([action,str(source),str(table),data['sha256'],str(folder)])
 
     with patch.object(flow,'images',return_value=[]),patch.object(cgo_peer,'invoke',invoke),patch.object(
-            peers.Peers,'event',notify):
+            peers.Peers,'event',notify),patch('dependencies.live_capacity',return_value=2),patch(
+            'dependencies.extra_slot',side_effect=lambda: contextlib.nullcontext(True)):
         for case in ('parallel','serial','repair','late','extra','limit'):
             repaired=case=='repair'
             retry=False

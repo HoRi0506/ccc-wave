@@ -4,6 +4,8 @@ mod queue_ownership;
 mod queue_recovery;
 #[path = "recovery_decisions.rs"]
 mod recovery_decisions;
+#[path = "resume_checks.rs"]
+mod resume_checks;
 
 fn valid_flags(flags: &[i64]) -> bool {
     flags.iter().all(|&flag| flag == 0 || flag == 1)

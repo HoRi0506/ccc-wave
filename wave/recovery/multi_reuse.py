@@ -85,31 +85,17 @@ def _mask(lanes):
     return value
 
 
-def _native_mask(deps, lanes, ok, bad):
-    """Ask the optional native helper; return _MISSING on any doubt."""
+def _native_mask(n, ok_mask, bad_mask, preds_mask):
+    """Ask the optional native helper using prepared masks."""
     if _native_call is None:
         return _MISSING
-    preds = set()
-    for lane in ok | bad:
-        preds.update(deps[lane])
     try:
-        result = _native_call(
-            "ccc_reuse", len(lanes), _mask(ok), _mask(bad), _mask(preds)
-        )
-    except Exception:
+        result = _native_call("ccc_reuse", n, ok_mask, bad_mask, preds_mask)
+    except Exception:  # optional helper failures use the independent Python result
         return _MISSING
     if type(result) is not int or result < 0:
         return _MISSING
     return result
-
-
-def _policy(deps, ok, bad):
-    """Original predecessor rule over validated, disjoint exact lane sets."""
-    for lane in ok | bad:
-        for pred in deps[lane]:
-            if pred not in ok:
-                return ()
-    return tuple(sorted(ok))
 
 
 def _check(deps, approved, failed):
@@ -120,19 +106,19 @@ def _check(deps, approved, failed):
     bad = _valid_lane_set(failed, lanes)
     if ok is None or bad is None or ok & bad:
         return ()
-    native = _native_mask(deps, lanes, ok, bad)
-    if native is not _MISSING:
-        predecessors_ok = all(
-            pred in ok for lane in ok | bad for pred in deps[lane]
-        )
-        valid_mask = _mask(ok) if predecessors_ok else 0
-        # Exact equality rejects omissions, extra bits and an incorrect zero.
-        if native == valid_mask:
-            return tuple(
-                lane for lane in sorted(lanes) if native & (1 << (lane - 1))
-            )
-    # Native missing, failed or disagreeing: original Python decides.
-    return _policy(deps, ok, bad)
+
+    predecessors = set()
+    for lane in ok | bad:
+        predecessors.update(deps[lane])
+    predecessors_ok = predecessors.issubset(ok)
+    ok_mask = _mask(ok)
+    expected_mask = ok_mask if predecessors_ok else 0
+    native = _native_mask(len(lanes), ok_mask, _mask(bad), _mask(predecessors))
+    # Exact equality rejects omissions, extra bits and an incorrect zero.
+    if native is not _MISSING and native == expected_mask:
+        return tuple(sorted(ok)) if native else ()
+    # Native missing, failed or disagreeing: the independent Python result wins.
+    return tuple(sorted(ok)) if predecessors_ok else ()
 
 
 def reusable(deps, approved, failed):

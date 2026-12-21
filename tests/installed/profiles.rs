@@ -10,6 +10,7 @@ ccc_exit_release\ti>i
 ccc_group_exists\ti>i
 ccc_state\ti>i
 ccc_after\tii>i
+ccc_carry_gap\tii>i
 ccc_child_count\tii>i
 ccc_child_pending\tii>i
 ccc_collect\tii>i
@@ -18,6 +19,7 @@ ccc_effort\tii>i
 ccc_gaps\tii>i
 ccc_interrupt\tii>i
 ccc_merge_count\tii>i
+ccc_queue_next\tii>i
 ccc_rank\tii>i
 ccc_remove\tii>i
 ccc_rollback\tii>i
@@ -39,6 +41,7 @@ ccc_model\tiii>i
 ccc_queue_claim\tiii>i
 ccc_reply_body\tiii>i
 ccc_reply_boundary\tiii>i
+ccc_restore_guard\tiii>i
 ccc_route\tiii>i
 ccc_runner_status\tiii>i
 ccc_usage_input\tiii>i
@@ -99,6 +102,9 @@ mod tests {
 
     fn fixture(commit: &str) -> String {
         let wire = FIXTURE
+            .replace("ccc_carry_gap\tii>i\n", "")
+            .replace("ccc_queue_next\tii>i\n", "")
+            .replace("ccc_restore_guard\tiii>i\n", "")
             .replace("ccc_child_count\tii>i\n", "")
             .replace("ccc_child_pending\tii>i\n", "")
             .replace("ccc_handoff_guard\tiii>i\n", "")
@@ -128,6 +134,9 @@ mod tests {
             let wire = fixture(commit);
             let names = validate_prior(&wire, commit).unwrap();
             assert_eq!(names.lines().count(), count);
+            assert!(!names.lines().any(|name| name == "ccc_carry_gap"));
+            assert!(!names.lines().any(|name| name == "ccc_queue_next"));
+            assert!(!names.lines().any(|name| name == "ccc_restore_guard"));
             assert!(!names.lines().any(|name| name == "ccc_collect_actions"));
             assert!(!names.lines().any(|name| name == "ccc_queue_slot"));
             assert!(!names.lines().any(|name| name == "ccc_reply_thread"));
@@ -155,7 +164,7 @@ mod tests {
         }
         assert!(validate_prior(&fixture(ABI1_70), ABI1_71).is_err());
         assert!(validate_prior(&fixture(ABI1_71), ABI1_70).is_err());
-        assert_eq!(validate(FIXTURE).unwrap().lines().count(), 86);
+        assert_eq!(validate(FIXTURE).unwrap().lines().count(), 89);
     }
 
     #[test]

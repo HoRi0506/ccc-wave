@@ -4,6 +4,43 @@ import os
 from plan import digest, load
 from reuse_rule import select_lane
 
+try:
+    from native_metrics import call as _native_call
+except Exception:  # optional accelerator; Python remains authoritative
+    _native_call = None
+
+
+def _first_present(folder, other):
+    """Return the bit of the first existing file of the other lane, else 0."""
+    bit = 1
+    for stage in ('work','review'):
+        for suffix in ('','-repair'):
+            if os.path.lexists(folder/f'{stage}-{other}{suffix}.json'):
+                return bit
+            bit <<= 1
+    return 0
+
+
+def _native_gap(lane, mask):
+    """Return the native verdict as an exact int, or None when unusable."""
+    if _native_call is None:
+        return None
+    try:
+        verdict = _native_call('ccc_carry_gap', lane, mask)
+    except Exception:  # optional helper failures use the independent Python result
+        return None
+    return verdict if type(verdict) is int else None
+
+
+def _carry_gap(lane, mask):
+    """Return lane when no file of the other lane exists, else None."""
+    expected = 0 if mask else lane
+    verdict = _native_gap(lane, mask)
+    if verdict is not None and verdict == expected:
+        return verdict or None
+    # Native missing, failed or disagreeing: the independent Python result wins.
+    return expected or None
+
 
 def approved_before_dispatch(folder, old, frame, groups):
     pulse = frame.get('pulse', {})
@@ -20,8 +57,4 @@ def approved_before_dispatch(folder, old, frame, groups):
     lane = select_lane(frame['rows'], groups, interrupted=True)
     if not lane:
         return None
-    other = 3-lane
-    if any(os.path.lexists(folder/f'{stage}-{other}{suffix}.json')
-           for stage in ('work','review') for suffix in ('','-repair')):
-        return None
-    return lane
+    return _carry_gap(lane, _first_present(folder, 3-lane))
