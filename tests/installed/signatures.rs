@@ -5,11 +5,11 @@ const ABI1: &[(&str, &str)] = &[
     ("i>i", "collect_order exit_release group_exists state"),
     (
         "ii>i",
-        "after carry_gap child_count child_pending collect diagnostic effort gaps interrupt merge_count queue_next rank remove rollback",
+        "after carry_gap child_count child_pending collect diagnostic effort gaps interrupt merge_count queue_next rank remove review_mode rollback",
     ),
     (
         "iii>i",
-        "apply cache claude_cache connection delivery end env exit_register exit_wait file handoff handoff_guard hit lsp model queue_claim reply_body reply_boundary restore_guard route runner_status usage_input viewer_busy worker",
+        "apply cache claude_cache connection delivery end env exit_register exit_wait file handoff handoff_guard hit lsp model queue_claim registration reply_body reply_boundary restore_guard route runner_status usage_input viewer_busy worker",
     ),
     (
         "iiii>i",
@@ -111,21 +111,21 @@ mod tests {
     }
 
     #[test]
-    fn abi1_fixture_has_exactly_89_bindings() {
-        assert_eq!(expected().len(), 89);
+    fn abi1_fixture_has_exactly_91_bindings() {
+        assert_eq!(expected().len(), 91);
         assert_eq!(
             ABI1.iter()
                 .map(|(_, names)| names.split_whitespace().count())
                 .sum::<usize>(),
-            89
+            91
         );
         let names = validate(FIXTURE).unwrap();
-        assert_eq!(names.lines().count(), 89);
+        assert_eq!(names.lines().count(), 91);
         for (wire, name) in FIXTURE.lines().zip(names.lines()) {
             assert_eq!(wire.split_once('\t').unwrap().0, name);
         }
         let reversed = FIXTURE.lines().rev().collect::<Vec<_>>().join("\n");
-        assert_eq!(validate(&reversed).unwrap().lines().count(), 89);
+        assert_eq!(validate(&reversed).unwrap().lines().count(), 91);
     }
 
     #[test]
@@ -192,6 +192,8 @@ mod tests {
             assert!(!frozen.contains_key("ccc_fake_added"));
             assert!(!frozen.contains_key("ccc_collect_actions"));
             assert!(!frozen.contains_key("ccc_turn_positions"));
+            assert!(!frozen.contains_key("ccc_review_mode"));
+            assert!(!frozen.contains_key("ccc_registration"));
             let wire = render(&frozen);
             assert_eq!(
                 validate_prior(&wire, commit).unwrap().lines().count(),

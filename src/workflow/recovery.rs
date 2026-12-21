@@ -6,6 +6,8 @@ mod queue_recovery;
 mod recovery_decisions;
 #[path = "resume_checks.rs"]
 mod resume_checks;
+#[path = "resume_evidence.rs"]
+mod resume_evidence;
 
 fn valid_flags(flags: &[i64]) -> bool {
     flags.iter().all(|&flag| flag == 0 || flag == 1)

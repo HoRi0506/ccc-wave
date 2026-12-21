@@ -26,6 +26,18 @@ def watcher_active(pid):
     return True
 
 
+def _registration(watched, recorded, eligible):
+    """Use optional native output only when it exactly matches Python's decision."""
+    expected = 1 if watched == recorded and eligible else 0
+    try:
+        import native_metrics
+        result = native_metrics.call('ccc_registration', watched, recorded, eligible)
+    except Exception:
+        # Native support is optional; preserve the independently computed decision.
+        return expected
+    return result if type(result) is int and result == expected else expected
+
+
 def candidate(parent, ticket, head, pending):
     status = state(parent, ticket, head, pending)
     if status != 'recoverable':
@@ -38,9 +50,13 @@ def candidate(parent, ticket, head, pending):
         if not re.fullmatch('[a-f0-9]{32}', record['generation']):
             return None
         watch = load(path/'watch.json')
-        if (watch is None) != (record['watcher'] is None):
-            return None
-        if removable(status, watcher_active(record['watcher'])):
+        watched = int(watch is not None)
+        recorded = int(record['watcher'] is not None)
+        eligible = False
+        if watched == recorded:
+            eligible = bool(removable(status, watcher_active(record['watcher'])))
+        # Only presence flags cross the native boundary, never a PID or generation.
+        if _registration(watched, recorded, int(eligible)) == 1:
             return record['generation']
     except (OSError, ValueError, KeyError):
         pass

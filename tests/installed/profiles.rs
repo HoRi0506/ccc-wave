@@ -22,6 +22,7 @@ ccc_merge_count\tii>i
 ccc_queue_next\tii>i
 ccc_rank\tii>i
 ccc_remove\tii>i
+ccc_review_mode\tii>i
 ccc_rollback\tii>i
 ccc_apply\tiii>i
 ccc_cache\tiii>i
@@ -39,6 +40,7 @@ ccc_hit\tiii>i
 ccc_lsp\tiii>i
 ccc_model\tiii>i
 ccc_queue_claim\tiii>i
+ccc_registration\tiii>i
 ccc_reply_body\tiii>i
 ccc_reply_boundary\tiii>i
 ccc_restore_guard\tiii>i
@@ -100,26 +102,22 @@ mod tests {
     use super::*;
     use crate::signatures::{validate, validate_prior};
 
+    // Bindings added after both frozen prior profiles.
+    const LATER: &str = "\
+ccc_carry_gap ccc_queue_next ccc_restore_guard ccc_child_count ccc_child_pending
+ccc_handoff_guard ccc_reuse_lane ccc_collect_actions ccc_collect_order ccc_queue_claim
+ccc_queue_recovery ccc_queue_slot ccc_ready_pick ccc_recovery_gate ccc_runner_status
+ccc_ticket_position ccc_reply_thread ccc_turn_positions ccc_review_mode ccc_registration
+";
+
     fn fixture(commit: &str) -> String {
-        let wire = FIXTURE
-            .replace("ccc_carry_gap\tii>i\n", "")
-            .replace("ccc_queue_next\tii>i\n", "")
-            .replace("ccc_restore_guard\tiii>i\n", "")
-            .replace("ccc_child_count\tii>i\n", "")
-            .replace("ccc_child_pending\tii>i\n", "")
-            .replace("ccc_handoff_guard\tiii>i\n", "")
-            .replace("ccc_reuse_lane\tiiii>i\n", "")
-            .replace("ccc_collect_actions\t>i\n", "")
-            .replace("ccc_collect_order\ti>i\n", "")
-            .replace("ccc_queue_claim\tiii>i\n", "")
-            .replace("ccc_queue_recovery\tiiii>i\n", "")
-            .replace("ccc_queue_slot\tiiiii>i\n", "")
-            .replace("ccc_ready_pick\tiiiii>i\n", "")
-            .replace("ccc_recovery_gate\tiiiii>i\n", "")
-            .replace("ccc_runner_status\tiii>i\n", "")
-            .replace("ccc_ticket_position\tiiiii>i\n", "")
-            .replace("ccc_reply_thread\tbi>i\n", "")
-            .replace("ccc_turn_positions\tbi>i\n", "");
+        let wire: String = FIXTURE
+            .split_inclusive('\n')
+            .filter(|line| {
+                let name = line.split('\t').next().unwrap();
+                !LATER.split_whitespace().any(|later| later == name)
+            })
+            .collect();
         if commit == ABI1_70 {
             wire.replace("ccc_reply_body\tiii>i\n", "")
         } else {
@@ -134,13 +132,9 @@ mod tests {
             let wire = fixture(commit);
             let names = validate_prior(&wire, commit).unwrap();
             assert_eq!(names.lines().count(), count);
-            assert!(!names.lines().any(|name| name == "ccc_carry_gap"));
-            assert!(!names.lines().any(|name| name == "ccc_queue_next"));
-            assert!(!names.lines().any(|name| name == "ccc_restore_guard"));
-            assert!(!names.lines().any(|name| name == "ccc_collect_actions"));
-            assert!(!names.lines().any(|name| name == "ccc_queue_slot"));
-            assert!(!names.lines().any(|name| name == "ccc_reply_thread"));
-            assert!(!names.lines().any(|name| name == "ccc_turn_positions"));
+            for later in LATER.split_whitespace() {
+                assert!(!names.lines().any(|name| name == later));
+            }
             assert_eq!(
                 names.lines().any(|name| name == "ccc_reply_body"),
                 count == 71
@@ -164,7 +158,7 @@ mod tests {
         }
         assert!(validate_prior(&fixture(ABI1_70), ABI1_71).is_err());
         assert!(validate_prior(&fixture(ABI1_71), ABI1_70).is_err());
-        assert_eq!(validate(FIXTURE).unwrap().lines().count(), 89);
+        assert_eq!(validate(FIXTURE).unwrap().lines().count(), 91);
     }
 
     #[test]
