@@ -64,6 +64,9 @@ class MemoryWaitTest(FlatCase):
         self.event = self.patch(mock.patch.object(
             self.wake, "_wait_event", side_effect=lambda *_: self.order.append("event")
         ))
+        self.patch(mock.patch.object(self.wake, "select", SimpleNamespace(
+            select=mock.Mock(return_value=([19], [], []))
+        )))
 
     def register(self):
         self.order.append("registered")

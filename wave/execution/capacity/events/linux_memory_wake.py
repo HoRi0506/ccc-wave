@@ -1,7 +1,8 @@
-"""Event-only Linux cgroup memory hints; failures leave the caller's wait intact."""
+"""Linux cgroup memory hints with quiet rechecks; failures leave the caller's wait intact."""
 
 import ctypes
 import os
+import select
 import stat
 import struct
 from contextlib import contextmanager
@@ -13,6 +14,8 @@ _CHANGE = 0x00000002 | 0x00000004 | 0x00000008
 _INVALID = 0x00000400 | 0x00000800 | 0x00002000 | 0x00004000 | 0x00008000
 _MASK = _CHANGE | 0x00000400 | 0x00000800 | 0x00002000
 _EVENT = struct.Struct("=iIII")
+_RECHECK_FIRST = 0.25
+_RECHECK_MAX = 4.0
 
 
 def _libc():
@@ -125,6 +128,15 @@ def _wait_event(descriptor, watches):
             raise OSError("cgroup memory watch invalidated")
 
 
+def _wait_hint(descriptor, watches, interval):
+    """Wait for a valid event or one quiet interval; return the next interval."""
+    readable, _, _ = select.select([descriptor], [], [], interval)
+    if not readable:
+        return min(interval * 2, _RECHECK_MAX)
+    _wait_event(descriptor, watches)
+    return _RECHECK_FIRST
+
+
 def wait_memory():
     from cgroup_path import ancestors
     import memory_pressure
@@ -135,12 +147,14 @@ def wait_memory():
     # Register every available ancestor file before checking capacity, so a
     # change between registration and the check remains queued in the kernel.
     with _watch(paths) as (descriptor, watches):
+        interval = _RECHECK_FIRST
         while True:
             capacity = memory_pressure.live_capacity()
             if capacity == 2:
                 return
             if capacity != 1:
                 raise OSError("memory capacity unavailable")
-            # Not every memory release generates an event. The parent retains
-            # its existing fallback wait when this hint never arrives.
-            _wait_event(descriptor, watches)
+            # A memory.current drop need not generate an event, so silence only
+            # leads to another capacity check. There is no overall deadline:
+            # the parent owns this helper's lifetime and cancellation.
+            interval = _wait_hint(descriptor, watches, interval)

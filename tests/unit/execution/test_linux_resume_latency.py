@@ -86,7 +86,7 @@ class LinuxResumeLatencyTests(unittest.TestCase):
             if not release_before_check:
                 allow_first_check.set()
             real_watch = linux_memory_wake._watch
-            real_wait_event = linux_memory_wake._wait_event
+            real_wait_hint = linux_memory_wake._wait_hint
 
             @contextlib.contextmanager
             def watched(paths):
@@ -105,14 +105,15 @@ class LinuxResumeLatencyTests(unittest.TestCase):
                 capacities.append(value)
                 return value
 
-            def bounded_wait(fd, watches):
+            def bounded_hint(fd, watches, interval):
                 if stopping.is_set():
                     raise RuntimeError("Waiter cancelled during test cleanup")
                 messages.put(("wait", len(capacities)))
+                # Require a genuine event so a quiet recheck cannot pass here.
                 readable, _, _ = select.select([fd], [], [], self.TIMEOUT)
                 if not readable:
                     raise TimeoutError("No kernel inotify event arrived")
-                return real_wait_event(fd, watches)
+                return real_wait_hint(fd, watches, interval)
 
             def run():
                 try:
@@ -137,7 +138,7 @@ class LinuxResumeLatencyTests(unittest.TestCase):
                 )
                 patches.enter_context(
                     mock.patch.object(
-                        linux_memory_wake, "_wait_event", bounded_wait
+                        linux_memory_wake, "_wait_hint", bounded_hint
                     )
                 )
                 thread = threading.Thread(

@@ -1,7 +1,7 @@
 #[path = "queue_slot.rs"]
 mod queue_slot;
 #[path = "queue_transitions.rs"]
-mod queue_transitions;
+pub(crate) mod queue_transitions;
 #[path = "stage_plan.rs"]
 mod stage_plan;
 

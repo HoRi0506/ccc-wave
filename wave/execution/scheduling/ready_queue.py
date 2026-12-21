@@ -5,6 +5,8 @@ from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from dispatch_batch import DispatchBatch
 from dispatch_signal import Gate, ReviewSignal, gate
 import dispatch_rules
+from lane_encoding import (  # Re-exported: callers import and patch these names here.
+    _MAX_NATIVE_LANES, _dependency_rows, _encode, _is_lane, _lane_mask)
 from settle_batch import settle_batch
 
 try:
@@ -13,52 +15,8 @@ except ImportError:
     _native_call = None
 
 MAX_CONCURRENT = 2
-_MAX_NATIVE_LANES = 8
 _COLLECT_ACTIONS = 1 | (1 << 2) | (2 << 4)  # 2-bit actions at index 2 * failed + prior
 _FALLBACK = object()
-
-def _is_lane(value, n):
-    return type(value) is int and 1 <= value <= n
-
-def _lane_mask(lanes, n):
-    """Pack in-range exact int lanes into a bit mask, or None if unusual."""
-    mask = 0
-    for lane in lanes:
-        if not _is_lane(lane, n):
-            return None
-        mask |= 1 << (lane - 1)
-    return mask
-
-def _dependency_rows(deps):
-    """Return (n, rows) for a plain contiguous 1..n deps dict, else None."""
-    if type(deps) is not dict:
-        return None
-    n = len(deps)
-    if not 1 <= n <= _MAX_NATIVE_LANES:
-        return None
-    rows = [0] * _MAX_NATIVE_LANES
-    for lane, preds in deps.items():
-        if not _is_lane(lane, n) or type(preds) not in (list, tuple):
-            return None
-        row = _lane_mask(preds, n)
-        if row is None:
-            return None
-        rows[lane - 1] = row
-    return n, rows
-
-def _encode(deps, results, running_lanes):
-    """Encode scheduler state as exact native ints, or None to fall back."""
-    shape = _dependency_rows(deps)
-    if shape is None or type(results) is not dict or type(running_lanes) is not set:
-        return None
-    n, rows = shape
-    done = _lane_mask(results, n)
-    busy = _lane_mask(running_lanes, n)
-    if done is None or busy is None:
-        return None
-    lo = rows[0] | (rows[1] << 8) | (rows[2] << 16) | (rows[3] << 24)
-    hi = rows[4] | (rows[5] << 8) | (rows[6] << 16) | (rows[7] << 24)
-    return n, rows, lo, hi, done, busy
 
 def _mask_is_consistent(mask, n, rows, done, busy, pick=None):
     """Check the complete ready mask and, when supplied, its lowest lane."""
@@ -184,14 +142,18 @@ def run_ready(deps, accepted, worker, cancel, *, capacity=None, slot=None):
         return _run_ready(deps, accepted, worker, cancel, capacity, slot)
 
 def _run_ready(deps, accepted, worker, cancel, capacity, slot):
+    from next_batch import NextBatch
     results = dict(accepted)
     running = {}
+    native = None if _native_call is None else _try_native_call
+    if native is not None and dispatch_rules.state(0, 0, 0) == 0:
+        native = NextBatch(native, _encode, _mask_is_consistent, deps, results, running)
     error, stopped = None, False
     signal = ReviewSignal()
     with ThreadPoolExecutor(max_workers=MAX_CONCURRENT) as pool:
         while True:
             state = Gate.OPEN
-            batch = DispatchBatch(_encode, None if _native_call is None else _try_native_call,
+            batch = DispatchBatch(_encode, native,
                                   _mask_is_consistent, _next_ready)
             with ExitStack() as stack:
                 while len(running) < MAX_CONCURRENT:
@@ -211,7 +173,7 @@ def _run_ready(deps, accepted, worker, cancel, capacity, slot):
                 continue
             error, action = settle_batch(
                 done, running, results, error, cancel, _collect,
-                None if _native_call is None else _try_native_call, _native_action)
+                native, _native_action)
             if action == 2:
                 cancel.set()
             if action != 0:

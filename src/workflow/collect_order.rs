@@ -2,6 +2,8 @@
 mod dispatch_state;
 #[path = "completion/settle.rs"]
 mod settle;
+#[path = "completion/settle_next.rs"]
+mod settle_next;
 
 /// Pack selected lane numbers in ascending order, starting at the low nibble.
 #[unsafe(no_mangle)]

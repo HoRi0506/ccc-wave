@@ -17,7 +17,7 @@ const ABI1: &[(&str, &str)] = &[
     ),
     (
         "iiiii>i",
-        "dispatch_pair history poll_event queue_slot ready ready_pick recovery_gate setup_checks ticket_position",
+        "dispatch_pair history poll_event queue_slot ready ready_pick recovery_gate settle_next setup_checks ticket_position",
     ),
     ("iiiiii>i", "cost"),
     ("iiiiiii>i", "fork_delta"),
@@ -111,21 +111,21 @@ mod tests {
     }
 
     #[test]
-    fn abi1_fixture_has_exactly_98_bindings() {
-        assert_eq!(expected().len(), 98);
+    fn abi1_fixture_has_exactly_99_bindings() {
+        assert_eq!(expected().len(), 99);
         assert_eq!(
             ABI1.iter()
                 .map(|(_, names)| names.split_whitespace().count())
                 .sum::<usize>(),
-            98
+            99
         );
         let names = validate(FIXTURE).unwrap();
-        assert_eq!(names.lines().count(), 98);
+        assert_eq!(names.lines().count(), 99);
         for (wire, name) in FIXTURE.lines().zip(names.lines()) {
             assert_eq!(wire.split_once('\t').unwrap().0, name);
         }
         let reversed = FIXTURE.lines().rev().collect::<Vec<_>>().join("\n");
-        assert_eq!(validate(&reversed).unwrap().lines().count(), 98);
+        assert_eq!(validate(&reversed).unwrap().lines().count(), 99);
     }
 
     #[test]
@@ -201,6 +201,7 @@ mod tests {
             assert!(!frozen.contains_key("ccc_settle"));
             assert!(!frozen.contains_key("ccc_dispatch_state"));
             assert!(!frozen.contains_key("ccc_dispatch_rules"));
+            assert!(!frozen.contains_key("ccc_settle_next"));
             let wire = render(&frozen);
             assert_eq!(
                 validate_prior(&wire, commit).unwrap().lines().count(),

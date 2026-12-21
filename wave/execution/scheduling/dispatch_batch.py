@@ -65,8 +65,7 @@ class DispatchBatch:
         free = _free_slots(busy)
         if free < 1:
             return None
-        packed = self._native("ccc_dispatch_pair", n, lo, hi, done, busy)
-        pair = _decode_pair(packed, encoded, self._consistent)
+        pair = self._pair(encoded)
         if pair is None:
             return None
         first, second = pair
@@ -74,6 +73,16 @@ class DispatchBatch:
             after_first = (n, rows, lo, hi, done, busy | 1 << (first - 1))
             self._reserved = (after_first, second)
         return first
+
+    def _pair(self, encoded):
+        """Return the verified pair for a fresh encoding, or None if invalid."""
+        from next_batch import NextBatch  # Lazy: next_batch imports this module.
+
+        if type(self._native) is NextBatch:
+            return self._native.plan(encoded)
+        n, _, lo, hi, done, busy = encoded
+        packed = self._native("ccc_dispatch_pair", n, lo, hi, done, busy)
+        return _decode_pair(packed, encoded, self._consistent)
 
     def _reuse(self, deps, results, running_lanes):
         """Return the reserved pick once if the state still matches, else None."""
