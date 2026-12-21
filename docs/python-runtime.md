@@ -270,8 +270,14 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 - [사용량 해석](../src/usage/fork_numbers.rs)은 정수 표기 `-0`을 0으로 처리한다. 소수·지수 표기와 범위 밖의 수치는 기존 재검사 경로를 유지한다.
 - [관측](../wave/usage/fork_usage.py)은 `with observe_counts() as report:` 범위에서만 Rust 처리와 Python 재검사 사유별 횟수를 모은다. 원문이나 경로를 저장하지 않는다.
 
+### 대기 작업 선택과 복구 비용
+
+- [Rust 실행 자리 판정](../src/workflow/queue_slot.rs)은 대기 순번과 현재 실행 수, 상위 작업의 분기 수와 결과 수집 여부, 중지 상태를 받는다. 상위 작업이 하나이거나 결과가 수집됐을 때 두 자리를 허용한다. 기존 `ccc_admit` 규칙으로 맨 앞 작업이 시작 가능한지 판정한다.
+- [실행기](../wave/execution/addition_queue.py)는 상태를 기존 순서대로 읽고 [정책 모듈](../wave/execution/queue_policy.py)을 호출한다. Rust 응답이 올바르지 않거나 이전 라이브러리를 사용하면 Python 규칙을 유지한다. 파일 잠금, 재검사와 실제 배정은 실행기가 담당한다.
+- [복구](../wave/execution/queue_recovery.py)는 참·거짓 네 값의 조합별 기대 상태를 미리 계산한다. 호출마다 Rust 결과를 확인하고, 이전 응답을 재사용하지 않는다.
+
 ## 다음 전환 순서
 
-1. 대기열 복구의 실제 호출 비용을 비교하고 Python 중복 판정을 줄일 조건을 정한다.
-2. 실행 직전 대기 작업 선택 규칙을 잠금과 분리해 Rust와 대조한다.
-3. 실제 작업에서 재검사 사유별 빈도를 확인해 다음 수치 처리 범위를 선정한다.
+1. 대기 작업 취소와 재접속 판단을 상태 조회 및 프로세스 실행에서 분리해 Rust로 옮긴다.
+2. 동시 완료 시 결과 회수와 다음 실행 작업 선택 사이의 반복 처리를 측정한다.
+3. 재검사가 실제로 관측된 입력 유형부터 사용량 처리 범위를 확장한다.

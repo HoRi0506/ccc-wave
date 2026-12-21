@@ -49,3 +49,35 @@ def decision(rank, active, capacity, stopped):
     if native is not None and native == expected:
         return native
     return expected
+
+
+def _native_slot(rank, active, single, collected, stopped):
+    """Return the decoded native slot answer, or None when unusable."""
+    if _native_call is None:
+        return None
+    try:
+        code = _native_call("ccc_queue_slot", rank, active,
+                            int(single), int(collected), int(stopped))
+    except Exception:
+        return None
+    if type(code) is not int:
+        return None
+    return _ADMIT_CODES.get(code)
+
+
+def slot_decision(rank, active, single, collected, stopped):
+    """Derive capacity and decide; active includes the parent's reserved slot.
+
+    Native answers count only when they match the independent Python decision.
+    Non-standard input follows the existing decision() rules.
+    """
+    capacity = 2 if single or collected else 1
+    if not (_exact_int(rank) and 0 <= rank <= 7
+            and _exact_int(active) and 0 <= active <= 2
+            and all(type(flag) is bool for flag in (single, collected, stopped))):
+        return decision(rank, active, capacity, stopped)
+    expected = _python_decision(rank, active, capacity, stopped)
+    native = _native_slot(rank, active, single, collected, stopped)
+    if native is not None and native == expected:
+        return native
+    return expected

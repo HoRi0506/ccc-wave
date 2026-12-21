@@ -4,6 +4,8 @@ Host handles locks, ticket and plan validation and execution outside this module
 The optional native result is advisory and never overrides the Python decision.
 """
 
+from types import MappingProxyType as _MappingProxyType
+
 try:
     from native_metrics import call as _native_call
 except Exception:  # optional accelerator: any import failure means Python only
@@ -28,6 +30,16 @@ def _decide(pending, owned, admitted, matches):
     if owned is True:
         return 'waiting'
     return 'recoverable'
+
+
+# Immutable Python expectations, computed once; native responses are never cached.
+_EXPECTED_STATES = _MappingProxyType({
+    (pending, owned, admitted, matches): _decide(pending, owned, admitted, matches)
+    for pending in (False, True)
+    for owned in (False, True)
+    for admitted in (False, True)
+    for matches in (False, True)
+})
 
 
 def _native_state(pending, owned, admitted, matches):
@@ -55,9 +67,9 @@ def classify(pending, owned, admitted, matches):
 
     A native result is adopted only when it equals the Python decision.
     """
-    args = (pending, owned, admitted, matches)
-    if not all(_is_exact_bool(arg) for arg in args):
+    if (type(pending) is not bool or type(owned) is not bool
+            or type(admitted) is not bool or type(matches) is not bool):
         return 'hold'
-    native = _native_state(*args)
-    expected = _decide(*args)
+    native = _native_state(pending, owned, admitted, matches)
+    expected = _EXPECTED_STATES[(pending, owned, admitted, matches)]
     return native if native == expected else expected

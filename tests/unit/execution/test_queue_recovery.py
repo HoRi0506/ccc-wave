@@ -50,6 +50,40 @@ class NativeRecoveryTests(unittest.TestCase):
             with patch.object(queue_recovery, '_native_call', return_value=code):
                 self.check_all()
 
+    def test_expected_states_are_complete_and_immutable(self):
+        expected = {tuple(map(bool, flags)): self.STATES[code]
+                    for *flags, code in self.CASES}
+        self.assertEqual(dict(queue_recovery._EXPECTED_STATES), expected)
+        self.assertTrue(all(type(flag) is bool
+                            for key in queue_recovery._EXPECTED_STATES for flag in key))
+        with self.assertRaises(TypeError):
+            queue_recovery._EXPECTED_STATES[(False, False, False, False)] = 'admitted'
+
+    def test_repeated_calls_do_not_reexecute_decide(self):
+        from unittest.mock import patch
+        with patch.object(queue_recovery, '_decide',
+                          side_effect=AssertionError('runtime decision')) as decide, \
+                patch.object(queue_recovery, '_native_call', return_value=None) as native:
+            for _ in range(256):
+                self.check_all()
+            decide.assert_not_called()
+            self.assertEqual(native.call_count, 4096)
+
+    def test_wrong_then_correct_response_calls_native_each_time(self):
+        from unittest.mock import call, patch
+        for *flags, code in self.CASES:
+            args = tuple(map(bool, flags))
+            wrong = (code + 1) % len(self.STATES)
+            with self.subTest(flags=flags), \
+                    patch.object(queue_recovery, '_native_call',
+                                 side_effect=[wrong, code]) as native:
+                self.assertEqual(classify(*args), self.STATES[code])
+                self.assertEqual(classify(*args), self.STATES[code])
+                self.assertEqual(native.mock_calls, [
+                    call('ccc_queue_recovery', *flags),
+                    call('ccc_queue_recovery', *flags),
+                ])
+
     def test_invalid_results_fall_back(self):
         from unittest.mock import patch
 

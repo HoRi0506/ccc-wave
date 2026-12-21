@@ -5,7 +5,7 @@ import sys
 
 from completion import current, locked, persist
 from plan import digest, load, require, save
-from queue_policy import decision
+from queue_policy import slot_decision
 from queue_display import publish
 
 
@@ -52,8 +52,12 @@ def cancel(parent, ticket):
 def can_start(parent, plan, active, rank):
     # Reserve one slot for the parent through final review. Multi-lane parents
     # may still dispatch more lanes until all candidate work has been collected.
-    capacity = 2 if len(plan['tasks']) == 1 or (parent/'result.json').exists() else 1
-    return decision(rank, 1 + int(active), capacity, (parent/'STOP').exists())
+    # Evaluation order matters: result.json (truth included), active, then STOP.
+    single = len(plan['tasks']) == 1
+    collected = False if single else bool((parent/'result.json').exists())
+    occupied = 1 + int(active)
+    stopped = (parent/'STOP').exists()
+    return slot_decision(rank, occupied, single, collected, stopped)
 
 
 def attach(parent, child, enqueue, resume=False, watch_id=None, inherited=None):

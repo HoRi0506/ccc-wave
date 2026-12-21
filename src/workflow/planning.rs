@@ -1,3 +1,6 @@
+#[path = "queue_slot.rs"]
+mod queue_slot;
+
 #[unsafe(no_mangle)]
 pub extern "C" fn ccc_rank(size: i64, pref: i64) -> i64 {
     if !(0..=1).contains(&size) || !(0..=2).contains(&pref) {

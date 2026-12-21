@@ -51,6 +51,7 @@ ccc_setup_ready\tiiii>i
 ccc_turn\tiiii>i
 ccc_history\tiiiii>i
 ccc_poll_event\tiiiii>i
+ccc_queue_slot\tiiiii>i
 ccc_ready\tiiiii>i
 ccc_setup_checks\tiiiii>i
 ccc_cost\tiiiiii>i
@@ -92,6 +93,7 @@ mod tests {
             .replace("ccc_collect_actions\t>i\n", "")
             .replace("ccc_collect_order\ti>i\n", "")
             .replace("ccc_queue_recovery\tiiii>i\n", "")
+            .replace("ccc_queue_slot\tiiiii>i\n", "")
             .replace("ccc_reply_thread\tbi>i\n", "")
             .replace("ccc_turn_positions\tbi>i\n", "");
         if commit == ABI1_70 {
@@ -109,6 +111,7 @@ mod tests {
             let names = validate_prior(&wire, commit).unwrap();
             assert_eq!(names.lines().count(), count);
             assert!(!names.lines().any(|name| name == "ccc_collect_actions"));
+            assert!(!names.lines().any(|name| name == "ccc_queue_slot"));
             assert!(!names.lines().any(|name| name == "ccc_reply_thread"));
             assert!(!names.lines().any(|name| name == "ccc_turn_positions"));
             assert_eq!(
@@ -134,7 +137,7 @@ mod tests {
         }
         assert!(validate_prior(&fixture(ABI1_70), ABI1_71).is_err());
         assert!(validate_prior(&fixture(ABI1_71), ABI1_70).is_err());
-        assert_eq!(validate(FIXTURE).unwrap().lines().count(), 76);
+        assert_eq!(validate(FIXTURE).unwrap().lines().count(), 77);
     }
 
     #[test]

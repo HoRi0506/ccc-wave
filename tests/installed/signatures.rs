@@ -15,7 +15,7 @@ const ABI1: &[(&str, &str)] = &[
         "iiii>i",
         "admit child_grace peer queue_recovery resume retry retryable reuse setup_ready turn",
     ),
-    ("iiiii>i", "history poll_event ready setup_checks"),
+    ("iiiii>i", "history poll_event queue_slot ready setup_checks"),
     ("iiiiii>i", "cost"),
     ("iiiiiii>i", "fork_delta"),
     ("iiiiiiiii>i", "exit_many"),
@@ -108,21 +108,21 @@ mod tests {
     }
 
     #[test]
-    fn abi1_fixture_has_exactly_76_bindings() {
-        assert_eq!(expected().len(), 76);
+    fn abi1_fixture_has_exactly_77_bindings() {
+        assert_eq!(expected().len(), 77);
         assert_eq!(
             ABI1.iter()
                 .map(|(_, names)| names.split_whitespace().count())
                 .sum::<usize>(),
-            76
+            77
         );
         let names = validate(FIXTURE).unwrap();
-        assert_eq!(names.lines().count(), 76);
+        assert_eq!(names.lines().count(), 77);
         for (wire, name) in FIXTURE.lines().zip(names.lines()) {
             assert_eq!(wire.split_once('\t').unwrap().0, name);
         }
         let reversed = FIXTURE.lines().rev().collect::<Vec<_>>().join("\n");
-        assert_eq!(validate(&reversed).unwrap().lines().count(), 76);
+        assert_eq!(validate(&reversed).unwrap().lines().count(), 77);
     }
 
     #[test]
