@@ -225,7 +225,8 @@ def dispatch(peers, stage, lane, role, data, prompt, stopped, normal):
     call = (bundle, role, prompt, stopped)
     provider = _selected(peers, stage, role, data)
     if provider is None:
-        return normal(*call)
+        return importlib.import_module("worker_delta").dispatch(
+            peers, stage, lane, role, data, call, normal)
 
     try:
         encoded = prompt.encode("utf-8") if isinstance(prompt, str) else prompt

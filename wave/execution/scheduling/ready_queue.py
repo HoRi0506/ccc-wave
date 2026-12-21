@@ -2,6 +2,9 @@
 from contextlib import ExitStack
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 
+from dispatch_batch import DispatchBatch
+from dispatch_signal import Gate, ReviewSignal, gate
+
 try:
     from native_metrics import call as _native_call
 except ImportError:
@@ -191,31 +194,29 @@ def run_ready(deps, accepted, worker, cancel, *, capacity=None, slot=None):
         raise RuntimeError("cancellation already requested")
     results = dict(accepted)
     running = {}
-    error = None
-    stopped = False
+    error, stopped = None, False
+    signal = ReviewSignal()
     with ThreadPoolExecutor(max_workers=MAX_CONCURRENT) as pool:
         while True:
+            state = Gate.OPEN
+            batch = DispatchBatch(_encode, None if _native_call is None else _try_native_call,
+                                  _mask_is_consistent, _next_ready)
             with ExitStack() as stack:
                 while len(running) < MAX_CONCURRENT:
-                    lane = _next_ready(deps, results, set(running.values()))
+                    lane = batch.next_lane(deps, results, set(running.values()))
                     if lane is None:
                         break
-                    if cancel.is_set():
-                        stopped = True
-                        break
-                    # Only gate a second submission. Existing workers always drain.
-                    if running and capacity is not None and capacity() == 1:
-                        break
-                    if running and slot and not stack.enter_context(slot()):
-                        break
-                    if cancel.is_set():
-                        stopped = True
+                    state = gate(running, cancel, capacity, slot, stack)
+                    if state is not Gate.OPEN:
                         break
                     inputs = {p: results[p] for p in deps[lane]}
-                    running[pool.submit(worker, lane, inputs)] = lane
+                    running[signal.submit(pool, worker, lane, inputs)] = lane
+                stopped = state is Gate.STOP
                 if stopped or not running:
                     break
-                done, _ = wait(list(running), return_when=FIRST_COMPLETED)
+                done = signal.wait_for(wait, running, state is Gate.BLOCKED)
+            if done is None:  # Review started: re-check the gate, nothing to collect.
+                continue
             error = _collect(done, running, results, error)
             has_error = error is not None
             cancelled = False if has_error else bool(cancel.is_set())

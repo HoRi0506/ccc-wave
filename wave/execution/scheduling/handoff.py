@@ -74,6 +74,10 @@ def _stage_levels(ids, rows):
         return None
     if type(plan) is not int or not 0 <= plan < (1 << (4 * len(rows))):
         return None
+    if lo == 0 and hi == 0:
+        # Without dependencies the only valid plan has depth 1 in every nibble.
+        independent = 0x11111111 & ((1 << (4 * len(rows))) - 1)
+        return [ids.copy()] if plan == independent else None
     depths = [(plan >> (4 * i)) & 0xf for i in range(len(rows))]
     if any(not 1 <= depth <= len(rows) for depth in depths):
         return None

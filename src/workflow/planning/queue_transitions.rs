@@ -1,3 +1,6 @@
+#[path = "dispatch_pair.rs"]
+mod dispatch_pair;
+
 #[unsafe(no_mangle)]
 pub extern "C" fn ccc_ticket_position(
     resume: i64,

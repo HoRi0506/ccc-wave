@@ -1,4 +1,5 @@
 """One optional correction per code lane, with independent re-review."""
+import dispatch_signal
 from plan import encode, require
 
 
@@ -63,8 +64,9 @@ def propose(peers, lane, roles, task, sources, instruction, repair):
                 continue
         peers.event('work','verified',lane,worker)
         try:
-            peers.approve('review',bench.review(task,sources,reply,report),
-                          lane,reviewer)
+            evidence = bench.review(task,sources,reply,report)
+            dispatch_signal.notify_review()
+            peers.approve('review',evidence,lane,reviewer)
             return reply
         except RevisionRequired as exc:
             if not repair or turn:
