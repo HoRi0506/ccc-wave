@@ -1,10 +1,14 @@
 """Per-conversation recovery pointers. No task text, credentials or model calls."""
+import json
 import os
 from pathlib import Path
+import stat
 import sys
 
 from plan import digest, load, save
 from session_scope import location, session
+
+POINTER_LIMIT = 65536
 
 
 def directory():
@@ -34,24 +38,80 @@ def safe(base):
             and not base.stat().st_mode & 0o077)
 
 
+def warn():
+    # Deliberately generic: paths and error details stay private.
+    print('Dashboard: pending receipt needs review.', file=sys.stderr)
+
+
+def pointers(base):
+    """Up to 32 regular pointers, oldest first. Concurrent removal is normal."""
+    try:
+        if not safe(base):
+            return []
+        entries = list(base.iterdir())
+    except FileNotFoundError:
+        return []
+    except OSError:
+        warn()
+        return []
+    found = []
+    rejected = False
+    for path in entries:
+        try:
+            info = path.lstat()
+        except FileNotFoundError:
+            # Another terminal confirmed this receipt after the listing.
+            continue
+        except OSError:
+            rejected = True
+            continue
+        if stat.S_ISREG(info.st_mode):
+            found.append((info.st_mtime_ns, path.name, path))
+        else:
+            rejected = True
+    if rejected:
+        warn()
+    return [path for _, _, path in sorted(found)[:32]]
+
+
+def read_pointer(path, rotate=False):
+    """Check, touch and parse one opened entry, so a path swap cannot redirect us."""
+    # NONBLOCK keeps a swapped-in FIFO from hanging setup.
+    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+            raise ValueError('pointer is not a regular file')
+        if rotate:
+            os.utime(descriptor)
+        data = os.read(descriptor, POINTER_LIMIT + 1)
+    finally:
+        os.close(descriptor)
+    if len(data) > POINTER_LIMIT:
+        raise ValueError('pointer is too large')
+    return json.loads(data)
+
+
 def resume(viewer):
     if not viewer or not session() or 'CCC_LIVE_SOCKET' in os.environ:
         return
     from controller import private
     import flow
     from completion import sync
-    base = directory()
-    if not safe(base):
+    selected = pointers(directory())
+    if not selected:
         return
     os.environ['CCC_LIVE_SOCKET'] = viewer[1]
     try:
         # Bound work per setup even if the viewer has become unresponsive.
         attempts = 0
-        for path in sorted(base.iterdir(), key=lambda p:p.lstat().st_mtime)[:32]:
+        for path in selected:
             try:
-                # Rotate stale pointers so a missing run cannot starve later receipts.
-                os.utime(path, follow_symlinks=False)
-                link = load(path)
+                try:
+                    # Rotate stale pointers so a missing run cannot starve later receipts.
+                    link = read_pointer(path, rotate=True)
+                except FileNotFoundError:
+                    # The pointer itself was removed by a concurrent confirmation.
+                    continue
                 folder = Path(link['folder'])
                 if path.name != digest(str(folder)) or not folder.is_absolute():
                     continue
@@ -67,12 +127,20 @@ def resume(viewer):
                 private(folder)
                 if link['receipt'] != digest(load(folder/'finished.json')):
                     continue
+                try:
+                    current = read_pointer(path)
+                except FileNotFoundError:
+                    # Confirmed elsewhere while we were validating: do not replay.
+                    continue
+                if current != link:
+                    # Rewritten while we were validating: leave it for the next setup.
+                    continue
                 attempts += 1
                 state = sync(folder,flow.finish)
                 if state['delivery'] == 'pending':
                     break
             except (ValueError, OSError, KeyError, TypeError):
-                print('Dashboard: pending receipt needs review.', file=sys.stderr)
+                warn()
             if attempts >= 2:
                 break
     finally:

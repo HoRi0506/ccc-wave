@@ -4,6 +4,7 @@ from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 
 from dispatch_batch import DispatchBatch
 from dispatch_signal import Gate, ReviewSignal, gate
+from settle_batch import settle_batch
 
 try:
     from native_metrics import call as _native_call
@@ -15,10 +16,8 @@ _MAX_NATIVE_LANES = 8
 _COLLECT_ACTIONS = 1 | (1 << 2) | (2 << 4)  # 2-bit actions at index 2 * failed + prior
 _FALLBACK = object()
 
-
 def _is_lane(value, n):
     return type(value) is int and 1 <= value <= n
-
 
 def _lane_mask(lanes, n):
     """Pack in-range exact int lanes into a bit mask, or None if unusual."""
@@ -28,7 +27,6 @@ def _lane_mask(lanes, n):
             return None
         mask |= 1 << (lane - 1)
     return mask
-
 
 def _dependency_rows(deps):
     """Return (n, rows) for a plain contiguous 1..n deps dict, else None."""
@@ -47,7 +45,6 @@ def _dependency_rows(deps):
         rows[lane - 1] = row
     return n, rows
 
-
 def _encode(deps, results, running_lanes):
     """Encode scheduler state as exact native ints, or None to fall back."""
     shape = _dependency_rows(deps)
@@ -62,7 +59,6 @@ def _encode(deps, results, running_lanes):
     hi = rows[4] | (rows[5] << 8) | (rows[6] << 16) | (rows[7] << 24)
     return n, rows, lo, hi, done, busy
 
-
 def _mask_is_consistent(mask, n, rows, done, busy, pick=None):
     """Check the complete ready mask and, when supplied, its lowest lane."""
     if type(mask) is not int or mask < 0 or mask >> n:
@@ -74,13 +70,11 @@ def _mask_is_consistent(mask, n, rows, done, busy, pick=None):
             return False
     return pick is None or (type(pick) is int and pick == (mask & -mask).bit_length())
 
-
 def _try_native_call(name, *args):
     try:
         return _native_call(name, *args)
     except Exception:
         return None
-
 
 def _native_next_ready(deps, results, running_lanes):
     encoded = _encode(deps, results, running_lanes) if _native_call is not None else None
@@ -95,7 +89,6 @@ def _native_next_ready(deps, results, running_lanes):
         return _FALLBACK
     return lane or None
 
-
 def _next_ready(deps, results, running_lanes):
     """Return the lowest unresolved, not running lane whose predecessors are done."""
     lane = _native_next_ready(deps, results, running_lanes)
@@ -108,14 +101,12 @@ def _next_ready(deps, results, running_lanes):
             return lane
     return None
 
-
 def _native_action(name, expected, *flags):
     """Use a native action only when it matches the independent Python decision."""
     if _native_call is None:
         return expected
     action = _try_native_call(name, *flags)
     return action if type(action) is int and action == expected else expected
-
 
 def _pair_order(done, running):
     first, second = done
@@ -126,7 +117,6 @@ def _pair_order(done, running):
         first, second, low, high = second, first, high, low
     packed = _try_native_call("ccc_collect_order", 1 << (low - 1) | 1 << (high - 1))
     return [first, second] if type(packed) is int and packed == (high << 4 | low) else None
-
 
 def _native_order(done, running):
     """Order a batch of 2..8 distinct lanes natively, or None to fall back."""
@@ -154,7 +144,6 @@ def _native_order(done, running):
         previous, packed = lane, packed >> 4
     return order if packed == 0 else None
 
-
 def _collect_order(done, running):
     if type(done) is set and len(done) == 1 and type(running) is dict:
         future = next(iter(done))
@@ -163,7 +152,6 @@ def _collect_order(done, running):
             return [future]
     order = _native_order(done, running)
     return sorted(done, key=lambda f: running[f]) if order is None else order
-
 
 def _collect(done, running, results, error):
     """Consume a whole completion batch. Return the first observed error."""
@@ -183,7 +171,6 @@ def _collect(done, running, results, error):
         elif action == 2:
             error = exc
     return error
-
 
 def run_ready(deps, accepted, worker, cancel, *, capacity=None, slot=None):
     """Run unresolved DAG lanes with at most two in flight; return sorted results.
@@ -217,11 +204,9 @@ def run_ready(deps, accepted, worker, cancel, *, capacity=None, slot=None):
                 done = signal.wait_for(wait, running, state is Gate.BLOCKED)
             if done is None:  # Review started: re-check the gate, nothing to collect.
                 continue
-            error = _collect(done, running, results, error)
-            has_error = error is not None
-            cancelled = False if has_error else bool(cancel.is_set())
-            expected = 2 if has_error else 1 if cancelled else 0
-            action = _native_action("ccc_after", expected, int(has_error), int(cancelled))
+            error, action = settle_batch(
+                done, running, results, error, cancel, _collect,
+                None if _native_call is None else _try_native_call, _native_action)
             if action == 2:
                 cancel.set()
             if action != 0:
@@ -229,7 +214,9 @@ def run_ready(deps, accepted, worker, cancel, *, capacity=None, slot=None):
                 break
         while running:
             done, _ = wait(list(running), return_when=FIRST_COMPLETED)
-            error = _collect(done, running, results, error)
+            error, _ = settle_batch(
+                done, running, results, error, cancel, _collect,
+                None if _native_call is None else _try_native_call, _native_action, after=False)
     has_error = error is not None
     terminal_stopped = not has_error and (stopped or bool(cancel.is_set()))
     unresolved = (not has_error and not terminal_stopped

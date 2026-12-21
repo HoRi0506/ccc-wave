@@ -9,7 +9,7 @@ const ABI1: &[(&str, &str)] = &[
     ),
     (
         "iii>i",
-        "apply cache claude_cache cleanup_mask connection delivery end env exit_register exit_wait file handoff handoff_guard hit lsp model queue_claim receipt_shape registration reply_body reply_boundary restore_guard route runner_status stage_plan usage_input viewer_busy worker",
+        "apply cache claude_cache cleanup_mask connection delivery end env exit_register exit_wait file handoff handoff_guard hit lsp model queue_claim receipt_shape registration reply_body reply_boundary restore_guard route runner_status settle stage_plan usage_input viewer_busy worker",
     ),
     (
         "iiii>i",
@@ -111,21 +111,21 @@ mod tests {
     }
 
     #[test]
-    fn abi1_fixture_has_exactly_95_bindings() {
-        assert_eq!(expected().len(), 95);
+    fn abi1_fixture_has_exactly_96_bindings() {
+        assert_eq!(expected().len(), 96);
         assert_eq!(
             ABI1.iter()
                 .map(|(_, names)| names.split_whitespace().count())
                 .sum::<usize>(),
-            95
+            96
         );
         let names = validate(FIXTURE).unwrap();
-        assert_eq!(names.lines().count(), 95);
+        assert_eq!(names.lines().count(), 96);
         for (wire, name) in FIXTURE.lines().zip(names.lines()) {
             assert_eq!(wire.split_once('\t').unwrap().0, name);
         }
         let reversed = FIXTURE.lines().rev().collect::<Vec<_>>().join("\n");
-        assert_eq!(validate(&reversed).unwrap().lines().count(), 95);
+        assert_eq!(validate(&reversed).unwrap().lines().count(), 96);
     }
 
     #[test]
@@ -198,6 +198,7 @@ mod tests {
             assert!(!frozen.contains_key("ccc_receipt_shape"));
             assert!(!frozen.contains_key("ccc_stage_plan"));
             assert!(!frozen.contains_key("ccc_dispatch_pair"));
+            assert!(!frozen.contains_key("ccc_settle"));
             let wire = render(&frozen);
             assert_eq!(
                 validate_prior(&wire, commit).unwrap().lines().count(),

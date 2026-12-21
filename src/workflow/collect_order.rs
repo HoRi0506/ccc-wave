@@ -1,3 +1,6 @@
+#[path = "completion/settle.rs"]
+mod settle;
+
 /// Pack selected lane numbers in ascending order, starting at the low nibble.
 #[unsafe(no_mangle)]
 pub extern "C" fn ccc_collect_order(mask: i64) -> i64 {

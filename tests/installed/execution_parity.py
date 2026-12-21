@@ -3,7 +3,7 @@ from collections import Counter
 from concurrent.futures import Future
 from contextlib import nullcontext
 from importlib.util import module_from_spec, spec_from_file_location
-from itertools import product
+from itertools import islice, product
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Event
@@ -155,7 +155,33 @@ def oracle(key, args):
     if key == 'ccc_peer':
         cancel, marker, phase, valid = args
         return 0 if cancel or marker else 2 if phase and not valid else 1
+    if key == 'ccc_settle':
+        done, failed, prior = args
+        lanes = [lane for lane in range(1, 9) if (done >> (lane - 1)) & 1]
+        if (not 0 < done < 256 or len(lanes) > 2 or (failed | done) != done
+                or prior not in (0, 1)):
+            return -1
+        bad = [lane for lane in lanes if (failed >> (lane - 1)) & 1]
+        good = [lane for lane in lanes if lane not in bad]
+        value = sum((lane << (4 * i)) + (1 << (lane + 7)) for i, lane in enumerate(good))
+        if bad and not prior:
+            value += bad[0] << 16
+        return value + (0xA00000 if bad or prior else 0x400000)
     raise AssertionError(key)
+
+
+def check_native(raw):
+    """Check decisions that the native queue path may no longer reach itself."""
+    inputs = [(key, args) for key in ('ccc_collect', 'ccc_after')
+              for args in product((0, 1), repeat=2)]
+    for low, high in product(range(8), repeat=2):
+        if low <= high:
+            one, two = 1 << low, 1 << high
+            for failed, prior in product({0, one, two, one | two}, (0, 1)):
+                inputs.append(('ccc_settle', (one | two, failed, prior)))
+    for key, args in inputs:
+        result = raw(key, *args)
+        assert type(result) is int and result == oracle(key, args), (key, args, result)
 
 
 def compare(new, old, name, mode):
@@ -165,7 +191,8 @@ def compare(new, old, name, mode):
     errors = []
 
     def traced(key, *args):
-        if key in ('ccc_ready', 'ccc_ready_pick'):
+        # These decisions have their own dedicated checks.
+        if key in ('ccc_ready', 'ccc_ready_pick', 'ccc_dispatch_pair'):
             return raw(key, *args)
         calls[key] += 1
         if mode == 'exception':
@@ -186,13 +213,27 @@ def compare(new, old, name, mode):
     before = list(cases(load(old, name), name))
     with patch.object(native_metrics, 'call', traced), patch.dict(sys.modules):
         sys.modules.pop('provider_gate', None)
-        after = list(cases(load(new, name), name))
+        stream = cases(load(new, name), name)
+        # For ready_queue the first eight cases are the direct _collect batches.
+        after = list(islice(stream, 8))
+        batched = Counter(calls)
+        after.extend(stream)
     assert len(before) == len(after)
     for i, (a, b) in enumerate(zip(before, after)):
         assert a == b, (name, mode, i, a, b)
     assert not errors and calls, (name, errors[:3], calls)
     if name == 'ready_queue':
-        assert all(calls[k] for k in ('ccc_collect', 'ccc_after', 'ccc_end'))
+        # After the eight batches, each run() records one worker call per completion.
+        completed = sum(len(item[1]) for item in after[8:])
+        assert completed and calls['ccc_settle'] == completed, (completed, calls)
+        assert calls['ccc_end'], calls
+        if mode == 'native':
+            # A hidden fallback would still match the baseline, so reject it here.
+            assert calls['ccc_collect'] == batched['ccc_collect'], (batched, calls)
+            assert not calls['ccc_after'], calls
+            check_native(raw)
+        else:
+            assert all(calls[k] for k in ('ccc_collect', 'ccc_after')), calls
         # Eight two-lane batches; every run() scenario completes one lane at a time.
         assert calls['ccc_collect_actions'] == calls['ccc_collect_order'] == 8, calls
     print('PASS', name, mode, len(after), dict(calls))
