@@ -15,9 +15,22 @@ pub extern "C" fn ccc_collect_order(mask: i64) -> i64 {
     packed
 }
 
+/// Pack collect decisions in two-bit fields at index 2 * failed + prior.
+#[unsafe(no_mangle)]
+pub extern "C" fn ccc_collect_actions() -> i64 {
+    let mut packed = 0_i64;
+    for failed in 0..=1 {
+        for prior in 0..=1 {
+            let index = 2 * failed + prior;
+            packed |= super::ccc_collect(failed, prior) << (2 * index);
+        }
+    }
+    packed
+}
+
 #[cfg(test)]
 mod tests {
-    use super::ccc_collect_order;
+    use super::{ccc_collect_actions, ccc_collect_order};
 
     #[test]
     fn all_masks_pack_selected_lanes_densely_in_ascending_order() {
@@ -38,5 +51,19 @@ mod tests {
         for mask in [i64::MIN, -256, -2, -1, 256, 257, i64::MAX] {
             assert_eq!(ccc_collect_order(mask), -1, "mask {mask}");
         }
+    }
+
+    #[test]
+    fn all_collect_actions_match_individual_decisions_without_extra_bits() {
+        let packed = ccc_collect_actions();
+        assert_eq!(packed, 37);
+        for (index, (failed, prior)) in [(0, 0), (0, 1), (1, 0), (1, 1)].into_iter().enumerate() {
+            assert_eq!(
+                (packed >> (2 * index)) & 0b11,
+                super::super::ccc_collect(failed, prior),
+                "failed {failed}, prior {prior}"
+            );
+        }
+        assert_eq!(packed >> 8, 0, "unexpected remaining bits");
     }
 }

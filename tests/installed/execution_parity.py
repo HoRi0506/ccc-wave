@@ -142,6 +142,12 @@ def oracle(key, args):
         return 0 if stop else 2 if rank == 0 and active < cap else 1
     if key == 'ccc_collect':
         return 1 if not args[0] else 0 if args[1] else 2
+    if key == 'ccc_collect_actions':
+        return 37 if args == () else None
+    if key == 'ccc_collect_order':
+        mask, = args
+        lanes = [lane for lane in range(1, 9) if (mask >> (lane - 1)) & 1]
+        return sum(lane << (4 * i) for i, lane in enumerate(lanes))
     if key in ('ccc_after', 'ccc_diagnostic'):
         return 2 if args[0] else args[1]
     if key == 'ccc_end':
@@ -167,7 +173,13 @@ def compare(new, old, name, mode):
         if mode != 'native':
             return mode
         result = raw(key, *args)
-        if type(result) is not int or result != oracle(key, args):
+        try:
+            expected = oracle(key, args)
+        except Exception as exc:
+            # Callers fall back on any exception, so record it instead of raising.
+            errors.append((key, args, repr(exc)))
+            return result
+        if type(result) is not int or result != expected:
             errors.append((key, args, result))
         return result
 
@@ -181,6 +193,8 @@ def compare(new, old, name, mode):
     assert not errors and calls, (name, errors[:3], calls)
     if name == 'ready_queue':
         assert all(calls[k] for k in ('ccc_collect', 'ccc_after', 'ccc_end'))
+        # Eight two-lane batches; every run() scenario completes one lane at a time.
+        assert calls['ccc_collect_actions'] == calls['ccc_collect_order'] == 8, calls
     print('PASS', name, mode, len(after), dict(calls))
 
 

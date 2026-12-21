@@ -131,7 +131,6 @@ impl<'a> Parser<'a> {
     fn object(&mut self, depth: usize) -> Option<Value<'a>> {
         self.pos += 1;
         self.space();
-        let mut seen_usage = false;
         let (mut completed, mut usage, mut input, mut cached, mut output) =
             (false, None, None, None, None);
         if !self.take(b'}') {
@@ -147,13 +146,6 @@ impl<'a> Parser<'a> {
                     return None;
                 }
                 let value = self.value(depth)?;
-                // Reject duplicate usage names even in unrelated objects.
-                if key == b"usage" {
-                    if seen_usage {
-                        return None;
-                    }
-                    seen_usage = true;
-                }
                 match (key, value) {
                     (b"type", value) => {
                         completed = match value {
@@ -162,7 +154,13 @@ impl<'a> Parser<'a> {
                             _ => false,
                         };
                     }
-                    (b"usage", Value::Object { counts, .. }) => usage = counts,
+                    (b"usage", value) => {
+                        // Every value is validated above; only the last usage survives.
+                        usage = match value {
+                            Value::Object { counts, .. } => counts,
+                            _ => None,
+                        };
+                    }
                     (b"input_tokens", Value::Number(n)) => input = Some(n),
                     (b"cached_input_tokens", Value::Number(n)) => cached = Some(n),
                     (b"output_tokens", Value::Number(n)) => output = Some(n),

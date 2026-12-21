@@ -9,11 +9,11 @@ except ImportError:
 
 MAX_CONCURRENT = 2
 _MAX_NATIVE_LANES = 8
+_COLLECT_ACTIONS = 1 | (1 << 2) | (2 << 4)  # 2-bit actions at index 2 * failed + prior
 _FALLBACK = object()
 
 
 def _is_lane(value, n):
-    """True for an exact int (not bool) lane number in 1..n."""
     return type(value) is int and 1 <= value <= n
 
 
@@ -73,7 +73,6 @@ def _mask_is_consistent(mask, n, rows, done, busy):
 
 
 def _native_next_ready(deps, results, running_lanes):
-    """Ask the native ready-mask kernel; return a lane, None or _FALLBACK."""
     if _native_call is None:
         return _FALLBACK
     encoded = _encode(deps, results, running_lanes)
@@ -114,7 +113,6 @@ def _native_action(name, expected, *flags):
 
 
 def _pair_order(done, running):
-    """Order exactly two distinct lanes natively, or None to fall back."""
     first, second = done
     low, high = running.get(first), running.get(second)
     if not _is_lane(low, _MAX_NATIVE_LANES) or not _is_lane(high, _MAX_NATIVE_LANES) or low == high:
@@ -159,19 +157,23 @@ def _native_order(done, running):
 
 
 def _collect_order(done, running):
-    """Return a completion batch in ascending lane order."""
     order = _native_order(done, running)
     return sorted(done, key=lambda f: running[f]) if order is None else order
 
 
 def _collect(done, running, results, error):
     """Consume a whole completion batch. Return the first observed error."""
-    for fut in _collect_order(done, running):
+    order = _collect_order(done, running)
+    rules = _native_action("ccc_collect_actions", _COLLECT_ACTIONS) if len(order) > 1 else None
+    for fut in order:
         lane = running.pop(fut)
         exc = fut.exception()
-        expected = 1 if exc is None else 2 if error is None else 0
-        action = _native_action("ccc_collect", expected,
-                                int(exc is not None), int(error is not None))
+        failed, prior = int(exc is not None), int(error is not None)
+        if rules is None:
+            expected = 1 if exc is None else 2 if error is None else 0
+            action = _native_action("ccc_collect", expected, failed, prior)
+        else:
+            action = (rules >> (2 * (2 * failed + prior))) & 3
         if action == 1:
             results[lane] = fut.result()
         elif action == 2:
@@ -219,8 +221,7 @@ def run_ready(deps, accepted, worker, cancel, *, capacity=None, slot=None):
             has_error = error is not None
             cancelled = False if has_error else bool(cancel.is_set())
             expected = 2 if has_error else 1 if cancelled else 0
-            action = _native_action("ccc_after", expected,
-                                    int(has_error), int(cancelled))
+            action = _native_action("ccc_after", expected, int(has_error), int(cancelled))
             if action == 2:
                 cancel.set()
             if action != 0:

@@ -11,6 +11,14 @@ fn expect(bytes: &[u8], expected: [i64; 3]) {
 fn fallback(bytes: &[u8]) {
     expect(bytes, [-1; 3]);
 }
+fn before_good(line: &str) -> Vec<u8> {
+    [line.as_bytes(), b"\n".as_slice(), GOOD].concat()
+}
+fn usage([input, cached, output]: [&str; 3]) -> String {
+    format!(
+        "{{\"type\":\"turn.completed\",\"usage\":{{\"input_tokens\":{input},\"cached_input_tokens\":{cached},\"output_tokens\":{output}}}}}"
+    )
+}
 #[test]
 fn realistic_escaped_items_and_reordered_fields() {
     let bytes = br#"{"type":"item.completed","item":{"type":"agent_message","text":"He said \"go\"; C:\\tmp\n\uD83D\uDE00","nested":[true,false,null,{"quoted":"\"type\":\"turn.completed\""}]}}
@@ -18,10 +26,7 @@ fn realistic_escaped_items_and_reordered_fields() {
 "#;
     expect(bytes, [8, 2, 5]);
     let prefix = " \t\r\nnull\ntrue\nfalse\n42\n\"한글\"\n[]\n{}\n";
-    let mut bytes = prefix.as_bytes().to_vec();
-    bytes.extend_from_slice(GOOD);
-    bytes.extend_from_slice(b"\r\n \t\n");
-    expect(&bytes, [8, 2, 5]);
+    expect(&[prefix.as_bytes(), GOOD, b"\r\n \t\n"].concat(), [8, 2, 5]);
 }
 #[test]
 fn requires_one_top_level_completion_with_valid_usage() {
@@ -40,14 +45,8 @@ fn requires_one_top_level_completion_with_valid_usage() {
     ] {
         fallback(bytes);
     }
-    let mut twice = GOOD.to_vec();
-    twice.push(b'\n');
-    twice.extend_from_slice(GOOD);
-    fallback(&twice);
-    expect(
-        br#"{"type":"turn.completed","usage":{"input_tokens":0,"cached_input_tokens":0,"output_tokens":0}}"#,
-        [0, 0, 0],
-    );
+    fallback(&[GOOD, b"\n".as_slice(), GOOD].concat());
+    expect(usage(["0"; 3]).as_bytes(), [0; 3]);
 }
 #[test]
 fn validates_every_line_and_every_trailing_field() {
@@ -76,7 +75,7 @@ fn validates_every_line_and_every_trailing_field() {
     fallback(br#"{"ignored":"\u12Q4"}"#);
 }
 #[test]
-fn repeated_types_and_completed_aliases_preserve_one_completion() {
+fn repeated_reserved_keys_preserve_one_completion_and_use_final_usage() {
     for bytes in [
         br#"{"type":"other","type":"turn.completed","usage":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#.as_slice(),
         br#"{"type":"turn\u002ecompleted","usage":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#,
@@ -84,21 +83,35 @@ fn repeated_types_and_completed_aliases_preserve_one_completion() {
         br#"{"type":"other","ty\u0070e":"turn.completed","usage":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#,
         br#"{"ty\u0070e":"other","type":"turn.completed","usage":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#,
         br#"{"ty\u0070e":"turn.completed","us\u0061ge":{"input_\u0074okens":8,"cached_input_\u0074okens":2,"output_\u0074okens":5}}"#,
+        br#"{"type":"turn.completed","usage":{},"usage":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#,
+        br#"{"type":"turn.completed","usage":{},"us\u0061ge":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#,
+        br#"{"type":"turn.completed","us\u0061ge":{},"usage":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#,
+        br#"{"type":"turn.completed","us\u0061ge":{},"us\u0061ge":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#,
+        br#"{"type":"turn.completed","usage":{"input_tokens":3,"cached_input_tokens":1,"output_tokens":4},"usage":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#,
+        br#"{"type":"turn.completed","usage":null,"us\u0061ge":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#,
+        br#"{"type":"turn.completed","usage":-1,"usage":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#,
+        br#"{"type":"turn.completed","usage":{"input_tokens":1,"cached_input_tokens":2,"output_tokens":5},"usage":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#,
     ] {
         expect(bytes, [8, 2, 5]);
         fallback(&[bytes, b"\n".as_slice(), GOOD].concat());
     }
     for bytes in [
-        br#"{"type":"turn.completed","usage":{},"usage":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#.as_slice(),
-        br#"{"type":"turn.completed","usage":{},"us\u0061ge":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#,
-        br#"{"type":"turn.completed","us\u0061ge":{},"usage":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#,
+        br#"{"type":"turn.completed","usage":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5},"us\u0061ge":null}"#.as_slice(),
+        br#"{"type":"turn.completed","us\u0061ge":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5},"usage":"ignored"}"#,
+        br#"{"type":"turn.completed","usage":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5},"usage":[]}"#,
+        br#"{"type":"turn.completed","usage":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5},"us\u0061ge":{}}"#,
+        br#"{"type":"turn.completed","us\u0061ge":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5},"usage":{"input_tokens":1,"cached_input_tokens":2,"output_tokens":5}}"#,
+        br#"{"type":"turn.completed","usage":{"input_tokens":-1},"usage":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#,
+        br#"{"type":"turn.completed","us\u0061ge":{"input_tokens":null},"usage":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#,
+        br#"{"type":"turn.completed","usage":01,"us\u0061ge":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#,
+        br#"{"type":"turn.completed","usage":9223372036854775808,"usage":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#,
+        br#"{"type":"turn.completed","usage":[1,],"usage":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#,
+        br#"{"type":"turn.completed","usage":"bad\q","usage":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#,
     ] {
         fallback(bytes);
         fallback(&[bytes, b"\n".as_slice(), GOOD].concat());
     }
-    let mut unrelated = b"{\"x\":1,\"x\":2}\n".to_vec();
-    unrelated.extend_from_slice(GOOD);
-    expect(&unrelated, [8, 2, 5]);
+    expect(&before_good(r#"{"x":1,"x":2}"#), [8, 2, 5]);
 }
 #[test]
 fn only_supported_exact_integer_counts_are_accepted() {
@@ -108,30 +121,45 @@ fn only_supported_exact_integer_counts_are_accepted() {
         "01",
         "1.0",
         "1e0",
+        "0.0",
+        "8.0",
+        "0E+0",
+        "-0.5e-1",
         "9223372036854775808",
         "true",
         "null",
         "\"8\"",
+        "[]",
+        "{}",
         "NaN",
         "Infinity",
         "-Infinity",
     ] {
-        fallback(usage([number, "0", "5"]).as_bytes());
+        for position in 0..3 {
+            let mut counts = ["8", "2", "5"];
+            counts[position] = number;
+            fallback(usage(counts).as_bytes());
+        }
     }
     let maximum = i64::MAX.to_string();
     expect(usage([&maximum; 3]).as_bytes(), [i64::MAX; 3]);
 }
 #[test]
-fn nesting_is_bounded_and_nested_events_are_ignored() {
+fn nesting_is_bounded_even_in_overwritten_usage_and_nested_events_are_ignored() {
     for (depth, accepted) in [(8, true), (70, false)] {
         for (open, close) in [("[", "]"), (r#"{"x":"#, "}")] {
-            let line = format!("{}null{}\n", open.repeat(depth), close.repeat(depth));
-            let mut bytes = line.into_bytes();
-            bytes.extend_from_slice(GOOD);
-            if accepted {
-                expect(&bytes, [8, 2, 5]);
-            } else {
-                fallback(&bytes);
+            let line = format!("{}null{}", open.repeat(depth), close.repeat(depth));
+            let overwritten = format!(
+                "{{\"type\":\"turn.completed\",\"usage\":{}null{},\"usage\":{{\"input_tokens\":8,\"cached_input_tokens\":2,\"output_tokens\":5}}}}",
+                open.repeat(depth),
+                close.repeat(depth)
+            );
+            for bytes in [before_good(&line), overwritten.into_bytes()] {
+                if accepted {
+                    expect(&bytes, [8, 2, 5]);
+                } else {
+                    fallback(&bytes);
+                }
             }
         }
     }
@@ -157,14 +185,6 @@ fn ffi_guards_and_inclusive_size_limit() {
     expect(&maximum, [8, 2, 5]);
     maximum.push(b' ');
     fallback(&maximum);
-}
-fn before_good(line: &str) -> Vec<u8> {
-    [line.as_bytes(), b"\n".as_slice(), GOOD].concat()
-}
-fn usage([input, cached, output]: [&str; 3]) -> String {
-    format!(
-        "{{\"type\":\"turn.completed\",\"usage\":{{\"input_tokens\":{input},\"cached_input_tokens\":{cached},\"output_tokens\":{output}}}}}"
-    )
 }
 #[test]
 fn unrelated_signed_fraction_and_exponent_numbers_stay_native() {
@@ -203,16 +223,6 @@ fn malformed_or_oversized_numbers_request_replay() {
             } else {
                 fallback(&bytes);
             }
-        }
-    }
-}
-#[test]
-fn counters_reject_non_count_numbers_in_every_position() {
-    for position in 0..3 {
-        for n in ["-0", "-1", "0.0", "8.0", "1e0", "0E+0", "-0.5e-1"] {
-            let mut counts = ["8", "2", "5"];
-            counts[position] = n;
-            fallback(usage(counts).as_bytes());
         }
     }
 }

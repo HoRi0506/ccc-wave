@@ -5,6 +5,7 @@ keep their own behaviour and are verified elsewhere.
 Explicit exceptions keep all checks active under -B and -OB.
 """
 
+from itertools import chain
 from unittest import mock
 
 _PREFIX = "installed fork numbers: "
@@ -58,9 +59,15 @@ def _retry_cases():
     )
 
 
-def _repeat(name, good, *values):
-    key = b'"' + name + b'":'
-    return _GOOD.replace(key + good, b",".join(key + value for value in values), 1)
+def _repeat(name, good, *values, keys=None):
+    pairs = zip(keys or (name,) * len(values), values)
+    fields = b",".join(b'"' + key + b'":' + value for key, value in pairs)
+    return _GOOD.replace(b'"' + name + b'":' + good, fields, 1)
+
+
+def _duplicate(name, good, first, last, keys=None):
+    label = "duplicate {!r}: {!r} then {!r}".format(keys or name, first, last)
+    return label, _repeat(name, good, first, last, keys=keys)
 
 
 def _duplicate_native_cases():
@@ -74,26 +81,29 @@ def _duplicate_native_cases():
     name, good, bad = _FIELDS[0]
     for last in (good, _TYPE_ALIAS):
         for first in (bad, b"null", good, _TYPE_ALIAS):
-            yield "type {!r} then {!r}".format(first, last), _repeat(name, good, first, last)
+            yield _duplicate(name, good, first, last)
     nested = b',"meta":[{"type":' + bad + b',"type":' + _TYPE_ALIAS + b'}]'
     yield "nested duplicate type", _turn(b"10", b"2", b"1", nested)
-    for event in (b'{"type":0,"type":0}\n', b'{"type":' + good + b',"type":' + bad + b'}\n'):
-        yield "duplicate type in unrelated event {!r}".format(event), event + _GOOD
+    for first in (b"null", b"0", _USAGE.replace(b":10", b":11", 1), _USAGE):
+        yield _duplicate(b"usage", _USAGE, first, _USAGE)
+    for event in (b'{"type":0,"type":0}\n', b'{"type":' + good + b',"type":' + bad + b'}\n',
+                  b'{"usage":0,"usage":0}\n'):
+        yield "duplicate key in unrelated event {!r}".format(event), event + _GOOD
 
 
 def _duplicate_retry_cases():
-    yield "duplicate usage in unrelated event", b'{"usage":0,"usage":0}\n' + _GOOD, _COUNTS
     name, good, bad = _FIELDS[0]
     for first, last in ((good, bad), (_TYPE_ALIAS, bad), (good, b"null"), (_TYPE_ALIAS, b"null")):
-        yield "type {!r} then {!r}".format(first, last), _repeat(name, good, first, last), None
+        yield (*_duplicate(name, good, first, last), None)
+    yield (*_duplicate(b"usage", _USAGE, _USAGE, b"null"), None)
     for name, good, bad in _FIELDS[2:]:
         for invalid in (b"-1", b"1.0", b"null"):
-            yield ("duplicate {!r} first {!r}".format(name, invalid),
-                   _repeat(name, good, invalid, good), _COUNTS)
+            yield (*_duplicate(name, good, invalid, good), _COUNTS)
         # The input and cached replacements leave a final cached > input.
         for invalid in sorted({b"-1", b"1.0", bad}):
-            yield ("duplicate {!r} final {!r}".format(name, invalid),
-                   _repeat(name, good, good, invalid), None)
+            yield (*_duplicate(name, good, good, invalid), None)
+        negative = _USAGE.replace(b'"' + name + b'":' + good, b'"' + name + b'":-1', 1)
+        yield (*_duplicate(b"usage", _USAGE, negative, _USAGE), _COUNTS)
 
 
 def _aliases(word):
@@ -151,37 +161,31 @@ def _escape_native_cases():
 def _escape_cases():
     for name, good, bad in _FIELDS:
         aliases = _aliases(name)
-        token = b'"' + name + b'":' + good
         for index, alias in enumerate(aliases):
             event = b'{"' + alias + b'":0}'
-            raws = (_GOOD.replace(token, b'"' + alias + b'":' + good, 1),
+            raws = (_repeat(name, good, good, keys=(alias,)),
                     _turn(b"10", b"2", b"1", b',"meta":' + event), event + b"\n" + _GOOD)
             for place, raw in zip(("alone", "nested", "in unrelated event"), raws):
                 yield "reserved {!r} alias {} {}".format(name, index, place), raw, _COUNTS, 0
-        # Duplicate usage and any negative counter always request Python replay.
-        replay = int(name in (b"usage", b"output_tokens"))
-        orders = ((name, name), (name, aliases[0]), (aliases[0], name), (aliases[0], aliases[2]))
-        for order, (first, second) in enumerate(orders):
-            for left, right, expected, retries in ((bad, good, _COUNTS, replay), (good, bad, None, 1)):
-                replacement = b'"' + first + b'":' + left + b',"' + second + b'":' + right
-                label = "duplicate alias {!r} order {} final {!r}".format(name, order, right)
-                yield label, _GOOD.replace(token, replacement, 1), expected, retries
+        # A negative counter requests Python replay even when a later value replaces it.
+        replay = int(name == b"output_tokens")
+        for keys in ((name, name), (name, aliases[0]), (aliases[0], name), (aliases[0], aliases[2])):
+            yield (*_duplicate(name, good, bad, good, keys), _COUNTS, replay)
+            yield (*_duplicate(name, good, good, bad, keys), None, 1)
     for escaped in (b"ty\\u007", b"ty\\u00zze", b"ty\\qe", b"ty\\U0079", b"ty\\x41"):
         yield ("malformed escaped key {!r}".format(escaped),
                _turn(b"10", b"2", b"1", b',"' + escaped + b'":0'), None, 1)
         yield ("malformed escaped type {!r}".format(escaped),
                b'{"type":"' + escaped + b'"}\n' + _GOOD, None, 1)
     for invalid in (b"\xff", b"\xc3", b"\xc0\xaf", b"\xed\xa0\x80", b"\xf4\x90\x80\x80"):
-        event = b'{"ta\\u0067":"' + invalid + b'"}'
-        yield "invalid UTF8 before {!r}".format(invalid), event + b"\n" + _GOOD, None, 1
-        event = b'{"a\\u0062' + invalid + b'":0}'
-        yield "invalid UTF8 after {!r}".format(invalid), _GOOD + b"\n" + event, None, 1
+        before, after = b'{"ta\\u0067":"' + invalid + b'"}\n', b'\n{"a\\u0062' + invalid + b'":0}'
+        yield "invalid UTF8 before {!r}".format(invalid), before + _GOOD, None, 1
+        yield "invalid UTF8 after {!r}".format(invalid), _GOOD + after, None, 1
     yield "truncated escaped trailing event", _GOOD + b'\n{"a\\u0062"', None, 1
 
 
 def _is_counts(value):
-    return (type(value) is tuple and len(value) == 3
-            and all(type(item) is int for item in value))
+    return type(value) is tuple and len(value) == 3 and all(type(item) is int for item in value)
 
 
 def _check(fork_usage, label, raw, expected, retries):
@@ -200,8 +204,7 @@ def _check(fork_usage, label, raw, expected, retries):
 
 
 def _check_fallback(native_metrics, fork_usage, loaded):
-    stored = native_metrics._functions
-    _require(stored is loaded, "cached _functions is not the loaded dictionary")
+    _require(native_metrics._functions is loaded, "cached _functions is not the loaded dictionary")
     reduced = {name: function for name, function in loaded.items() if name != "ccc_fork_json"}
     _require("ccc_fork_json" not in reduced and len(reduced) == len(loaded) - 1,
              "reduced function copy is wrong")
@@ -211,7 +214,7 @@ def _check_fallback(native_metrics, fork_usage, loaded):
             _check(fork_usage, label + " without ccc_fork_json", raw, _COUNTS, 1)
         _require(native_metrics._functions is reduced and native_metrics._load() is reduced,
                  "fallback checks changed the reduced cached dictionary")
-    _require(native_metrics._functions is stored, "_functions was not restored after fallback")
+    _require(native_metrics._functions is loaded, "_functions was not restored after fallback")
     _require(native_metrics._load() is loaded, "_load no longer returns the cached dictionary")
     _require("ccc_fork_json" in loaded, "loaded dictionary lost ccc_fork_json")
 
@@ -228,12 +231,10 @@ def verify(native_metrics):
     _require(fork_usage.fork_json is not None, "fork_usage could not import fork_json")
     _require(native_metrics._functions is loaded, "_load did not return the cached dictionary")
     snapshot = dict(loaded)
-    for cases in (_native_cases, _escape_native_cases, _duplicate_native_cases):
-        for label, raw in cases():
-            _check(fork_usage, label, raw, _COUNTS, 0)
-    for cases in (_retry_cases, _duplicate_retry_cases):
-        for label, raw, expected in cases():
-            _check(fork_usage, label, raw, expected, 1)
+    for label, raw in chain(_native_cases(), _escape_native_cases(), _duplicate_native_cases()):
+        _check(fork_usage, label, raw, _COUNTS, 0)
+    for label, raw, expected in chain(_retry_cases(), _duplicate_retry_cases()):
+        _check(fork_usage, label, raw, expected, 1)
     for label, raw, expected, retries in _escape_cases():
         _check(fork_usage, label, raw, expected, retries)
     _check_fallback(native_metrics, fork_usage, loaded)

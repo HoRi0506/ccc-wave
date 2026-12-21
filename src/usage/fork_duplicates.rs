@@ -128,27 +128,37 @@ fn escaped_counter_aliases_use_last_supported_value_in_either_order() {
 }
 #[test]
 fn counter_overwrites_preserve_reserved_key_semantics() {
-    for (fields, supported) in [
-        (r#""usage":{},"usage":{}"#, false),
-        (r#""usage":{},"us\u0061ge":{}"#, false),
-        (r#""us\u0061ge":{},"usage":{}"#, false),
-        (r#""ty\u0070e":"other""#, true),
-        (r#""us\u0061ge":{}"#, true),
+    for fields in [
+        r#""usage":{},"usage":{}"#,
+        r#""usage":{},"us\u0061ge":{}"#,
+        r#""us\u0061ge":{},"usage":{}"#,
+        r#""ty\u0070e":"other""#,
+        r#""us\u0061ge":{}"#,
     ] {
         let line = format!("{{\"input_tokens\":1,\"input_tokens\":8,{fields}}}");
         let bytes = completed(&format!("{COUNTS},\"extra\":{line}"));
-        if supported {
-            expect(&with_good(line.as_bytes()), [8, 2, 5]);
-            expect(bytes.as_bytes(), [8, 2, 5]);
-        } else {
-            fallback(&with_good(line.as_bytes()));
-            fallback(bytes.as_bytes());
-        }
+        expect(&with_good(line.as_bytes()), [8, 2, 5]);
+        expect(bytes.as_bytes(), [8, 2, 5]);
     }
     let line = r#"{"input_tokens":1,"input_tokens":8,"type":"other","type":"turn.completed"}"#;
     fallback(&with_good(line.as_bytes()));
     let bytes = completed(&format!("{COUNTS},\"extra\":{line}"));
     expect(bytes.as_bytes(), [8, 2, 5]);
+}
+#[test]
+fn unrelated_duplicate_usage_allows_a_final_value_without_counts() {
+    for last in [
+        "null",
+        r#""ignored""#,
+        "[]",
+        "{}",
+        r#"{"input_tokens":1,"cached_input_tokens":2,"output_tokens":5}"#,
+    ] {
+        let line = format!(r#"{{"usage":{{{COUNTS}}},"us\u0061ge":{last}}}"#);
+        expect(&with_good(line.as_bytes()), [8, 2, 5]);
+        let bytes = completed(&format!("{COUNTS},\"extra\":{line}"));
+        expect(bytes.as_bytes(), [8, 2, 5]);
+    }
 }
 #[test]
 fn repeated_types_apply_only_the_last_value_in_either_order() {

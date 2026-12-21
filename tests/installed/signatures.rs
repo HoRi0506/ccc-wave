@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 const ABI1: &[(&str, &str)] = &[
-    (">i", "version"),
+    (">i", "version collect_actions"),
     ("i>i", "collect_order exit_release group_exists state"),
     (
         "ii>i",
@@ -108,21 +108,21 @@ mod tests {
     }
 
     #[test]
-    fn abi1_fixture_has_exactly_74_bindings() {
-        assert_eq!(expected().len(), 74);
+    fn abi1_fixture_has_exactly_75_bindings() {
+        assert_eq!(expected().len(), 75);
         assert_eq!(
             ABI1.iter()
                 .map(|(_, names)| names.split_whitespace().count())
                 .sum::<usize>(),
-            74
+            75
         );
         let names = validate(FIXTURE).unwrap();
-        assert_eq!(names.lines().count(), 74);
+        assert_eq!(names.lines().count(), 75);
         for (wire, name) in FIXTURE.lines().zip(names.lines()) {
             assert_eq!(wire.split_once('\t').unwrap().0, name);
         }
         let reversed = FIXTURE.lines().rev().collect::<Vec<_>>().join("\n");
-        assert_eq!(validate(&reversed).unwrap().lines().count(), 74);
+        assert_eq!(validate(&reversed).unwrap().lines().count(), 75);
     }
 
     #[test]
@@ -187,6 +187,7 @@ mod tests {
             assert_eq!(frozen.get("ccc_version"), Some(&">i"));
             assert_eq!(frozen.get("ccc_reply_boundary"), Some(&"iii>i"));
             assert!(!frozen.contains_key("ccc_fake_added"));
+            assert!(!frozen.contains_key("ccc_collect_actions"));
             assert!(!frozen.contains_key("ccc_turn_positions"));
             let wire = render(&frozen);
             assert_eq!(
