@@ -139,11 +139,8 @@ impl<'a> Parser<'a> {
                 self.space();
                 let (mut key, escaped) = self.string()?;
                 if escaped {
-                    // Escaped spellings of relevant names keep the full replay.
-                    if fork_escapes::is_reserved_key(key) {
-                        return None;
-                    }
-                    key = b"".as_slice();
+                    // Validated aliases share the ordinary key branches.
+                    key = fork_escapes::reserved_key(key);
                 }
                 self.space();
                 if !self.take(b':') {

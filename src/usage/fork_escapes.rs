@@ -42,9 +42,12 @@ pub(super) fn decodes_to(raw: &[u8], word: &[u8]) -> bool {
     pos == raw.len()
 }
 
-/// Returns whether escaped key contents decode to a name the parser tracks.
-pub(super) fn is_reserved_key(raw: &[u8]) -> bool {
-    RESERVED_KEYS.iter().any(|word| decodes_to(raw, word))
+/// Maps validated escaped key contents to a static tracked name, or an empty key.
+pub(super) fn reserved_key(raw: &[u8]) -> &'static [u8] {
+    RESERVED_KEYS
+        .into_iter()
+        .find(|word| decodes_to(raw, word))
+        .unwrap_or(b"")
 }
 
 fn hex4(digits: &[u8]) -> Option<u32> {

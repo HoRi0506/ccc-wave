@@ -75,11 +75,12 @@ fn assert_unrelated(keys: &[&str], values: &[&str]) {
 }
 
 #[test]
-fn reserved_key_aliases_fall_back() {
+fn reserved_key_aliases_match_plain_keys() {
     for word in RESERVED {
+        let plain = key_positions(word);
         for key in aliases(word) {
-            for text in key_positions(&key) {
-                assert_eq!(counts(&text), None, "{text}");
+            for (text, plain) in key_positions(&key).iter().zip(&plain) {
+                assert_eq!(counts(text), counts(plain), "{text}");
             }
         }
     }
@@ -93,6 +94,7 @@ fn completed_value_aliases_are_recognized() {
         assert_eq!(counts(&nested), OK, "{value}");
         let event = format!(r#"{{"type":"{value}","usage":{USAGE}}}"#);
         assert_eq!(counts(&event), OK, "{value}");
+        assert_eq!(counts(&format!("{event}\n{}", completed(""))), None);
     }
 }
 

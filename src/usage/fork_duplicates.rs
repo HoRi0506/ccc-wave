@@ -33,7 +33,12 @@ fn repeated_counters_validate_only_the_final_ratio() {
         "\"input_tokens\":8,\"cached_input_tokens\":2,\"output_tokens\":5"
     ));
     expect(bytes.as_bytes(), [8, 2, 5]);
-    for suffix in [r#""input_tokens":1"#, r#""cached_input_tokens":9"#] {
+    for suffix in [
+        r#""input_tokens":1"#,
+        r#""cached_input_tokens":9"#,
+        r#""input_\u0074okens":1"#,
+        r#""cached_input_\u0074okens":9"#,
+    ] {
         fallback(completed(&format!("{COUNTS},{suffix}")).as_bytes());
     }
     let bytes = completed(&format!(
@@ -49,10 +54,10 @@ fn repeated_counters_validate_only_the_final_ratio() {
 }
 #[test]
 fn unsupported_values_cannot_be_hidden_before_or_after_valid_duplicates() {
-    for (key, valid) in [
-        ("input_tokens", "8"),
-        ("cached_input_tokens", "2"),
-        ("output_tokens", "5"),
+    for (key, alias, valid) in [
+        ("input_tokens", r"input_\u0074okens", "8"),
+        ("cached_input_tokens", r"cached_input_\u0074okens", "2"),
+        ("output_tokens", r"output_\u0074okens", "5"),
     ] {
         for bad in [
             "-1",
@@ -70,11 +75,13 @@ fn unsupported_values_cannot_be_hidden_before_or_after_valid_duplicates() {
             "Infinity",
             "-Infinity",
         ] {
-            for (first, last) in [(bad, valid), (valid, bad)] {
-                let fields = format!("{COUNTS},\"{key}\":{first},\"{key}\":{last}");
-                fallback(completed(&fields).as_bytes());
-                let unrelated = format!("{{\"nested\":[{{{fields}}}]}}");
-                fallback(&with_good(unrelated.as_bytes()));
+            for (first_key, last_key) in [(key, key), (key, alias), (alias, key)] {
+                for (first, last) in [(bad, valid), (valid, bad)] {
+                    let fields = format!("{COUNTS},\"{first_key}\":{first},\"{last_key}\":{last}");
+                    fallback(completed(&fields).as_bytes());
+                    let unrelated = format!("{{\"nested\":[{{{fields}}}]}}");
+                    fallback(&with_good(unrelated.as_bytes()));
+                }
             }
         }
     }
@@ -103,31 +110,40 @@ fn nested_and_unrelated_objects_apply_the_same_counter_rules() {
     fallback(bytes.as_bytes());
 }
 #[test]
-fn escaped_counter_aliases_still_request_replay_in_either_order() {
+fn escaped_counter_aliases_use_last_supported_value_in_either_order() {
     for (key, alias, value) in [
         ("input_tokens", r"input_\u0074okens", "8"),
         ("cached_input_tokens", r"cached_input_\u0074okens", "2"),
         ("output_tokens", r"output_\u0074okens", "5"),
     ] {
         for (first, last) in [(key, alias), (alias, key)] {
-            let fields = format!("{COUNTS},\"{first}\":{value},\"{last}\":{value}");
-            fallback(completed(&fields).as_bytes());
+            let fields = format!("{COUNTS},\"{first}\":0,\"{last}\":{value}");
+            let event = completed(&fields);
+            expect(event.as_bytes(), [8, 2, 5]);
+            fallback(&with_good(event.as_bytes()));
             let line = format!("{{\"nested\":[{{{fields}}}]}}");
-            fallback(&with_good(line.as_bytes()));
+            expect(&with_good(line.as_bytes()), [8, 2, 5]);
         }
     }
 }
 #[test]
-fn counter_overwrites_do_not_relax_usage_duplicates_or_escaped_keys() {
-    for fields in [
-        r#""usage":{},"usage":{}"#,
-        r#""ty\u0070e":"other""#,
-        r#""us\u0061ge":{}"#,
+fn counter_overwrites_preserve_reserved_key_semantics() {
+    for (fields, supported) in [
+        (r#""usage":{},"usage":{}"#, false),
+        (r#""usage":{},"us\u0061ge":{}"#, false),
+        (r#""us\u0061ge":{},"usage":{}"#, false),
+        (r#""ty\u0070e":"other""#, true),
+        (r#""us\u0061ge":{}"#, true),
     ] {
         let line = format!("{{\"input_tokens\":1,\"input_tokens\":8,{fields}}}");
-        fallback(&with_good(line.as_bytes()));
         let bytes = completed(&format!("{COUNTS},\"extra\":{line}"));
-        fallback(bytes.as_bytes());
+        if supported {
+            expect(&with_good(line.as_bytes()), [8, 2, 5]);
+            expect(bytes.as_bytes(), [8, 2, 5]);
+        } else {
+            fallback(&with_good(line.as_bytes()));
+            fallback(bytes.as_bytes());
+        }
     }
     let line = r#"{"input_tokens":1,"input_tokens":8,"type":"other","type":"turn.completed"}"#;
     fallback(&with_good(line.as_bytes()));
@@ -148,24 +164,32 @@ fn repeated_types_apply_only_the_last_value_in_either_order() {
         ("[]", false),
         ("{}", false),
     ];
-    for (first, _) in values {
-        for (last, is_completed) in values {
-            let line = format!("{{\"type\":{first},\"type\":{last},\"usage\":{{{COUNTS}}}}}");
-            if is_completed {
-                expect(line.as_bytes(), [8, 2, 5]);
-                fallback(&with_good(line.as_bytes()));
-            } else {
-                fallback(line.as_bytes());
-                expect(&with_good(line.as_bytes()), [8, 2, 5]);
-            }
-            let nested = format!(r#"{{"nested":{line}}}"#);
-            expect(&with_good(nested.as_bytes()), [8, 2, 5]);
-            let missing = format!(r#"{{"type":{first},"type":{last}}}"#);
-            fallback(missing.as_bytes());
-            if is_completed {
-                fallback(&with_good(missing.as_bytes()));
-            } else {
-                expect(&with_good(missing.as_bytes()), [8, 2, 5]);
+    for (first_key, last_key) in [
+        ("type", "type"),
+        ("type", r"ty\u0070e"),
+        (r"ty\u0070e", "type"),
+    ] {
+        for (first, _) in values {
+            for (last, is_completed) in values {
+                let line = format!(
+                    "{{\"{first_key}\":{first},\"{last_key}\":{last},\"usage\":{{{COUNTS}}}}}"
+                );
+                if is_completed {
+                    expect(line.as_bytes(), [8, 2, 5]);
+                    fallback(&with_good(line.as_bytes()));
+                } else {
+                    fallback(line.as_bytes());
+                    expect(&with_good(line.as_bytes()), [8, 2, 5]);
+                }
+                let nested = format!(r#"{{"nested":{line}}}"#);
+                expect(&with_good(nested.as_bytes()), [8, 2, 5]);
+                let missing = format!("{{\"{first_key}\":{first},\"{last_key}\":{last}}}");
+                fallback(missing.as_bytes());
+                if is_completed {
+                    fallback(&with_good(missing.as_bytes()));
+                } else {
+                    expect(&with_good(missing.as_bytes()), [8, 2, 5]);
+                }
             }
         }
     }
@@ -173,10 +197,18 @@ fn repeated_types_apply_only_the_last_value_in_either_order() {
 #[test]
 fn type_overwrites_do_not_hide_malformed_values() {
     for bad in ["tru", "[1,]", r#""bad\q""#] {
-        for (first, last) in [(bad, r#""turn.completed""#), (r#""turn.completed""#, bad)] {
-            let line = format!("{{\"type\":{first},\"type\":{last},\"usage\":{{{COUNTS}}}}}");
-            fallback(line.as_bytes());
-            fallback(&with_good(line.as_bytes()));
+        for (first_key, last_key) in [
+            ("type", "type"),
+            ("type", r"ty\u0070e"),
+            (r"ty\u0070e", "type"),
+        ] {
+            for (first, last) in [(bad, r#""turn.completed""#), (r#""turn.completed""#, bad)] {
+                let line = format!(
+                    "{{\"{first_key}\":{first},\"{last_key}\":{last},\"usage\":{{{COUNTS}}}}}"
+                );
+                fallback(line.as_bytes());
+                fallback(&with_good(line.as_bytes()));
+            }
         }
     }
 }

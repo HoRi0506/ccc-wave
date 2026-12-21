@@ -8,12 +8,11 @@ Explicit exceptions keep all checks active under -B and -OB.
 from unittest import mock
 
 _PREFIX = "installed fork numbers: "
-_GOOD = (b'{"type":"turn.completed","usage":{"input_tokens":10,'
-         b'"cached_input_tokens":2,"output_tokens":1}}')
+_USAGE = b'{"input_tokens":10,"cached_input_tokens":2,"output_tokens":1}'
+_GOOD = b'{"type":"turn.completed","usage":' + _USAGE + b'}'
 _COUNTS = (10, 2, 1)
 _META = (b'{"type":"item.completed","item":{"type":"reasoning","id":"rs_1",'
          b'"meta":{"delta":-1,"ratio":1.25,"rate":1e-2,"deep":[-1,[1.25,{"x":1e-2}]]}}}')
-_USAGE = b'{"input_tokens":10,"cached_input_tokens":2,"output_tokens":1}'
 _TYPE_ALIAS = b'"turn\\u002ecompleted"'
 # Name, value in _GOOD, and a replacement that is wrong as the final value.
 _FIELDS = (
@@ -37,8 +36,7 @@ def _turn(input_tokens, cached, output, tail=b""):
 
 
 def _native_cases():
-    nested = (b',"metadata":{"delta":-1,"ratio":1.25,"rate":1e-2,'
-              b'"items":[{"x":-1},[1.25,1e-2]]}')
+    nested = b',"metadata":{"delta":-1,"ratio":1.25,"rate":1e-2,"items":[{"x":-1},[1.25,1e-2]]}'
     return (
         ("nested metadata in completed event", _turn(b"10", b"2", b"1", nested)),
         ("metadata event before completion", _META + b"\n" + _GOOD),
@@ -84,9 +82,6 @@ def _duplicate_native_cases():
 
 
 def _duplicate_retry_cases():
-    name, good, bad = _FIELDS[1]
-    yield "duplicate usage final good", _repeat(name, good, bad, good), _COUNTS
-    yield "duplicate usage final bad", _repeat(name, good, good, bad), None
     yield "duplicate usage in unrelated event", b'{"usage":0,"usage":0}\n' + _GOOD, _COUNTS
     name, good, bad = _FIELDS[0]
     for first, last in ((good, bad), (_TYPE_ALIAS, bad), (good, b"null"), (_TYPE_ALIAS, b"null")):
@@ -114,11 +109,15 @@ def _large_cases():
     raw = _turn(b"10", b"2", b"1", tail)
     mixed = raw.replace(b'"turn.completed"', b'"other","type":' + _TYPE_ALIAS, 1)
     _require(mixed.count(_TYPE_ALIAS) == 1, "large duplicate type fixture lacks its alias")
-    for line in (raw, mixed):
-        _require(len(line) >= 32768 and b"\n" not in line,
-                 "large escaped fixture must be a single line of at least 32768 bytes")
+    aliased = _GOOD.replace(b"{", b"{" + b" " * 32768, 1)
+    for name, _, _ in _FIELDS:
+        _require(aliased.count(b'"' + name + b'":') == 1, "large alias fixture lacks a plain key")
+        aliased = aliased.replace(b'"' + name + b'":', b'"' + _aliases(name)[0] + b'":', 1)
+    for line in (raw, mixed, aliased):
+        _require(len(line) >= 32768 and b"\n" not in line, "large fixture is short or multiline")
     return (("large unrelated escaped metadata", raw),
-            ("large duplicate type with escaped completion", mixed))
+            ("large duplicate type with escaped completion", mixed),
+            ("large padded event with every reserved key escaped", aliased))
 
 
 def _escape_native_cases():
@@ -149,35 +148,35 @@ def _escape_native_cases():
     yield from _large_cases()
 
 
-def _escape_retry_cases():
+def _escape_cases():
     for name, good, bad in _FIELDS:
         aliases = _aliases(name)
         token = b'"' + name + b'":' + good
         for index, alias in enumerate(aliases):
-            yield ("reserved {} alias {}".format(name.decode("ascii"), index),
-                   _GOOD.replace(token, b'"' + alias + b'":' + good, 1), _COUNTS)
-        nested = b',"meta":{"' + aliases[0] + b'":0}'
-        yield ("nested reserved alias {!r}".format(name),
-               _turn(b"10", b"2", b"1", nested), _COUNTS)
-        event = b'{"' + aliases[0] + b'":0}\n'
-        yield "reserved alias in unrelated event {!r}".format(name), event + _GOOD, _COUNTS
-        orders = ((name, aliases[0]), (aliases[0], name), (aliases[0], aliases[2]))
+            event = b'{"' + alias + b'":0}'
+            raws = (_GOOD.replace(token, b'"' + alias + b'":' + good, 1),
+                    _turn(b"10", b"2", b"1", b',"meta":' + event), event + b"\n" + _GOOD)
+            for place, raw in zip(("alone", "nested", "in unrelated event"), raws):
+                yield "reserved {!r} alias {} {}".format(name, index, place), raw, _COUNTS, 0
+        # Duplicate usage and any negative counter always request Python replay.
+        replay = int(name in (b"usage", b"output_tokens"))
+        orders = ((name, name), (name, aliases[0]), (aliases[0], name), (aliases[0], aliases[2]))
         for order, (first, second) in enumerate(orders):
-            for left, right, expected in ((bad, good, _COUNTS), (good, bad, None)):
+            for left, right, expected, retries in ((bad, good, _COUNTS, replay), (good, bad, None, 1)):
                 replacement = b'"' + first + b'":' + left + b',"' + second + b'":' + right
                 label = "duplicate alias {!r} order {} final {!r}".format(name, order, right)
-                yield label, _GOOD.replace(token, replacement, 1), expected
+                yield label, _GOOD.replace(token, replacement, 1), expected, retries
     for escaped in (b"ty\\u007", b"ty\\u00zze", b"ty\\qe", b"ty\\U0079", b"ty\\x41"):
         yield ("malformed escaped key {!r}".format(escaped),
-               _turn(b"10", b"2", b"1", b',"' + escaped + b'":0'), None)
+               _turn(b"10", b"2", b"1", b',"' + escaped + b'":0'), None, 1)
         yield ("malformed escaped type {!r}".format(escaped),
-               b'{"type":"' + escaped + b'"}\n' + _GOOD, None)
+               b'{"type":"' + escaped + b'"}\n' + _GOOD, None, 1)
     for invalid in (b"\xff", b"\xc3", b"\xc0\xaf", b"\xed\xa0\x80", b"\xf4\x90\x80\x80"):
         event = b'{"ta\\u0067":"' + invalid + b'"}'
-        yield "invalid UTF8 before {!r}".format(invalid), event + b"\n" + _GOOD, None
+        yield "invalid UTF8 before {!r}".format(invalid), event + b"\n" + _GOOD, None, 1
         event = b'{"a\\u0062' + invalid + b'":0}'
-        yield "invalid UTF8 after {!r}".format(invalid), _GOOD + b"\n" + event, None
-    yield "truncated escaped trailing event", _GOOD + b'\n{"a\\u0062"', None
+        yield "invalid UTF8 after {!r}".format(invalid), _GOOD + b"\n" + event, None, 1
+    yield "truncated escaped trailing event", _GOOD + b'\n{"a\\u0062"', None, 1
 
 
 def _is_counts(value):
@@ -195,10 +194,9 @@ def _check(fork_usage, label, raw, expected, retries):
     _require(fork_usage._python_counts is original, label + ": _python_counts was not restored")
     _require(actual == baseline and (actual is None or _is_counts(actual)),
              "{}: expected {!r}, got {!r}".format(label, baseline, actual))
-    _require(python.call_count == retries,
-             "{}: expected {} Python replay call(s), got {}".format(label, retries, python.call_count))
-    if retries:
-        _require(python.call_args == mock.call(raw), label + ": Python replay received other bytes")
+    _require(python.call_args_list == [mock.call(raw)] * retries,
+             "{}: expected {} Python replay call(s) with the input bytes, got {} call(s)".format(
+                 label, retries, python.call_count))
 
 
 def _check_fallback(native_metrics, fork_usage, loaded):
@@ -233,9 +231,11 @@ def verify(native_metrics):
     for cases in (_native_cases, _escape_native_cases, _duplicate_native_cases):
         for label, raw in cases():
             _check(fork_usage, label, raw, _COUNTS, 0)
-    for cases in (_retry_cases, _escape_retry_cases, _duplicate_retry_cases):
+    for cases in (_retry_cases, _duplicate_retry_cases):
         for label, raw, expected in cases():
             _check(fork_usage, label, raw, expected, 1)
+    for label, raw, expected, retries in _escape_cases():
+        _check(fork_usage, label, raw, expected, retries)
     _check_fallback(native_metrics, fork_usage, loaded)
     _require(native_metrics._functions is loaded, "_functions changed during checks")
     _require(loaded.keys() == snapshot.keys()
@@ -244,6 +244,5 @@ def verify(native_metrics):
     _require(loaded.get("ccc_fork_json") is native, "ccc_fork_json identity changed")
     for label, raw in _native_cases()[:1] + _large_cases():
         _check(fork_usage, label + " after restore", raw, _COUNTS, 0)
-    print("PASS: installed fork numbers")
-    print("PASS: installed fork escapes")
-    print("PASS: installed fork duplicates")
+    for name in ("numbers", "escapes", "duplicates"):
+        print("PASS: installed fork " + name)

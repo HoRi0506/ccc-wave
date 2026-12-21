@@ -91,16 +91,39 @@ class CollectOrderTest(unittest.TestCase):
             with self.subTest(value=value):
                 native = kernel(lambda mask: value)
                 results, _, sorts = self.collect(native, batch([2, 5, 7]))
-                self.assertEqual(list(results), [2, 5, 7])
-                self.assertEqual(sorts, 1)
+                self.assertEqual((list(results), sorts), ([2, 5, 7], 1))
                 self.assertEqual(order_calls(native), [(0b1010010,)])
+
+    def test_only_exact_ascending_pair_order_is_used(self):
+        pair = [settled(), settled()]  # Swapped lanes cover both unpack orders.
+        for lanes in ((1, 2), (2, 1), (1, 8), (8, 1), (7, 8), (8, 7)):
+            low, high = sorted(lanes)
+            good = high << 4 | low
+            with mock.patch.object(ready_queue, "_native_call", kernel(lambda mask: good)):
+                order = ready_queue._native_order(set(pair), dict(zip(pair, lanes)))
+            self.assertIs(type(order), list)
+            self.assertEqual(order, pair if lanes[0] == low else pair[::-1])
+            corrupt = (None, True, -1, 0, float(good), str(good), IntSubclass(good),
+                       low << 4 | high, low, high << 4, low << 4 | low,
+                       high << 4 | high, -good, good | 1 << 8, good | 1 << 63)
+            for value in (good,) + corrupt:
+                with self.subTest(lanes=lanes, value=value):
+                    native = kernel(lambda mask: value)
+                    results, _, sorts = self.collect(native, dict(zip(pair, lanes)))
+                    self.assertEqual((list(results), sorts), ([low, high], int(value is not good)))
+                    self.assertEqual(order_calls(native), [(1 << low - 1 | 1 << high - 1,)])
+
+    def test_missing_or_raising_native_pair_falls_back(self):
+        for native in (None, kernel(broken)):
+            results, _, sorts = self.collect(native, batch([1, 8]))
+            self.assertEqual((list(results), sorts), ([1, 8], 1))
+        self.assertEqual(order_calls(native), [(0b10000001,)])
 
     def test_missing_or_raising_native_falls_back(self):
         for native in (None, kernel(broken)):
             with self.subTest(native=native):
                 results, _, sorts = self.collect(native, batch([1, 4, 8]))
-                self.assertEqual(list(results), [1, 4, 8])
-                self.assertEqual(sorts, 1)
+                self.assertEqual((list(results), sorts), ([1, 4, 8], 1))
 
     def test_unusual_lanes_and_sizes_never_reach_native(self):
         for lanes in ([], [3], [0, 1], [8, 9], [-1, 2], [True, 2], [1.0, 2],
@@ -108,8 +131,7 @@ class CollectOrderTest(unittest.TestCase):
             with self.subTest(lanes=lanes):
                 native = kernel()
                 results, _, sorts = self.collect(native, batch(lanes))
-                self.assertEqual(list(results), list(dict.fromkeys(lanes)))
-                self.assertEqual(sorts, 1)
+                self.assertEqual((list(results), sorts), (list(dict.fromkeys(lanes)), 1))
                 self.assertEqual(order_calls(native), [])
 
     def test_unusual_containers_never_reach_native(self):
@@ -118,8 +140,7 @@ class CollectOrderTest(unittest.TestCase):
             running = batch([2, 6])
             results, _, sorts = self.collect(
                 native, running, done=convert(list(running)))
-            self.assertEqual(list(results), [2, 6])
-            self.assertEqual(sorts, 1)
+            self.assertEqual((list(results), sorts), ([2, 6], 1))
             self.assertEqual(order_calls(native), [])
         native = kernel()
         results, _, _ = self.collect(native, DictSubclass(batch([2, 6])))

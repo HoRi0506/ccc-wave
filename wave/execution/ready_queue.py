@@ -1,7 +1,4 @@
-"""Bounded-parallel ready-queue scheduler for small prevalidated DAGs.
-
-Public API: run_ready(deps, accepted, worker, cancel).
-"""
+"""Bounded-parallel ready-queue scheduler for small prevalidated DAGs."""
 from contextlib import ExitStack
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 
@@ -51,11 +48,9 @@ def _dependency_rows(deps):
 def _encode(deps, results, running_lanes):
     """Encode scheduler state as exact native ints, or None to fall back."""
     shape = _dependency_rows(deps)
-    if shape is None:
+    if shape is None or type(results) is not dict or type(running_lanes) is not set:
         return None
     n, rows = shape
-    if type(results) is not dict or type(running_lanes) is not set:
-        return None
     done = _lane_mask(results, n)
     busy = _lane_mask(running_lanes, n)
     if done is None or busy is None:
@@ -91,9 +86,7 @@ def _native_next_ready(deps, results, running_lanes):
         return _FALLBACK
     if not _mask_is_consistent(mask, n, rows, done, busy):
         return _FALLBACK
-    if mask == 0:
-        return None
-    return (mask & -mask).bit_length()
+    return (mask & -mask).bit_length() or None
 
 
 def _next_ready(deps, results, running_lanes):
@@ -117,9 +110,22 @@ def _native_action(name, expected, *flags):
         action = _native_call(name, *flags)
     except Exception:
         return expected
-    if type(action) is not int or action != expected:
-        return expected
-    return action
+    return action if type(action) is int and action == expected else expected
+
+
+def _pair_order(done, running):
+    """Order exactly two distinct lanes natively, or None to fall back."""
+    first, second = done
+    low, high = running.get(first), running.get(second)
+    if not _is_lane(low, _MAX_NATIVE_LANES) or not _is_lane(high, _MAX_NATIVE_LANES) or low == high:
+        return None
+    if low > high:
+        first, second, low, high = second, first, high, low
+    try:
+        packed = _native_call("ccc_collect_order", 1 << (low - 1) | 1 << (high - 1))
+    except Exception:
+        return None
+    return [first, second] if type(packed) is int and packed == (high << 4 | low) else None
 
 
 def _native_order(done, running):
@@ -127,6 +133,8 @@ def _native_order(done, running):
     if (_native_call is None or type(done) is not set or type(running) is not dict
             or not 2 <= len(done) <= _MAX_NATIVE_LANES):
         return None
+    if len(done) == 2:
+        return _pair_order(done, running)
     lanes = [running.get(fut) for fut in done]
     mask = _lane_mask(lanes, _MAX_NATIVE_LANES)
     if mask is None:
@@ -162,9 +170,8 @@ def _collect(done, running, results, error):
         lane = running.pop(fut)
         exc = fut.exception()
         expected = 1 if exc is None else 2 if error is None else 0
-        action = _native_action(
-            "ccc_collect", expected, int(exc is not None), int(error is not None)
-        )
+        action = _native_action("ccc_collect", expected,
+                                int(exc is not None), int(error is not None))
         if action == 1:
             results[lane] = fut.result()
         elif action == 2:
@@ -212,30 +219,23 @@ def run_ready(deps, accepted, worker, cancel, *, capacity=None, slot=None):
             has_error = error is not None
             cancelled = False if has_error else bool(cancel.is_set())
             expected = 2 if has_error else 1 if cancelled else 0
-            action = _native_action(
-                "ccc_after", expected, int(has_error), int(cancelled)
-            )
+            action = _native_action("ccc_after", expected,
+                                    int(has_error), int(cancelled))
             if action == 2:
                 cancel.set()
-                stopped = True
-                break
-            if action == 1:
+            if action != 0:
                 stopped = True
                 break
         while running:
             done, _ = wait(list(running), return_when=FIRST_COMPLETED)
             error = _collect(done, running, results, error)
     has_error = error is not None
-    terminal_stopped = False
-    unresolved = False
-    if not has_error:
-        terminal_stopped = stopped or bool(cancel.is_set())
-        if not terminal_stopped:
-            unresolved = any(lane not in results for lane in deps)
+    terminal_stopped = not has_error and (stopped or bool(cancel.is_set()))
+    unresolved = (not has_error and not terminal_stopped
+                  and any(lane not in results for lane in deps))
     expected = 3 if has_error else 2 if terminal_stopped else 1 if unresolved else 0
-    action = _native_action(
-        "ccc_end", expected, int(has_error), int(terminal_stopped), int(unresolved)
-    )
+    action = _native_action("ccc_end", expected, int(has_error),
+                            int(terminal_stopped), int(unresolved))
     if action == 3:
         cancel.set()
         assert cancel.is_set()

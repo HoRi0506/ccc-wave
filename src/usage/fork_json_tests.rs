@@ -80,13 +80,18 @@ fn repeated_types_and_completed_aliases_preserve_one_completion() {
     for bytes in [
         br#"{"type":"other","type":"turn.completed","usage":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#.as_slice(),
         br#"{"type":"turn\u002ecompleted","usage":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#,
+        br#"{"ty\u0070e":"turn.completed","usage":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#,
+        br#"{"type":"other","ty\u0070e":"turn.completed","usage":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#,
+        br#"{"ty\u0070e":"other","type":"turn.completed","usage":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#,
+        br#"{"ty\u0070e":"turn.completed","us\u0061ge":{"input_\u0074okens":8,"cached_input_\u0074okens":2,"output_\u0074okens":5}}"#,
     ] {
         expect(bytes, [8, 2, 5]);
         fallback(&[bytes, b"\n".as_slice(), GOOD].concat());
     }
     for bytes in [
         br#"{"type":"turn.completed","usage":{},"usage":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#.as_slice(),
-        br#"{"ty\u0070e":"turn.completed","usage":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#,
+        br#"{"type":"turn.completed","usage":{},"us\u0061ge":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#,
+        br#"{"type":"turn.completed","us\u0061ge":{},"usage":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#,
     ] {
         fallback(bytes);
         fallback(&[bytes, b"\n".as_slice(), GOOD].concat());
