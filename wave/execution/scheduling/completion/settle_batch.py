@@ -11,19 +11,21 @@ def _snapshot(done, running, results):
     if (type(done) is not set or not 1 <= len(done) <= 2
             or type(running) is not dict or type(results) is not dict):
         return None
-    lanes = list(running.values())
-    if not all(type(lane) is int and 1 <= lane <= 8 for lane in lanes):
-        return None
-    if len(set(lanes)) != len(lanes):
-        return None
-    if not all(type(lane) is int and 1 <= lane <= 8 for lane in results):
-        return None
-    if set(lanes).intersection(results):
-        return None
-    if any(type(future) is not Future for future in running):
-        return None
-    if any(type(future) is not Future or future not in running for future in done):
-        return None
+    # Exact types come first: foreign keys and lanes are never hashed or compared.
+    seen = 0
+    for future, lane in running.items():
+        if type(future) is not Future or type(lane) is not int or not 1 <= lane <= 8:
+            return None
+        bit = 1 << lane
+        if seen & bit:
+            return None
+        seen |= bit
+    for lane in results:
+        if type(lane) is not int or not 1 <= lane <= 8 or seen & (1 << lane):
+            return None
+    for future in done:
+        if type(future) is not Future or future not in running:
+            return None
     batch = []
     try:
         for future in done:
@@ -42,7 +44,9 @@ def _snapshot(done, running, results):
     except Exception:
         # Probing never replaces collect: its original errors remain observable there.
         return None
-    return sorted(batch, key=lambda item: item[0])
+    if len(batch) == 2 and batch[0][0] > batch[1][0]:
+        batch.reverse()
+    return batch
 
 
 def _decision(batch, error, native_call):
