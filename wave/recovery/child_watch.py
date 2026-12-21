@@ -64,7 +64,19 @@ def group_exists(group):
 
 
 def outstanding(folder):
-    return bool(remaining(folder)) or any(group_exists(pid) for pid in groups(folder))
+    leases = remaining(folder)
+    pending = bool(leases)
+    live = False if pending else any(group_exists(pid) for pid in groups(folder))
+    # Non-count values retain their original Python truthiness and evaluation order.
+    if type(leases) is not int or not 0 <= leases <= 2 ** 63 - 1:
+        return pending or live
+    expected = int(leases > 0 or live)
+    try:
+        from native_metrics import call
+        result = call("ccc_child_pending", leases, int(live))
+    except Exception:
+        return bool(expected)
+    return bool(result) if type(result) is int and result == expected else bool(expected)
 
 
 def groups(folder):

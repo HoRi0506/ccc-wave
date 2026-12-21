@@ -38,9 +38,22 @@ def lease(folder):
         os.close(fd)
 
 
+def _child_count(width, mask):
+    """Check the optional native count against a Python 3.9 bit sum."""
+    expected = sum((mask >> index) & 1 for index in range(width))
+    try:
+        from native_metrics import call
+        result = call("ccc_child_count", width, mask)
+    except Exception:
+        return expected
+    return result if type(result) is int and result == expected else expected
+
+
 def remaining(folder):
     """Count exclusive leases using mutually compatible shared probes."""
     count = 0
+    width = 0
+    mask = 0
     with os.scandir(folder) as entries:
         for entry in entries:
             if _NAME.fullmatch(entry.name) is None:
@@ -49,12 +62,21 @@ def remaining(folder):
             fd = os.open(path, os.O_RDONLY | _OPEN_FLAGS)
             try:
                 _validate(fd, path)
+                locked = 0
                 try:
                     fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
                 except OSError as error:
                     if error.errno not in (errno.EACCES, errno.EAGAIN):
                         raise
-                    count += 1
+                    locked = 1
             finally:
                 os.close(fd)
+            mask |= locked << width
+            width += 1
+            if width == 32:
+                count += _child_count(width, mask)
+                width = 0
+                mask = 0
+    if width:
+        count += _child_count(width, mask)
     return count

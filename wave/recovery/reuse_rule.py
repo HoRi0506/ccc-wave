@@ -69,6 +69,23 @@ def _partition(rows):
     return by_lane
 
 
+def _native_choice(lane, first_mask, pending, denied, expected):
+    """Return the native decision only when it is an exact int equal to expected.
+
+    The native library is optional, so any failure keeps the Python decision;
+    it can never widen or narrow what Python allows.
+    """
+    try:
+        import native_metrics
+        result = native_metrics.call(
+            "ccc_reuse_lane", lane, first_mask, int(bool(pending)), int(denied))
+    except Exception:
+        return expected
+    if type(result) is int and result == expected:
+        return result
+    return expected
+
+
 def select_lane(rows, groups, *, interrupted=False):
     if not _valid_groups(groups) or type(rows) is not list:
         return None
@@ -87,8 +104,15 @@ def select_lane(rows, groups, *, interrupted=False):
         return None
     waiting = by_lane[other]
     pending = (interrupted and len(waiting)==1 and waiting[0][:4]==['work',other,0,'pending'])
-    if not pending and not _denied(waiting):
-        return None
-    if len(groups) > 1 and lane not in groups[0]:
-        return None
-    return lane
+    if type(interrupted) is not bool:
+        # Truth tests may have side effects: keep the short-circuit order as is.
+        if not pending and not _denied(waiting):
+            return None
+        if len(groups) > 1 and lane not in groups[0]:
+            return None
+        return lane
+    denied = False if pending else _denied(waiting)
+    first_mask = sum(1 << (item - 1) for item in groups[0])
+    in_first = first_mask & (1 << (lane - 1)) != 0
+    expected = lane if (pending or denied) and in_first else 0
+    return _native_choice(lane, first_mask, pending, denied, expected) or None

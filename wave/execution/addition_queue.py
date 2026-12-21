@@ -66,6 +66,28 @@ def can_start(parent, plan, active, rank):
     return slot_decision(rank, occupied, single, collected, stopped)
 
 
+def _handoff_allowed(parent, ticket, head, pending, inherited):
+    """Accept only the front ticket with its current, well-formed generation."""
+    front = pending[:1] == [ticket]
+    valid = same = False
+    if front:
+        from queue_cleanup import candidate
+        generation = candidate(parent, ticket, head, pending)
+        valid = (type(generation) is str
+                 and re.fullmatch('[0-9a-f]{32}', generation) is not None)
+        same = (type(inherited) is tuple and len(inherited) == 2
+                and all(type(value) is str for value in inherited)
+                and inherited == (ticket, generation))
+    expected = int(front and valid and same)
+    # Only flags cross the optional native boundary, never tickets or paths.
+    try:
+        from native_metrics import call
+        code = call('ccc_handoff_guard', int(front), int(valid), int(same))
+    except Exception:
+        return bool(expected)
+    return bool(code) if type(code) is int and code == expected else bool(expected)
+
+
 def attach(parent, child, enqueue, resume=False, watch_id=None, inherited=None):
     from queue_lease import lease
     from extensions import admission
@@ -75,9 +97,8 @@ def attach(parent, child, enqueue, resume=False, watch_id=None, inherited=None):
         count, pending = index(parent)
         require(resume or count + len(pending) < 8, 'extension limit')
         if inherited:
-            from queue_cleanup import candidate
-            require(pending[:1] == [ticket] and inherited == (
-                ticket, candidate(parent, ticket, head, pending)), 'stale queue handoff')
+            require(_handoff_allowed(parent, ticket, head, pending, inherited),
+                    'stale queue handoff')
         guard = lease(parent, ticket, head, pending, resume, watch_id)
     try:
         if resume:

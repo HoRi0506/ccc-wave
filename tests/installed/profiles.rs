@@ -10,6 +10,8 @@ ccc_exit_release\ti>i
 ccc_group_exists\ti>i
 ccc_state\ti>i
 ccc_after\tii>i
+ccc_child_count\tii>i
+ccc_child_pending\tii>i
 ccc_collect\tii>i
 ccc_diagnostic\tii>i
 ccc_effort\tii>i
@@ -30,6 +32,7 @@ ccc_exit_register\tiii>i
 ccc_exit_wait\tiii>i
 ccc_file\tiii>i
 ccc_handoff\tiii>i
+ccc_handoff_guard\tiii>i
 ccc_hit\tiii>i
 ccc_lsp\tiii>i
 ccc_model\tiii>i
@@ -49,6 +52,7 @@ ccc_resume\tiiii>i
 ccc_retry\tiiii>i
 ccc_retryable\tiiii>i
 ccc_reuse\tiiii>i
+ccc_reuse_lane\tiiii>i
 ccc_setup_ready\tiiii>i
 ccc_turn\tiiii>i
 ccc_history\tiiiii>i
@@ -95,6 +99,10 @@ mod tests {
 
     fn fixture(commit: &str) -> String {
         let wire = FIXTURE
+            .replace("ccc_child_count\tii>i\n", "")
+            .replace("ccc_child_pending\tii>i\n", "")
+            .replace("ccc_handoff_guard\tiii>i\n", "")
+            .replace("ccc_reuse_lane\tiiii>i\n", "")
             .replace("ccc_collect_actions\t>i\n", "")
             .replace("ccc_collect_order\ti>i\n", "")
             .replace("ccc_queue_claim\tiii>i\n", "")
@@ -147,7 +155,7 @@ mod tests {
         }
         assert!(validate_prior(&fixture(ABI1_70), ABI1_71).is_err());
         assert!(validate_prior(&fixture(ABI1_71), ABI1_70).is_err());
-        assert_eq!(validate(FIXTURE).unwrap().lines().count(), 82);
+        assert_eq!(validate(FIXTURE).unwrap().lines().count(), 86);
     }
 
     #[test]

@@ -5,15 +5,15 @@ const ABI1: &[(&str, &str)] = &[
     ("i>i", "collect_order exit_release group_exists state"),
     (
         "ii>i",
-        "after collect diagnostic effort gaps interrupt merge_count rank remove rollback",
+        "after child_count child_pending collect diagnostic effort gaps interrupt merge_count rank remove rollback",
     ),
     (
         "iii>i",
-        "apply cache claude_cache connection delivery end env exit_register exit_wait file handoff hit lsp model queue_claim reply_body reply_boundary route runner_status usage_input viewer_busy worker",
+        "apply cache claude_cache connection delivery end env exit_register exit_wait file handoff handoff_guard hit lsp model queue_claim reply_body reply_boundary route runner_status usage_input viewer_busy worker",
     ),
     (
         "iiii>i",
-        "admit child_grace peer queue_recovery resume retry retryable reuse setup_ready turn",
+        "admit child_grace peer queue_recovery resume retry retryable reuse reuse_lane setup_ready turn",
     ),
     (
         "iiiii>i",
@@ -111,21 +111,21 @@ mod tests {
     }
 
     #[test]
-    fn abi1_fixture_has_exactly_82_bindings() {
-        assert_eq!(expected().len(), 82);
+    fn abi1_fixture_has_exactly_86_bindings() {
+        assert_eq!(expected().len(), 86);
         assert_eq!(
             ABI1.iter()
                 .map(|(_, names)| names.split_whitespace().count())
                 .sum::<usize>(),
-            82
+            86
         );
         let names = validate(FIXTURE).unwrap();
-        assert_eq!(names.lines().count(), 82);
+        assert_eq!(names.lines().count(), 86);
         for (wire, name) in FIXTURE.lines().zip(names.lines()) {
             assert_eq!(wire.split_once('\t').unwrap().0, name);
         }
         let reversed = FIXTURE.lines().rev().collect::<Vec<_>>().join("\n");
-        assert_eq!(validate(&reversed).unwrap().lines().count(), 82);
+        assert_eq!(validate(&reversed).unwrap().lines().count(), 86);
     }
 
     #[test]
