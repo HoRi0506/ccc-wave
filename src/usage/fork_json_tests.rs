@@ -88,9 +88,6 @@ fn duplicate_relevant_names_and_escaped_identifiers_request_replay() {
     for bytes in [
         br#"{"type":"other","type":"turn.completed","usage":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#.as_slice(),
         br#"{"type":"turn.completed","usage":{},"usage":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#,
-        br#"{"type":"turn.completed","usage":{"input_tokens":1,"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#,
-        br#"{"type":"turn.completed","usage":{"input_tokens":8,"cached_input_tokens":0,"cached_input_tokens":2,"output_tokens":5}}"#,
-        br#"{"type":"turn.completed","usage":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":0,"output_tokens":5}}"#,
         br#"{"ty\u0070e":"turn.completed","usage":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#,
         br#"{"type":"turn\u002ecompleted","usage":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#,
     ] {

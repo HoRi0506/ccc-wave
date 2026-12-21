@@ -147,13 +147,10 @@ impl<'a> Parser<'a> {
                     return None;
                 }
                 let value = self.value(depth)?;
-                // Reject duplicate relevant names even in unrelated objects.
+                // Reject duplicate type/usage names even in unrelated objects.
                 let bit = match key {
                     b"type" => 1,
                     b"usage" => 2,
-                    b"input_tokens" => 4,
-                    b"cached_input_tokens" => 8,
-                    b"output_tokens" => 16,
                     _ => 0,
                 };
                 if seen & bit != 0 {
@@ -233,6 +230,9 @@ pub(super) fn parse(bytes: &[u8]) -> Option<ForkCounts> {
     result
 }
 
+#[cfg(test)]
+#[path = "fork_duplicates.rs"]
+mod duplicates_tests;
 #[cfg(test)]
 #[path = "fork_escapes_tests.rs"]
 mod escapes_tests;

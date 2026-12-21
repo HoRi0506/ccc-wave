@@ -13,6 +13,15 @@ _GOOD = (b'{"type":"turn.completed","usage":{"input_tokens":10,'
 _COUNTS = (10, 2, 1)
 _META = (b'{"type":"item.completed","item":{"type":"reasoning","id":"rs_1",'
          b'"meta":{"delta":-1,"ratio":1.25,"rate":1e-2,"deep":[-1,[1.25,{"x":1e-2}]]}}}')
+_USAGE = b'{"input_tokens":10,"cached_input_tokens":2,"output_tokens":1}'
+# Name, value in _GOOD, and a replacement that is wrong as the final value.
+_FIELDS = (
+    (b"type", b'"turn.completed"', b'"other"'),
+    (b"usage", _USAGE, b'{}'),
+    (b"input_tokens", b"10", b"1"),
+    (b"cached_input_tokens", b"2", b"11"),
+    (b"output_tokens", b"1", b"-1"),
+)
 
 
 def _require(condition, message):
@@ -48,6 +57,37 @@ def _retry_cases():
         ("trailing invalid line", _GOOD + b"\n{", None),
         ("invalid metadata line", b'{"meta":-}\n' + _GOOD, None),
     )
+
+
+def _repeat(name, good, *values):
+    key = b'"' + name + b'":'
+    return _GOOD.replace(key + good, b",".join(key + value for value in values), 1)
+
+
+def _duplicate_native_cases():
+    for name, good, _ in _FIELDS[2:]:
+        for olds in ((b"0",), (good,), (b"11",), (b"11", b"0")):
+            yield "duplicate {!r} after {!r}".format(name, olds), _repeat(name, good, *olds, good)
+        nested = b',"meta":[{"' + name + b'":0,"' + name + b'":1}]'
+        yield "nested duplicate {!r}".format(name), _turn(b"10", b"2", b"1", nested)
+    yield "all counters duplicated", _GOOD.replace(
+        b'"usage":{', b'"usage":{"output_tokens":0,"cached_input_tokens":11,"input_tokens":1,', 1)
+
+
+def _duplicate_retry_cases():
+    for name, good, bad in _FIELDS[:2]:
+        yield "duplicate {!r} final good".format(name), _repeat(name, good, bad, good), _COUNTS
+        yield "duplicate {!r} final bad".format(name), _repeat(name, good, good, bad), None
+        event = b'{"' + name + b'":0,"' + name + b'":0}\n'
+        yield "duplicate {!r} in unrelated event".format(name), event + _GOOD, _COUNTS
+    for name, good, bad in _FIELDS[2:]:
+        for invalid in (b"-1", b"1.0", b"null"):
+            yield ("duplicate {!r} first {!r}".format(name, invalid),
+                   _repeat(name, good, invalid, good), _COUNTS)
+        # The input and cached replacements leave a final cached > input.
+        for invalid in sorted({b"-1", b"1.0", bad}):
+            yield ("duplicate {!r} final {!r}".format(name, invalid),
+                   _repeat(name, good, good, invalid), None)
 
 
 def _aliases(word):
@@ -94,15 +134,7 @@ def _escape_native_cases():
 
 
 def _escape_retry_cases():
-    usage = b'{"input_tokens":10,"cached_input_tokens":2,"output_tokens":1}'
-    fields = (
-        (b"type", b'"turn.completed"', b'"other"'),
-        (b"usage", usage, b'{}'),
-        (b"input_tokens", b"10", b"1"),
-        (b"cached_input_tokens", b"2", b"11"),
-        (b"output_tokens", b"1", b"-1"),
-    )
-    for name, good, bad in fields:
+    for name, good, bad in _FIELDS:
         aliases = _aliases(name)
         token = b'"' + name + b'":' + good
         for index, alias in enumerate(aliases):
@@ -190,14 +222,12 @@ def verify(native_metrics):
     _require(fork_usage.fork_json is not None, "fork_usage could not import fork_json")
     _require(native_metrics._functions is loaded, "_load did not return the cached dictionary")
     snapshot = dict(loaded)
-    for label, raw in _native_cases():
-        _check(fork_usage, label, raw, _COUNTS, 0)
-    for label, raw, expected in _retry_cases():
-        _check(fork_usage, label, raw, expected, 1)
-    for label, raw in _escape_native_cases():
-        _check(fork_usage, label, raw, _COUNTS, 0)
-    for label, raw, expected in _escape_retry_cases():
-        _check(fork_usage, label, raw, expected, 1)
+    for cases in (_native_cases, _escape_native_cases, _duplicate_native_cases):
+        for label, raw in cases():
+            _check(fork_usage, label, raw, _COUNTS, 0)
+    for cases in (_retry_cases, _escape_retry_cases, _duplicate_retry_cases):
+        for label, raw, expected in cases():
+            _check(fork_usage, label, raw, expected, 1)
     _check_fallback(native_metrics, fork_usage, loaded)
     _require(native_metrics._functions is loaded, "_functions changed during checks")
     _require(loaded.keys() == snapshot.keys()
@@ -209,3 +239,4 @@ def verify(native_metrics):
     _check(fork_usage, "large escaped metadata after restore", _large_escaped_line(), _COUNTS, 0)
     print("PASS: installed fork numbers")
     print("PASS: installed fork escapes")
+    print("PASS: installed fork duplicates")
