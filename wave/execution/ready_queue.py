@@ -122,9 +122,43 @@ def _native_action(name, expected, *flags):
     return action
 
 
+def _native_order(done, running):
+    """Order a batch of 2..8 distinct lanes natively, or None to fall back."""
+    if (_native_call is None or type(done) is not set or type(running) is not dict
+            or not 2 <= len(done) <= _MAX_NATIVE_LANES):
+        return None
+    lanes = [running.get(fut) for fut in done]
+    mask = _lane_mask(lanes, _MAX_NATIVE_LANES)
+    if mask is None:
+        return None
+    by_lane = dict(zip(lanes, done))
+    if len(by_lane) != len(done):
+        return None
+    try:
+        packed = _native_call("ccc_collect_order", mask)
+    except Exception:
+        return None
+    if type(packed) is not int or packed <= 0:
+        return None
+    order, previous = [], 0
+    for _ in lanes:
+        lane = packed & 0xF
+        if lane <= previous or lane not in by_lane:
+            return None
+        order.append(by_lane[lane])
+        previous, packed = lane, packed >> 4
+    return order if packed == 0 else None
+
+
+def _collect_order(done, running):
+    """Return a completion batch in ascending lane order."""
+    order = _native_order(done, running)
+    return sorted(done, key=lambda f: running[f]) if order is None else order
+
+
 def _collect(done, running, results, error):
     """Consume a whole completion batch. Return the first observed error."""
-    for fut in sorted(done, key=lambda f: running[f]):
+    for fut in _collect_order(done, running):
         lane = running.pop(fut)
         exc = fut.exception()
         expected = 1 if exc is None else 2 if error is None else 0

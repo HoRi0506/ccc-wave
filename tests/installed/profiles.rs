@@ -4,6 +4,7 @@ pub(crate) mod prior_abi;
 #[cfg(test)]
 pub(super) const FIXTURE: &str = "\
 ccc_version\t>i
+ccc_collect_order\ti>i
 ccc_exit_release\ti>i
 ccc_group_exists\ti>i
 ccc_state\ti>i
@@ -86,6 +87,7 @@ mod tests {
 
     fn fixture(commit: &str) -> String {
         let wire = FIXTURE
+            .replace("ccc_collect_order\ti>i\n", "")
             .replace("ccc_reply_thread\tbi>i\n", "")
             .replace("ccc_turn_positions\tbi>i\n", "");
         if commit == ABI1_70 {
@@ -127,7 +129,7 @@ mod tests {
         }
         assert!(validate_prior(&fixture(ABI1_70), ABI1_71).is_err());
         assert!(validate_prior(&fixture(ABI1_71), ABI1_70).is_err());
-        assert_eq!(validate(FIXTURE).unwrap().lines().count(), 73);
+        assert_eq!(validate(FIXTURE).unwrap().lines().count(), 74);
     }
 
     #[test]

@@ -1,23 +1,18 @@
 const GOOD: &[u8] = br#"{"type":"turn.completed","usage":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#;
 const COUNTS: &str = r#""input_tokens":8,"cached_input_tokens":2,"output_tokens":5"#;
-
 fn expect(bytes: &[u8], expected: [i64; 3]) {
     let counts = super::parse(bytes).expect("supported duplicate counters");
     assert_eq!([counts.input, counts.cached, counts.output], expected);
 }
-
 fn fallback(bytes: &[u8]) {
     assert!(super::parse(bytes).is_none());
 }
-
 fn with_good(line: &[u8]) -> Vec<u8> {
     [line, b"\n".as_slice(), GOOD].concat()
 }
-
 fn completed(fields: &str) -> String {
     format!("{{\"type\":\"turn.completed\",\"usage\":{{{fields}}}}}")
 }
-
 #[test]
 fn duplicate_counter_samples_use_last_value_but_still_require_one_completion() {
     for bytes in [
@@ -29,7 +24,6 @@ fn duplicate_counter_samples_use_last_value_but_still_require_one_completion() {
         fallback(&with_good(bytes));
     }
 }
-
 #[test]
 fn repeated_counters_validate_only_the_final_ratio() {
     let bytes = completed(concat!(
@@ -53,7 +47,6 @@ fn repeated_counters_validate_only_the_final_ratio() {
     expect(bytes.as_bytes(), [maximum; 3]);
     fallback(completed(r#""input_tokens":1,"input_tokens":8,"output_tokens":5"#).as_bytes());
 }
-
 #[test]
 fn unsupported_values_cannot_be_hidden_before_or_after_valid_duplicates() {
     for (key, valid) in [
@@ -86,7 +79,6 @@ fn unsupported_values_cannot_be_hidden_before_or_after_valid_duplicates() {
         }
     }
 }
-
 #[test]
 fn nested_and_unrelated_objects_apply_the_same_counter_rules() {
     for line in [
@@ -110,7 +102,6 @@ fn nested_and_unrelated_objects_apply_the_same_counter_rules() {
     let bytes = completed(&format!("{COUNTS},\"extra\":{line}"));
     fallback(bytes.as_bytes());
 }
-
 #[test]
 fn escaped_counter_aliases_still_request_replay_in_either_order() {
     for (key, alias, value) in [
@@ -126,11 +117,9 @@ fn escaped_counter_aliases_still_request_replay_in_either_order() {
         }
     }
 }
-
 #[test]
-fn counter_overwrites_do_not_relax_type_or_usage_duplicates() {
+fn counter_overwrites_do_not_relax_usage_duplicates_or_escaped_keys() {
     for fields in [
-        r#""type":"other","type":"turn.completed""#,
         r#""usage":{},"usage":{}"#,
         r#""ty\u0070e":"other""#,
         r#""us\u0061ge":{}"#,
@@ -139,5 +128,55 @@ fn counter_overwrites_do_not_relax_type_or_usage_duplicates() {
         fallback(&with_good(line.as_bytes()));
         let bytes = completed(&format!("{COUNTS},\"extra\":{line}"));
         fallback(bytes.as_bytes());
+    }
+    let line = r#"{"input_tokens":1,"input_tokens":8,"type":"other","type":"turn.completed"}"#;
+    fallback(&with_good(line.as_bytes()));
+    let bytes = completed(&format!("{COUNTS},\"extra\":{line}"));
+    expect(bytes.as_bytes(), [8, 2, 5]);
+}
+#[test]
+fn repeated_types_apply_only_the_last_value_in_either_order() {
+    let values = [
+        (r#""other""#, false),
+        (r#""turn.completed""#, true),
+        (r#""turn\u002ecompleted""#, true),
+        (r#""other\u0021""#, false),
+        ("null", false),
+        ("true", false),
+        ("false", false),
+        ("0", false),
+        ("[]", false),
+        ("{}", false),
+    ];
+    for (first, _) in values {
+        for (last, is_completed) in values {
+            let line = format!("{{\"type\":{first},\"type\":{last},\"usage\":{{{COUNTS}}}}}");
+            if is_completed {
+                expect(line.as_bytes(), [8, 2, 5]);
+                fallback(&with_good(line.as_bytes()));
+            } else {
+                fallback(line.as_bytes());
+                expect(&with_good(line.as_bytes()), [8, 2, 5]);
+            }
+            let nested = format!(r#"{{"nested":{line}}}"#);
+            expect(&with_good(nested.as_bytes()), [8, 2, 5]);
+            let missing = format!(r#"{{"type":{first},"type":{last}}}"#);
+            fallback(missing.as_bytes());
+            if is_completed {
+                fallback(&with_good(missing.as_bytes()));
+            } else {
+                expect(&with_good(missing.as_bytes()), [8, 2, 5]);
+            }
+        }
+    }
+}
+#[test]
+fn type_overwrites_do_not_hide_malformed_values() {
+    for bad in ["tru", "[1,]", r#""bad\q""#] {
+        for (first, last) in [(bad, r#""turn.completed""#), (r#""turn.completed""#, bad)] {
+            let line = format!("{{\"type\":{first},\"type\":{last},\"usage\":{{{COUNTS}}}}}");
+            fallback(line.as_bytes());
+            fallback(&with_good(line.as_bytes()));
+        }
     }
 }

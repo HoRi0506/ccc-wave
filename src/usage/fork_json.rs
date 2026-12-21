@@ -5,6 +5,8 @@ use fork_numbers::Number;
 mod fork_escapes;
 #[path = "fork_numbers.rs"]
 mod fork_numbers;
+#[path = "fork_string_scan.rs"]
+mod fork_string_scan;
 
 // Unsupported input always requests full Python replay. No JSON tree is retained.
 enum Value<'a> {
@@ -48,6 +50,7 @@ impl<'a> Parser<'a> {
         let start = self.pos;
         let mut escaped = false;
         loop {
+            self.pos = fork_string_scan::plain_end(self.bytes, self.pos);
             let byte = *self.bytes.get(self.pos)?;
             self.pos += 1;
             match byte {
@@ -128,7 +131,7 @@ impl<'a> Parser<'a> {
     fn object(&mut self, depth: usize) -> Option<Value<'a>> {
         self.pos += 1;
         self.space();
-        let mut seen = 0u8;
+        let mut seen_usage = false;
         let (mut completed, mut usage, mut input, mut cached, mut output) =
             (false, None, None, None, None);
         if !self.take(b'}') {
@@ -147,22 +150,20 @@ impl<'a> Parser<'a> {
                     return None;
                 }
                 let value = self.value(depth)?;
-                // Reject duplicate type/usage names even in unrelated objects.
-                let bit = match key {
-                    b"type" => 1,
-                    b"usage" => 2,
-                    _ => 0,
-                };
-                if seen & bit != 0 {
-                    return None;
+                // Reject duplicate usage names even in unrelated objects.
+                if key == b"usage" {
+                    if seen_usage {
+                        return None;
+                    }
+                    seen_usage = true;
                 }
-                seen |= bit;
                 match (key, value) {
-                    (b"type", Value::Text(text)) => completed = text == b"turn.completed",
-                    (b"type", Value::Escaped(raw)) => {
-                        if fork_escapes::decodes_to(raw, b"turn.completed") {
-                            return None;
-                        }
+                    (b"type", value) => {
+                        completed = match value {
+                            Value::Text(text) => text == b"turn.completed",
+                            Value::Escaped(raw) => fork_escapes::decodes_to(raw, b"turn.completed"),
+                            _ => false,
+                        };
                     }
                     (b"usage", Value::Object { counts, .. }) => usage = counts,
                     (b"input_tokens", Value::Number(n)) => input = Some(n),

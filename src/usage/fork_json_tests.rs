@@ -1,21 +1,16 @@
 use super::super::{ForkCounts, ccc_fork_json};
-
 const GOOD: &[u8] = br#"{"type":"turn.completed","usage":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#;
-
 fn call(bytes: &[u8]) -> ForkCounts {
     // SAFETY: This slice remains readable and unchanged throughout the call.
     unsafe { ccc_fork_json(bytes.len() as i64, bytes.as_ptr()) }
 }
-
 fn expect(bytes: &[u8], expected: [i64; 3]) {
     let counts = call(bytes);
     assert_eq!([counts.input, counts.cached, counts.output], expected);
 }
-
 fn fallback(bytes: &[u8]) {
     expect(bytes, [-1; 3]);
 }
-
 #[test]
 fn realistic_escaped_items_and_reordered_fields() {
     let bytes = br#"{"type":"item.completed","item":{"type":"agent_message","text":"He said \"go\"; C:\\tmp\n\uD83D\uDE00","nested":[true,false,null,{"quoted":"\"type\":\"turn.completed\""}]}}
@@ -28,7 +23,6 @@ fn realistic_escaped_items_and_reordered_fields() {
     bytes.extend_from_slice(b"\r\n \t\n");
     expect(&bytes, [8, 2, 5]);
 }
-
 #[test]
 fn requires_one_top_level_completion_with_valid_usage() {
     for bytes in [
@@ -55,7 +49,6 @@ fn requires_one_top_level_completion_with_valid_usage() {
         [0, 0, 0],
     );
 }
-
 #[test]
 fn validates_every_line_and_every_trailing_field() {
     for tail in [
@@ -82,28 +75,26 @@ fn validates_every_line_and_every_trailing_field() {
     fallback(br#"{"ignored":"unterminated}"#);
     fallback(br#"{"ignored":"\u12Q4"}"#);
 }
-
 #[test]
-fn duplicate_relevant_names_and_escaped_identifiers_request_replay() {
+fn repeated_types_and_completed_aliases_preserve_one_completion() {
     for bytes in [
         br#"{"type":"other","type":"turn.completed","usage":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#.as_slice(),
-        br#"{"type":"turn.completed","usage":{},"usage":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#,
-        br#"{"ty\u0070e":"turn.completed","usage":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#,
         br#"{"type":"turn\u002ecompleted","usage":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#,
     ] {
-        fallback(bytes);
-        let mut combined = bytes.to_vec();
-        combined.push(b'\n');
-        combined.extend_from_slice(GOOD);
-        fallback(&combined);
+        expect(bytes, [8, 2, 5]);
+        fallback(&[bytes, b"\n".as_slice(), GOOD].concat());
     }
-    let mut unrelated = br#"{"x":1,"x":2}
-"#
-    .to_vec();
+    for bytes in [
+        br#"{"type":"turn.completed","usage":{},"usage":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#.as_slice(),
+        br#"{"ty\u0070e":"turn.completed","usage":{"input_tokens":8,"cached_input_tokens":2,"output_tokens":5}}"#,
+    ] {
+        fallback(bytes);
+        fallback(&[bytes, b"\n".as_slice(), GOOD].concat());
+    }
+    let mut unrelated = b"{\"x\":1,\"x\":2}\n".to_vec();
     unrelated.extend_from_slice(GOOD);
     expect(&unrelated, [8, 2, 5]);
 }
-
 #[test]
 fn only_supported_exact_integer_counts_are_accepted() {
     for number in [
@@ -120,44 +111,29 @@ fn only_supported_exact_integer_counts_are_accepted() {
         "Infinity",
         "-Infinity",
     ] {
-        let bytes = format!(
-            "{{\"type\":\"turn.completed\",\"usage\":{{\"input_tokens\":{number},\"cached_input_tokens\":0,\"output_tokens\":5}}}}"
-        );
-        fallback(bytes.as_bytes());
+        fallback(usage([number, "0", "5"]).as_bytes());
     }
-    expect(
-        br#"{"type":"turn.completed","usage":{"input_tokens":9223372036854775807,"cached_input_tokens":9223372036854775807,"output_tokens":9223372036854775807}}"#,
-        [i64::MAX; 3],
-    );
+    let maximum = i64::MAX.to_string();
+    expect(usage([&maximum; 3]).as_bytes(), [i64::MAX; 3]);
 }
-
 #[test]
 fn nesting_is_bounded_and_nested_events_are_ignored() {
     for (depth, accepted) in [(8, true), (70, false)] {
-        let mut bytes = format!("{}null{}\n", "[".repeat(depth), "]".repeat(depth)).into_bytes();
-        bytes.extend_from_slice(GOOD);
-        if accepted {
-            expect(&bytes, [8, 2, 5]);
-        } else {
-            fallback(&bytes);
-        }
-        let mut bytes =
-            format!("{}null{}\n", "{\"x\":".repeat(depth), "}".repeat(depth)).into_bytes();
-        bytes.extend_from_slice(GOOD);
-        if accepted {
-            expect(&bytes, [8, 2, 5]);
-        } else {
-            fallback(&bytes);
+        for (open, close) in [("[", "]"), (r#"{"x":"#, "}")] {
+            let line = format!("{}null{}\n", open.repeat(depth), close.repeat(depth));
+            let mut bytes = line.into_bytes();
+            bytes.extend_from_slice(GOOD);
+            if accepted {
+                expect(&bytes, [8, 2, 5]);
+            } else {
+                fallback(&bytes);
+            }
         }
     }
 }
-
 #[test]
 fn ffi_guards_and_inclusive_size_limit() {
-    assert_eq!(
-        std::mem::size_of::<ForkCounts>(),
-        3 * std::mem::size_of::<i64>()
-    );
+    assert_eq!(std::mem::size_of::<ForkCounts>(), 24);
     assert_eq!(std::mem::offset_of!(ForkCounts, input), 0);
     assert_eq!(std::mem::offset_of!(ForkCounts, cached), 8);
     assert_eq!(std::mem::offset_of!(ForkCounts, output), 16);
@@ -177,17 +153,14 @@ fn ffi_guards_and_inclusive_size_limit() {
     maximum.push(b' ');
     fallback(&maximum);
 }
-
 fn before_good(line: &str) -> Vec<u8> {
     [line.as_bytes(), b"\n".as_slice(), GOOD].concat()
 }
-
 fn usage([input, cached, output]: [&str; 3]) -> String {
     format!(
         "{{\"type\":\"turn.completed\",\"usage\":{{\"input_tokens\":{input},\"cached_input_tokens\":{cached},\"output_tokens\":{output}}}}}"
     )
 }
-
 #[test]
 fn unrelated_signed_fraction_and_exponent_numbers_stay_native() {
     for n in ["-1", "-0", "1.5", "1e-2", "-0.0E+0", "12E3", "-12e+3"] {
@@ -199,7 +172,6 @@ fn unrelated_signed_fraction_and_exponent_numbers_stay_native() {
         expect(inline.as_bytes(), [8, 2, 5]);
     }
 }
-
 #[test]
 fn malformed_or_oversized_numbers_request_replay() {
     let reject = |n: &str| {
@@ -229,7 +201,6 @@ fn malformed_or_oversized_numbers_request_replay() {
         }
     }
 }
-
 #[test]
 fn counters_reject_non_count_numbers_in_every_position() {
     for position in 0..3 {

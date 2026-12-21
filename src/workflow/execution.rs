@@ -1,3 +1,6 @@
+#[path = "collect_order.rs"]
+mod collect_order;
+
 fn valid_flags(values: &[i64]) -> bool {
     values.iter().all(|value| (0..=1).contains(value))
 }

@@ -86,13 +86,13 @@ fn reserved_key_aliases_fall_back() {
 }
 
 #[test]
-fn completed_value_aliases_fall_back() {
+fn completed_value_aliases_are_recognized() {
     for value in aliases("turn.completed") {
         assert_eq!(counts(&with_type(&value)), None, "{value}");
         let nested = completed(&format!(r#","meta":{{"type":"{value}"}}"#));
-        assert_eq!(counts(&nested), None, "{value}");
+        assert_eq!(counts(&nested), OK, "{value}");
         let event = format!(r#"{{"type":"{value}","usage":{USAGE}}}"#);
-        assert_eq!(counts(&event), None, "{value}");
+        assert_eq!(counts(&event), OK, "{value}");
     }
 }
 

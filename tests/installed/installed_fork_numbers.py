@@ -14,6 +14,7 @@ _COUNTS = (10, 2, 1)
 _META = (b'{"type":"item.completed","item":{"type":"reasoning","id":"rs_1",'
          b'"meta":{"delta":-1,"ratio":1.25,"rate":1e-2,"deep":[-1,[1.25,{"x":1e-2}]]}}}')
 _USAGE = b'{"input_tokens":10,"cached_input_tokens":2,"output_tokens":1}'
+_TYPE_ALIAS = b'"turn\\u002ecompleted"'
 # Name, value in _GOOD, and a replacement that is wrong as the final value.
 _FIELDS = (
     (b"type", b'"turn.completed"', b'"other"'),
@@ -72,14 +73,24 @@ def _duplicate_native_cases():
         yield "nested duplicate {!r}".format(name), _turn(b"10", b"2", b"1", nested)
     yield "all counters duplicated", _GOOD.replace(
         b'"usage":{', b'"usage":{"output_tokens":0,"cached_input_tokens":11,"input_tokens":1,', 1)
+    name, good, bad = _FIELDS[0]
+    for last in (good, _TYPE_ALIAS):
+        for first in (bad, b"null", good, _TYPE_ALIAS):
+            yield "type {!r} then {!r}".format(first, last), _repeat(name, good, first, last)
+    nested = b',"meta":[{"type":' + bad + b',"type":' + _TYPE_ALIAS + b'}]'
+    yield "nested duplicate type", _turn(b"10", b"2", b"1", nested)
+    for event in (b'{"type":0,"type":0}\n', b'{"type":' + good + b',"type":' + bad + b'}\n'):
+        yield "duplicate type in unrelated event {!r}".format(event), event + _GOOD
 
 
 def _duplicate_retry_cases():
-    for name, good, bad in _FIELDS[:2]:
-        yield "duplicate {!r} final good".format(name), _repeat(name, good, bad, good), _COUNTS
-        yield "duplicate {!r} final bad".format(name), _repeat(name, good, good, bad), None
-        event = b'{"' + name + b'":0,"' + name + b'":0}\n'
-        yield "duplicate {!r} in unrelated event".format(name), event + _GOOD, _COUNTS
+    name, good, bad = _FIELDS[1]
+    yield "duplicate usage final good", _repeat(name, good, bad, good), _COUNTS
+    yield "duplicate usage final bad", _repeat(name, good, good, bad), None
+    yield "duplicate usage in unrelated event", b'{"usage":0,"usage":0}\n' + _GOOD, _COUNTS
+    name, good, bad = _FIELDS[0]
+    for first, last in ((good, bad), (_TYPE_ALIAS, bad), (good, b"null"), (_TYPE_ALIAS, b"null")):
+        yield "type {!r} then {!r}".format(first, last), _repeat(name, good, first, last), None
     for name, good, bad in _FIELDS[2:]:
         for invalid in (b"-1", b"1.0", b"null"):
             yield ("duplicate {!r} first {!r}".format(name, invalid),
@@ -91,22 +102,23 @@ def _duplicate_retry_cases():
 
 
 def _aliases(word):
-    text = word.decode("ascii")
-    variants = ["".join("\\u{:04x}".format(ord(char)) for char in text),
-                "".join("\\u{:04X}".format(ord(char)) for char in text)]
-    for index, char in enumerate(text):
-        variants.append(text[:index] + "\\u{:04x}".format(ord(char)) + text[index + 1:])
-    return tuple(value.encode("ascii") for value in variants)
+    lower = [b"\\u%04x" % code for code in word]
+    variants = [b"".join(lower), b"".join(b"\\u%04X" % code for code in word)]
+    return tuple(variants + [word[:i] + code + word[i + 1:] for i, code in enumerate(lower)])
 
 
-def _large_escaped_line():
+def _large_cases():
     tail = (b',"meta\\u0064ata":{"text":"' + b"x" * 32768
             + "한글😀".encode("utf-8")
             + b'\\ud83d\\ude00\\ud800\\\\end","a\\u0062":1}')
     raw = _turn(b"10", b"2", b"1", tail)
-    _require(len(raw) >= 32768 and b"\n" not in raw,
-             "large escaped fixture must be a single line of at least 32768 bytes")
-    return raw
+    mixed = raw.replace(b'"turn.completed"', b'"other","type":' + _TYPE_ALIAS, 1)
+    _require(mixed.count(_TYPE_ALIAS) == 1, "large duplicate type fixture lacks its alias")
+    for line in (raw, mixed):
+        _require(len(line) >= 32768 and b"\n" not in line,
+                 "large escaped fixture must be a single line of at least 32768 bytes")
+    return (("large unrelated escaped metadata", raw),
+            ("large duplicate type with escaped completion", mixed))
 
 
 def _escape_native_cases():
@@ -128,9 +140,13 @@ def _escape_native_cases():
         event = b'{"type":"' + escaped + b'"}'
         yield label + " type before", event + b"\n" + _GOOD
         yield label + " type after", _GOOD + b"\n" + event + b"\n"
+    for index, alias in enumerate(_aliases(b"turn.completed")):
+        yield "completed value alias {}".format(index), _GOOD.replace(b"turn.completed", alias, 1)
+        nested = b',"meta":{"type":"' + alias + b'"}'
+        yield "nested completed value alias {}".format(index), _turn(b"10", b"2", b"1", nested)
     yield "unrelated escaped value", _turn(
         b"10", b"2", b"1", b',"ta\\u0067":"turn\\u002ecompleted"')
-    yield "large unrelated escaped metadata", _large_escaped_line()
+    yield from _large_cases()
 
 
 def _escape_retry_cases():
@@ -138,9 +154,8 @@ def _escape_retry_cases():
         aliases = _aliases(name)
         token = b'"' + name + b'":' + good
         for index, alias in enumerate(aliases):
-            replacement = b'"' + alias + b'":' + good
             yield ("reserved {} alias {}".format(name.decode("ascii"), index),
-                   _GOOD.replace(token, replacement, 1), _COUNTS)
+                   _GOOD.replace(token, b'"' + alias + b'":' + good, 1), _COUNTS)
         nested = b',"meta":{"' + aliases[0] + b'":0}'
         yield ("nested reserved alias {!r}".format(name),
                _turn(b"10", b"2", b"1", nested), _COUNTS)
@@ -152,12 +167,6 @@ def _escape_retry_cases():
                 replacement = b'"' + first + b'":' + left + b',"' + second + b'":' + right
                 label = "duplicate alias {!r} order {} final {!r}".format(name, order, right)
                 yield label, _GOOD.replace(token, replacement, 1), expected
-    for index, alias in enumerate(_aliases(b"turn.completed")):
-        yield ("completed value alias {}".format(index),
-               _GOOD.replace(b"turn.completed", alias, 1), _COUNTS)
-        nested = b',"meta":{"type":"' + alias + b'"}'
-        yield ("nested completed value alias {}".format(index),
-               _turn(b"10", b"2", b"1", nested), _COUNTS)
     for escaped in (b"ty\\u007", b"ty\\u00zze", b"ty\\qe", b"ty\\U0079", b"ty\\x41"):
         yield ("malformed escaped key {!r}".format(escaped),
                _turn(b"10", b"2", b"1", b',"' + escaped + b'":0'), None)
@@ -200,9 +209,8 @@ def _check_fallback(native_metrics, fork_usage, loaded):
              "reduced function copy is wrong")
     with mock.patch.object(native_metrics, "_functions", reduced):
         _require(native_metrics._load() is reduced, "patched _functions was not used by _load")
-        _check(fork_usage, "fallback without ccc_fork_json", _GOOD, _COUNTS, 1)
-        _check(fork_usage, "large escaped fallback without ccc_fork_json",
-               _large_escaped_line(), _COUNTS, 1)
+        for label, raw in (("fallback", _GOOD),) + _large_cases():
+            _check(fork_usage, label + " without ccc_fork_json", raw, _COUNTS, 1)
         _require(native_metrics._functions is reduced and native_metrics._load() is reduced,
                  "fallback checks changed the reduced cached dictionary")
     _require(native_metrics._functions is stored, "_functions was not restored after fallback")
@@ -234,9 +242,8 @@ def verify(native_metrics):
              and all(loaded[name] is function for name, function in snapshot.items()),
              "loaded native functions changed during checks")
     _require(loaded.get("ccc_fork_json") is native, "ccc_fork_json identity changed")
-    label, raw = _native_cases()[0]
-    _check(fork_usage, label + " after restore", raw, _COUNTS, 0)
-    _check(fork_usage, "large escaped metadata after restore", _large_escaped_line(), _COUNTS, 0)
+    for label, raw in _native_cases()[:1] + _large_cases():
+        _check(fork_usage, label + " after restore", raw, _COUNTS, 0)
     print("PASS: installed fork numbers")
     print("PASS: installed fork escapes")
     print("PASS: installed fork duplicates")

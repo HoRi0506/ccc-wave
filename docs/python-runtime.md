@@ -238,15 +238,15 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 - [설치본 검사](../tests/installed/installed_fork_numbers.py)는 실제 Rust 함수 사용과 Python 대체 처리의 횟수 및 결과를 확인한다.
 
 - [대형 응답 재검사](../wave/usage/fork_usage.py)는 일반 bytes 입력에서 32KiB 이상인 행을 복사하지 않고 원본을 참조해 UTF-8로 해석한다. 이전 행에서 읽은 객체는 다음 행을 해석하기 전에 해제한다.
-- [Rust 문자열 판정](../src/usage/fork_escapes.rs)은 이스케이프된 키와 이벤트 종류를 사용량 예약어와 비교한다. 예약어로 해석될 가능성이 있는 입력은 Python이 다시 확인한다.
+- [Rust 문자열 판정](../src/usage/fork_escapes.rs)은 이스케이프된 키와 이벤트 종류를 사용량 예약어와 비교한다. 이스케이프된 예약어 키는 Python이 다시 확인한다.
 - [설치본 검사](../tests/installed/installed_fork_numbers.py)는 긴 응답과 이스케이프된 문자열에 대해 Rust 처리 결과와 Python 재검사 횟수를 대조한다.
 
-- [중복 수치](../src/usage/fork_json.rs)는 일반 키의 값이 모두 지원하는 정수이면 마지막 값을 쓴다. 중복된 `type`·`usage`, 이스케이프된 예약어와 잘못된 수치는 여전히 Python에서 확인한다. [설치본 검사](../tests/installed/installed_fork_numbers.py)는 결과와 재검사 횟수를 함께 검사한다.
+- [중복 수치](../src/usage/fork_json.rs)는 일반 키의 값이 모두 지원하는 정수이면 마지막 값을 쓴다. 중복된 `usage`, 이스케이프된 예약어 키와 잘못된 수치는 여전히 Python에서 확인한다. [설치본 검사](../tests/installed/installed_fork_numbers.py)는 결과와 재검사 횟수를 함께 검사한다.
 - [복구 후보 선택](../wave/recovery/recovery_target.py)은 명시한 토큰과 일치하는 위치를 최대 8개 후보에서 [Rust](../src/workflow/recovery.rs)로 판정한다. 입력 검증과 실행 중인 후보 제외는 Python에 남는다. 표시용 선택은 실행 권한을 부여하지 않는다.
 
 ## 남은 Python 경로
 
-이번 전환 직전 소스 기준으로 `wave`에는 Python 215개 파일이 있고, 이 중 47개가 `native_metrics`를 직접 언급한다. 간접 호출과 예외 처리가 있어 파일 수로 전환율을 계산하지 않는다. `tools`의 27개 파일은 패키징과 분석 등 개발 도구로 별도 집계한다.
+이번 전환 직전 소스 기준으로 `wave`에는 Python 215개 파일이 있고, 이 중 48개가 `native_metrics`를 직접 언급한다. 간접 호출과 예외 처리가 있어 파일 수로 전환율을 계산하지 않는다. `tools`의 27개 파일은 패키징과 분석 등 개발 도구로 별도 집계한다.
 
 | 경로 | Python 파일 | 다음 판단 기준 |
 | --- | ---: | --- |
@@ -255,8 +255,14 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 | 복구 | 24 | 활성 작업 제외, 모호한 후보 거부 |
 | 그 외 | 114 | 계획·상황판·저장 등 기능별 호출 빈도와 부작용 |
 
+## 결과 회수와 이벤트 처리
+
+- [동시 완료 순서](../src/workflow/collect_order.rs)는 완료한 작업 번호를 오름차순으로 반환한다. [실행 대기열](../wave/execution/ready_queue.py)은 한 작업만 완료됐을 때는 이 함수를 호출하지 않는다. 여러 작업이 완료됐을 때는 번호의 누락·중복과 순서를 확인하고, 함수가 없거나 결과가 잘못되면 Python 정렬을 사용한다. 첫 실패를 보존하고 실행 중인 작업을 회수한 뒤 취소보다 실패를 먼저 보고한다.
+- [이벤트 종류](../src/usage/fork_json.rs)는 일반 `type` 키가 중복되면 마지막 값을 적용한다. 이스케이프된 `turn.completed` 값도 판별한다. 이스케이프된 예약어 **키**, 중복 `usage`와 복수 완료 등은 전체 Python 재검사를 유지한다.
+- [긴 문자열 검사](../src/usage/fork_string_scan.rs)는 긴 일반 구간을 묶어서 읽고 따옴표, 역슬래시, 제어 문자와 마지막 조각은 기존 문법에 따라 처리한다.
+
 ## 다음 전환 순서
 
-1. 실행 결과를 회수하는 순서와 오류 전파를 Python 기준으로 고정한다.
-2. 재검사가 발생한 입력에서 중복 이벤트 종류 및 예약어 별칭을 분리해 측정한다.
-3. 긴 응답에서 실제 재검사 비용이 큰 경로부터 전환한다.
+1. 동시 완료 결과를 정렬하고 처리하는 과정의 Python과 Rust 간 호출 비용을 줄인다.
+2. 이스케이프된 예약어 키와 일반 키가 섞인 경우의 마지막 값 처리 및 오류 검사를 대조한다.
+3. 실제 긴 응답의 재검사 빈도와 메모리를 측정해 전환 우선순위를 갱신한다.
