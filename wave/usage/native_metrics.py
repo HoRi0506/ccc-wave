@@ -47,7 +47,7 @@ _OPTIONAL_SCALAR_ARITY = {
     **dict.fromkeys(("ccc_exit_release", "ccc_group_exists", "ccc_collect_order"), 1),
     **dict.fromkeys(("ccc_child_grace", "ccc_queue_recovery", "ccc_reuse_lane", "ccc_setup_ready"), 4),
     **dict.fromkeys(("ccc_setup_checks", "ccc_poll_event", "ccc_queue_slot", "ccc_ticket_position", "ccc_ready_pick", "ccc_recovery_gate"), 5),
-    **dict.fromkeys(("ccc_claude_cache", "ccc_handoff", "ccc_handoff_guard", "ccc_exit_register", "ccc_restore_guard",
+    **dict.fromkeys(("ccc_claude_cache", "ccc_cleanup_mask", "ccc_handoff", "ccc_handoff_guard", "ccc_exit_register", "ccc_restore_guard",
         "ccc_exit_wait", "ccc_viewer_busy", "ccc_usage_input", "ccc_hit", "ccc_runner_status", "ccc_queue_claim", "ccc_registration"), 3),
 }
 _UNLOADED = object()

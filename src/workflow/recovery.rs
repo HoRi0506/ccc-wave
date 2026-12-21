@@ -1,3 +1,5 @@
+#[path = "cleanup_selection.rs"]
+mod cleanup_selection;
 #[path = "queue_ownership.rs"]
 mod queue_ownership;
 #[path = "queue_recovery.rs"]

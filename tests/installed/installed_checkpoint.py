@@ -25,8 +25,28 @@ def child(home, phase, args):
     setup(home)
     import controller, flow, peers, cgo_peer
     event = peers.Peers.event
+    save = peers.save
+    receipt_path = None
+
+    def interrupt_receipt(path):
+        (home/'receipt-interrupt.json').write_text(
+            json.dumps(dict(phase=phase,receipt=str(path))))
+        os.kill(os.getpid(),signal.SIGKILL)
+        signal.pause()
+
+    def save_receipt(path, obj):
+        target = receipt_path is not None and Path(path)==receipt_path
+        if target and phase=='before_receipt':
+            interrupt_receipt(path)
+        result = save(path,obj)
+        if target and phase=='after_receipt':
+            interrupt_receipt(path)
+        return result
 
     def interrupt(self, stage, status, lane=0, role=None):
+        nonlocal receipt_path
+        if stage=='review' and status=='running':
+            receipt_path = self.folder/'review-1.json'
         if phase=='saved' and stage=='review' and status=='verified':
             os.kill(os.getpid(),signal.SIGKILL)
             signal.pause()
@@ -48,7 +68,7 @@ def child(home, phase, args):
         return ordinal
 
     with patch.object(flow,'images',return_value=[]),patch.object(cgo_peer,'invoke',invoke), \
-            patch.object(peers.Peers,'event',interrupt):
+            patch.object(peers.Peers,'event',interrupt),patch.object(peers,'save',save_receipt):
         result = controller.dispatch(args,watch_id=os.environ['CCC_QUEUE_WATCH'])
         if phase=='integration':
             flow.integrate(Path(result['run']),result['head'],result['result_hash'])
@@ -102,13 +122,25 @@ def exercise(home, binary, phase):
                 patch.object(cgo_peer,'invoke',side_effect=AssertionError('unexpected provider')):
             code = controller.main(['watch-assigned',*args('extra')])
             result = json.loads(output.getvalue())
+            if phase in ('before_receipt','after_receipt'):
+                receipt_path = parent/'addition-1/review-1.json'
+                marker = load(home/'receipt-interrupt.json')
+                assert marker==dict(phase=phase,receipt=str(receipt_path)), marker
+                if phase=='before_receipt':
+                    assert not receipt_path.exists()
+                else:
+                    receipt = load(receipt_path)
+                    assert receipt['role']==load(receipt_path.parent/'plan.json')['roles'][0][1]
+                    session = load(receipt_path.parent/'sessions'/receipt['session'])
+                    assert session==dict(stage='review',lane=1), session
+                    assert receipt['reply']==dict(verdict='pass',findings=[]), receipt
             command = ['resume-addition',str(parent),root['head']]
             if phase=='integration':
                 assert code==1
                 result = controller.dispatch(command)
-            elif phase in ('changed','wrong_owner','uncertain'):
+            elif phase in ('changed','wrong_owner','uncertain','before_receipt'):
                 assert code==1 and result['state']=='anchor', result
-                if phase == 'uncertain':
+                if phase in ('uncertain','before_receipt'):
                     assert 'automatic retry blocked' in result['reason'], result
                 assert not (parent/'addition-1/resumed-go.json').exists()
                 return
@@ -175,5 +207,6 @@ if __name__=='__main__':
             exercise(Path(tmp),sys.argv[2],sys.argv[3])
             print('PASS',sys.argv[3])
     else:
-        for phase in ('work','saved','uncertain','review','result','changed','wrong_owner','integration'):
+        for phase in ('work','saved','uncertain','review','result','changed','wrong_owner','integration',
+                      'before_receipt','after_receipt'):
             subprocess.run([sys.executable,'-B',__file__,'case',sys.argv[1],phase],check=True)

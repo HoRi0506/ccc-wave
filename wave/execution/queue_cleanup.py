@@ -63,6 +63,25 @@ def candidate(parent, ticket, head, pending):
     return None
 
 
+def _selection_mask(generations, inherited_mask):
+    """Return a verified mask, or None when legacy list semantics are required."""
+    width = len(generations)
+    if width > 8 or not all(
+            item is None or (type(item) is str and re.fullmatch('[a-f0-9]{32}', item))
+            for item in generations):
+        return None
+    eligible = sum(1 << i for i, item in enumerate(generations) if item is not None)
+    # Independently reproduce the original truthiness-based rank selection.
+    expected = sum(1 << i for i, item in enumerate(generations) if item)
+    try:
+        import native_metrics
+        result = native_metrics.call('ccc_cleanup_mask', width, eligible, inherited_mask)
+    except Exception:
+        # Optional native failures preserve the independently computed selection.
+        return expected
+    return result if type(result) is int and result == expected else expected
+
+
 def cleanup(parent, expected=None):
     with locked(parent):
         snap = load(parent/'plan.json')
@@ -72,14 +91,27 @@ def cleanup(parent, expected=None):
                 and head == load(parent/'reserved.json'), 'queue scope changed')
         count, pending = index(parent)
         inherited = snap.get('queue_order', [])
-        generations = [None if key in inherited else candidate(parent, key, head, pending)
-                       for key in pending]
-        ranks = [i for i, item in enumerate(generations, 1) if item]
+        generations = []
+        inherited_mask = 0
+        for i, key in enumerate(pending):
+            if key in inherited:
+                inherited_mask |= 1 << i
+                generations.append(None)
+            else:
+                generations.append(candidate(parent, key, head, pending))
+        selection = _selection_mask(generations, inherited_mask)
+        if selection is None:
+            ranks = [i for i, item in enumerate(generations, 1) if item]
+        else:
+            ranks = [i + 1 for i in range(len(pending)) if selection & (1 << i)]
         sha = digest([str(parent), head, count, pending, generations])
         if expected is None:
             return dict(state='preview', positions=ranks, sha256=sha, waiting=len(pending))
         require(sha == expected and ranks, 'queue changed or no orphan tickets')
-        kept = [key for key, item in zip(pending, generations) if item is None]
+        if selection is None:
+            kept = [key for key, item in zip(pending, generations) if item is None]
+        else:
+            kept = [key for i, key in enumerate(pending) if not selection & (1 << i)]
         store(parent, count, kept)
         publish(parent, kept)
         return dict(state='withdrawn', positions=ranks, waiting=len(kept))

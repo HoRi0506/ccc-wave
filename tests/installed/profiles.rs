@@ -27,6 +27,7 @@ ccc_rollback\tii>i
 ccc_apply\tiii>i
 ccc_cache\tiii>i
 ccc_claude_cache\tiii>i
+ccc_cleanup_mask\tiii>i
 ccc_connection\tiii>i
 ccc_delivery\tiii>i
 ccc_end\tiii>i
@@ -108,6 +109,7 @@ ccc_carry_gap ccc_queue_next ccc_restore_guard ccc_child_count ccc_child_pending
 ccc_handoff_guard ccc_reuse_lane ccc_collect_actions ccc_collect_order ccc_queue_claim
 ccc_queue_recovery ccc_queue_slot ccc_ready_pick ccc_recovery_gate ccc_runner_status
 ccc_ticket_position ccc_reply_thread ccc_turn_positions ccc_review_mode ccc_registration
+ccc_cleanup_mask
 ";
 
     fn fixture(commit: &str) -> String {
@@ -158,7 +160,7 @@ ccc_ticket_position ccc_reply_thread ccc_turn_positions ccc_review_mode ccc_regi
         }
         assert!(validate_prior(&fixture(ABI1_70), ABI1_71).is_err());
         assert!(validate_prior(&fixture(ABI1_71), ABI1_70).is_err());
-        assert_eq!(validate(FIXTURE).unwrap().lines().count(), 91);
+        assert_eq!(validate(FIXTURE).unwrap().lines().count(), 92);
     }
 
     #[test]
