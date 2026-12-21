@@ -65,9 +65,11 @@ def overview(parent):
     from session_scope import binding
     from completion import current
     from plan import digest
+    from queue_display import reconcile
     from runner_state import observe
     with locked(parent):
         pending = waiting(parent)
+        reconcile(parent, pending)
         states = ['hold'] * len(pending)
         if pending:
             snap = load(parent/'plan.json')

@@ -4,6 +4,8 @@ mod cleanup_selection;
 mod queue_ownership;
 #[path = "queue_recovery.rs"]
 mod queue_recovery;
+#[path = "receipt_shape.rs"]
+mod receipt_shape;
 #[path = "recovery_decisions.rs"]
 mod recovery_decisions;
 #[path = "resume_checks.rs"]

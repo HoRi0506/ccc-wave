@@ -1,18 +1,18 @@
 #[path = "event_summary.rs"]
 mod event_summary;
-#[path = "fork_json.rs"]
+#[path = "json/fork_json.rs"]
 mod fork_json;
-#[path = "jsonl_lines.rs"]
+#[path = "json/jsonl_lines.rs"]
 mod jsonl_lines;
-#[path = "message_phase.rs"]
+#[path = "phase/message_phase.rs"]
 mod message_phase;
-#[path = "phase_indices.rs"]
+#[path = "phase/phase_indices.rs"]
 mod phase_indices;
-#[path = "phase_keep.rs"]
+#[path = "phase/phase_keep.rs"]
 mod phase_keep;
-#[path = "phase_mask.rs"]
+#[path = "phase/phase_mask.rs"]
 mod phase_mask;
-#[path = "phase_span.rs"]
+#[path = "phase/phase_span.rs"]
 mod phase_span;
 
 #[repr(C)]

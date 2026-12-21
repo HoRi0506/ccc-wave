@@ -1,4 +1,5 @@
 """Check code-lane receipts against the bound plan, including any correction."""
+import native_metrics
 from dependencies import schedule, with_inputs
 from candidate import can_correct, validate, bad_format
 from lane_audit import audit, matches_attempts
@@ -6,6 +7,12 @@ from plan import digest, load, require, selection
 
 
 PASS = dict(verdict='pass',findings=[])
+SHAPE_BITS = dict(session=1, role=2, request=4, reply=8, ordinal=16)
+SHAPE_ERRORS = {
+    1: 'saved review unreadable; automatic retry blocked',
+    2: 'saved review is not an object; automatic retry blocked',
+    3: 'saved review is missing required fields; automatic retry blocked',
+}
 
 
 def profile(role):
@@ -57,7 +64,10 @@ def check(folder, snap, originals, result, calls, preflight=False, *, only=None,
         if 'assignment' in snap:
             from assigned_run import packet as assigned_packet
             packet = assigned_packet(snap['assignment'],stage,lane,role,packet)
-        item = load(path)
+        if stage=='review' and review_gap=='saved':
+            item = load_saved_review(path, int(bool(snap.get('execution_order'))))
+        else:
+            item = load(path)
         session = item['session']
         if snap.get('execution_order'):
             order = item['ordinal']
@@ -203,3 +213,32 @@ def check(folder, snap, originals, result, calls, preflight=False, *, only=None,
             expected = bench_tests.report({**originals,**merged},tests,'passed')
             require(load(folder/'checks.json')['bench']==expected, 'integration test mismatch')
         require(load(folder/'checks.json')['state']=='verified','missing checks')
+
+
+def load_saved_review(path, ordered):
+    """Load a saved review once; reject incomplete structure with a fixed reason.
+
+    Success only means the required keys exist; the caller still checks every value.
+    """
+    item, kind, fields = None, 0, 0
+    try:
+        item = load(path)
+        kind = 2 if isinstance(item, dict) else 1
+    except (OSError, ValueError, RecursionError):
+        pass  # Kind 0 is always rejected below, without quoting receipt contents.
+    if kind == 2:
+        fields = sum(bit for name, bit in SHAPE_BITS.items() if name in item)
+    required = 31 if ordered else 15
+    if kind == 2:
+        expected = 0 if fields & required == required else 3
+    else:
+        expected = kind + 1
+    try:
+        shape = native_metrics.call('ccc_receipt_shape', kind, fields, ordered)
+    except Exception:
+        shape = None  # The independent Python classification remains authoritative.
+    if type(shape) is not int or shape != expected:
+        shape = expected
+    if shape:
+        raise ValueError(SHAPE_ERRORS[shape])
+    return item

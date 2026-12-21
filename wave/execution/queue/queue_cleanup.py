@@ -11,6 +11,9 @@ from recovery_policy import removable
 from session_scope import binding
 
 
+_GENERATION = re.compile('[a-f0-9]{32}')
+
+
 def watcher_active(pid):
     # A recycled PID can only defer withdrawal. Never signal or terminate a task.
     if pid is None:
@@ -47,7 +50,7 @@ def candidate(parent, ticket, head, pending):
         record = load(path/'registration.json')
         if not isinstance(record, dict) or not isinstance(record.get('generation'), str):
             return None
-        if not re.fullmatch('[a-f0-9]{32}', record['generation']):
+        if not _GENERATION.fullmatch(record['generation']):
             return None
         watch = load(path/'watch.json')
         watched = int(watch is not None)
@@ -66,13 +69,19 @@ def candidate(parent, ticket, head, pending):
 def _selection_mask(generations, inherited_mask):
     """Return a verified mask, or None when legacy list semantics are required."""
     width = len(generations)
-    if width > 8 or not all(
-            item is None or (type(item) is str and re.fullmatch('[a-f0-9]{32}', item))
-            for item in generations):
+    if width > 8:
         return None
-    eligible = sum(1 << i for i, item in enumerate(generations) if item is not None)
-    # Independently reproduce the original truthiness-based rank selection.
-    expected = sum(1 << i for i, item in enumerate(generations) if item)
+    eligible = 0
+    for i, item in enumerate(generations):
+        if item is None:
+            continue
+        if type(item) is not str or not _GENERATION.fullmatch(item):
+            return None
+        eligible |= 1 << i
+    # Valid strings are truthy. Normally inherited positions contain None, so
+    # eligible equals eligible & ~inherited_mask. Preserve the original truthy
+    # selection even when a caller supplies contradictory inherited bits.
+    expected = eligible
     try:
         import native_metrics
         result = native_metrics.call('ccc_cleanup_mask', width, eligible, inherited_mask)

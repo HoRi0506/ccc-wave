@@ -195,10 +195,10 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 - 설치 검사기는 컴파일러의 짧은 진단에서 오류 코드와 구조체 배치 표지를 대조한다. 경고에 인용된 오류와 다른 필드의 표지를 구분한다.
 - Rust의 [경계 검사](../src/usage/header_rules.rs)와 [단일 메시지 태그 조립](../src/usage/packing_rules.rs) 규칙으로 Python 코드를 생성한다. Cargo 테스트에서 생성 결과를 대조한다. 구버전 호환 경로는 큰 응답에 같은 바이트 블록을 재사용한다.
 - Linux에서는 Rust 1.90.0, 1.95.0, 1.99.1로 설치 검사기와 하위 컴파일러를 함께 검증한다.
-- [완료 턴 선택](../src/usage/turn_selection.rs)과 [메시지 단계 판정](../src/usage/phase_sequence.rs)은 Rust가 처리한다. Python은 외부 함수 반환값을 독립적으로 확인한다. 완료 턴은 첫 위치와 이후 중복을 확인하고 메시지 단계는 별도의 비교 버퍼 없이 검사한다.
+- [완료 턴 선택](../src/usage/turn_selection.rs)과 [메시지 단계 판정](../src/usage/phase/phase_sequence.rs)은 Rust가 처리한다. Python은 외부 함수 반환값을 독립적으로 확인한다. 완료 턴은 첫 위치와 이후 중복을 확인하고 메시지 단계는 별도의 비교 버퍼 없이 검사한다.
 - macOS와 Linux의 설치 검사기를 Rust 1.90.0, 1.95.0, 1.99.1에서 자동 검증한다.
 - [완료 턴 준비 규칙](../src/usage/turn_rules.rs)은 Python 입력 검사와 태그 생성 코드를 검증한다. 객체 검사를 먼저 마치고 네이티브 함수의 서명을 확인한 뒤에만 값을 읽는다.
-- [메시지 위치 저장 폭](../src/usage/index_width.rs)은 64개 이상의 메시지에서 전체 프레임 수에 따라 16·32·64비트를 선택한다. 32비트 위치는 Python 내부에만 보관한다. 기존 16비트 인터페이스는 유지한다.
+- [메시지 위치 저장 폭](../src/usage/phase/index_width.rs)은 64개 이상의 메시지에서 전체 프레임 수에 따라 16·32·64비트를 선택한다. 32비트 위치는 Python 내부에만 보관한다. 기존 16비트 인터페이스는 유지한다.
 - macOS와 Linux의 [설치본 대조](../tests/installed/installed_usage_parity.py)는 사용량 모듈 4개의 바이트와 실제 Rust 함수 두 개의 반환값을 검사한다.
 - [완료 턴 판정](../src/usage/turn_selection.rs)은 64개 이상일 때 Rust에서 태그 8개씩 비트마스크를 만든다. 중복이 있어도 잘못된 태그를 끝까지 검사한다. Python이 이벤트 객체에서 값을 읽고 입력 바이트를 만든다.
 - [분산 메시지 필터](../wave/usage/message_phase.py)는 256개 이상이고 프레임 수가 메시지 수의 5배 이내인 경우에도 기존 Rust 유지 마스크를 사용한다. 16비트 위치만 지원하며 함수가 없는 구버전의 대체 경로를 보존한다.
@@ -229,20 +229,20 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 - [짧은 입력](../wave/usage/response_decode.py)은 Codex 사용량 계산에서 JSON으로 읽은 17~64개 이벤트를 Python에서 바로 선택한다. 공개 함수의 기존 기준은 유지한다.
 - [단일 완료 판정](../src/usage/turn_selection.rs)은 두 번째 완료가 확인된 블록 이후 남은 태그의 유효성만 검사한다. [분산 입력](../wave/usage/turn_bulk.py)은 연속 구간이 아니라고 확인되면 즉시 기존 경로로 돌아간다.
 
-- [Rust 줄 탐색](../src/usage/jsonl_scan.rs)은 32바이트씩 LF와 CR 후보를 확인하고 나머지는 8바이트 단위와 개별 바이트로 검사한다. [호출 경계](../src/usage/jsonl_lines.rs)는 기존 포인터, 용량, 길이 검사를 담당한다.
+- [Rust 줄 탐색](../src/usage/json/jsonl_scan.rs)은 32바이트씩 LF와 CR 후보를 확인하고 나머지는 8바이트 단위와 개별 바이트로 검사한다. [호출 경계](../src/usage/json/jsonl_lines.rs)는 기존 포인터, 용량, 길이 검사를 담당한다.
 - [Python 검증](../wave/usage/jsonl_lines.py)은 원본에서 찾은 다음 줄 경계와 반환 위치를 비교한다. 잘못된 결과나 함수 누락 시 기존 splitlines 경로를 사용한다. JSON 해석과 오류 처리는 기존 디코더가 맡는다.
 - [설치본 검사](../tests/installed/installed_jsonl_parity.py)는 실제 함수 호출과 반환값 사용을 구분해 현재 및 이전 두 라이브러리를 대조한다.
 
-- [Rust 숫자 해석](../src/usage/fork_numbers.rs)은 작업 재개 시 사용량과 무관한 음수·소수·지수 표기를 확인한다. 토큰 필드는 기존 정수 조건을 유지한다. 처리할 수 없는 입력은 기존 Python 해석기로 넘긴다.
+- [Rust 숫자 해석](../src/usage/json/fork_numbers.rs)은 작업 재개 시 사용량과 무관한 음수·소수·지수 표기를 확인한다. 토큰 필드는 기존 정수 조건을 유지한다. 처리할 수 없는 입력은 기존 Python 해석기로 넘긴다.
 - [Python 재검사](../wave/usage/fork_usage.py)는 32KiB 이상인 일반 bytes 응답을 LF 기준으로 한 줄씩 읽어 전체 행을 동시에 복사하지 않는다.
 - [설치본 검사](../tests/installed/installed_fork_numbers.py)는 실제 Rust 함수 사용과 Python 대체 처리의 횟수 및 결과를 확인한다.
 
 - [대형 응답 재검사](../wave/usage/fork_usage.py)는 일반 bytes 입력에서 32KiB 이상인 행을 복사하지 않고 원본을 참조해 UTF-8로 해석한다. 이전 행에서 읽은 객체는 다음 행을 해석하기 전에 해제한다.
-- [Rust 문자열 판정](../src/usage/fork_escapes.rs)은 이스케이프된 키와 이벤트 종류를 사용량 예약어와 비교한다. 문자열 문법과 UTF-8을 검사한 뒤 예약어 다섯 개와 같은 뜻인 키를 복사 없이 일반 키로 처리한다.
+- [Rust 문자열 판정](../src/usage/json/fork_escapes.rs)은 이스케이프된 키와 이벤트 종류를 사용량 예약어와 비교한다. 문자열 문법과 UTF-8을 검사한 뒤 예약어 다섯 개와 같은 뜻인 키를 복사 없이 일반 키로 처리한다.
 - [설치본 검사](../tests/installed/installed_fork_numbers.py)는 긴 응답과 이스케이프된 문자열에 대해 Rust 처리 결과와 Python 재검사 횟수를 대조한다.
 
-- [중복 수치](../src/usage/fork_json.rs)는 같은 수치 키의 값이 모두 지원하는 정수이면 마지막 값을 쓴다. 지원하지 않는 수치가 앞에서 덮어써졌더라도 Python이 전체 입력을 다시 확인한다. [설치본 검사](../tests/installed/installed_fork_numbers.py)는 결과와 재검사 횟수를 함께 검사한다.
-- [복구 후보 선택](../wave/recovery/recovery_target.py)은 명시한 토큰과 일치하는 위치를 최대 8개 후보에서 [Rust](../src/workflow/recovery.rs)로 판정한다. 입력 검증과 실행 중인 후보 제외는 Python에 남는다. 표시용 선택은 실행 권한을 부여하지 않는다.
+- [중복 수치](../src/usage/json/fork_json.rs)는 같은 수치 키의 값이 모두 지원하는 정수이면 마지막 값을 쓴다. 지원하지 않는 수치가 앞에서 덮어써졌더라도 Python이 전체 입력을 다시 확인한다. [설치본 검사](../tests/installed/installed_fork_numbers.py)는 결과와 재검사 횟수를 함께 검사한다.
+- [복구 후보 선택](../wave/recovery/recovery_target.py)은 명시한 토큰과 일치하는 위치를 최대 8개 후보에서 [Rust](../src/workflow/recovery/recovery.rs)로 판정한다. 입력 검증과 실행 중인 후보 제외는 Python에 남는다. 표시용 선택은 실행 권한을 부여하지 않는다.
 
 ## 남은 Python 경로
 
@@ -258,70 +258,76 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 ## 결과 회수와 이벤트 처리
 
 - [동시 완료 순서](../src/workflow/collect_order.rs)는 완료한 작업 번호를 오름차순으로 반환한다. [실행 대기열](../wave/execution/ready_queue.py)은 한 작업만 완료됐을 때는 이 함수를 호출하지 않는다. 두 작업이 함께 끝나면 임시 사전과 반복문 없이 Rust가 돌려준 두 번호를 검증해 기존과 같은 리스트로 반환한다. 여러 작업이 완료됐을 때는 번호의 누락·중복과 순서를 확인하고, 함수가 없거나 결과가 잘못되면 Python 정렬을 사용한다. 첫 실패를 보존하고 실행 중인 작업을 회수한 뒤 취소보다 실패를 먼저 보고한다.
-- [이벤트 종류](../src/usage/fork_json.rs)는 일반 키와 이스케이프된 키를 합쳐 `type`이 중복되면 마지막 값을 적용한다. 이스케이프된 `turn.completed` 값도 판별한다. 일반 키와 이스케이프된 키가 섞여도 마지막 `usage` 값을 적용한다. 완료 이벤트가 여러 개이거나 마지막 사용량이 유효하지 않으면 Python에서 전체 입력을 다시 확인한다.
-- [긴 문자열 검사](../src/usage/fork_string_scan.rs)는 긴 일반 구간을 묶어서 읽고 따옴표, 역슬래시, 제어 문자와 마지막 조각은 기존 문법에 따라 처리한다.
+- [이벤트 종류](../src/usage/json/fork_json.rs)는 일반 키와 이스케이프된 키를 합쳐 `type`이 중복되면 마지막 값을 적용한다. 이스케이프된 `turn.completed` 값도 판별한다. 일반 키와 이스케이프된 키가 섞여도 마지막 `usage` 값을 적용한다. 완료 이벤트가 여러 개이거나 마지막 사용량이 유효하지 않으면 Python에서 전체 입력을 다시 확인한다.
+- [긴 문자열 검사](../src/usage/json/fork_string_scan.rs)는 긴 일반 구간을 묶어서 읽고 따옴표, 역슬래시, 제어 문자와 마지막 조각은 기존 문법에 따라 처리한다.
 
 - [회수 판정](../src/workflow/collect_order.rs)은 여러 작업이 동시에 완료되면 성공·실패 및 이전 오류 유무에 따른 네 가지 규칙을 한 번에 반환한다. 정렬 호출은 별도다. 실행기는 각 결과를 순서대로 읽고 기존 첫 오류를 유지한다. 한 작업만 끝나면 기존 단일 판정을 사용한다. 새 함수가 없거나 값이 잘못되면 같은 규칙을 Python으로 적용한다.
 
 ### 대기열 복구와 사용량 재검사
 
-- [대기열 복구](../src/workflow/queue_recovery.rs)는 대기 여부, 점유 상태, 승인 여부와 계획 일치 여부로 다섯 상태를 판정한다. 네 입력이 모두 참·거짓일 때만 Rust에 전달한다. 기존 Python 판정과 다르거나 구버전 라이브러리를 사용하면 Python 결과를 유지한다. 잠금과 실행 권한은 기존 실행기가 관리한다.
+- [대기열 복구](../src/workflow/recovery/queue_recovery.rs)는 대기 여부, 점유 상태, 승인 여부와 계획 일치 여부로 다섯 상태를 판정한다. 네 입력이 모두 참·거짓일 때만 Rust에 전달한다. 기존 Python 판정과 다르거나 구버전 라이브러리를 사용하면 Python 결과를 유지한다. 잠금과 실행 권한은 기존 실행기가 관리한다.
 - [완료 회수](../wave/execution/ready_queue.py)는 실제 Future 하나만 들어 있는 일반 집합에서 정렬을 생략한다. 동시 완료 시에는 기존 순서와 첫 오류를 유지한다.
-- [사용량 해석](../src/usage/fork_numbers.rs)은 정수 표기 `-0`을 0으로 처리한다. 소수·지수 표기와 범위 밖의 수치는 기존 재검사 경로를 유지한다.
+- [사용량 해석](../src/usage/json/fork_numbers.rs)은 정수 표기 `-0`을 0으로 처리한다. 소수·지수 표기와 범위 밖의 수치는 기존 재검사 경로를 유지한다.
 - [관측](../wave/usage/fork_usage.py)은 `with observe_counts() as report:` 범위에서만 Rust 처리와 Python 재검사 사유별 횟수를 모은다. 원문이나 경로를 저장하지 않는다.
 
 ### 대기 작업 선택과 복구 비용
 
-- [Rust 실행 자리 판정](../src/workflow/queue_slot.rs)은 대기 순번과 현재 실행 수, 상위 작업의 분기 수와 결과 수집 여부, 중지 상태를 받는다. 상위 작업이 하나이거나 결과가 수집됐을 때 두 자리를 허용한다. 기존 `ccc_admit` 규칙으로 맨 앞 작업이 시작 가능한지 판정한다.
-- [실행기](../wave/execution/addition_queue.py)는 상태를 기존 순서대로 읽고 [정책 모듈](../wave/execution/queue_policy.py)을 호출한다. Rust 응답이 올바르지 않거나 이전 라이브러리를 사용하면 Python 규칙을 유지한다. 파일 잠금, 재검사와 실제 배정은 실행기가 담당한다.
-- [복구](../wave/execution/queue_recovery.py)는 참·거짓 네 값의 조합별 기대 상태를 미리 계산한다. 호출마다 Rust 결과를 확인하고, 이전 응답을 재사용하지 않는다.
+- [Rust 실행 자리 판정](../src/workflow/planning/queue_slot.rs)은 대기 순번과 현재 실행 수, 상위 작업의 분기 수와 결과 수집 여부, 중지 상태를 받는다. 상위 작업이 하나이거나 결과가 수집됐을 때 두 자리를 허용한다. 기존 `ccc_admit` 규칙으로 맨 앞 작업이 시작 가능한지 판정한다.
+- [실행기](../wave/execution/queue/addition_queue.py)는 상태를 기존 순서대로 읽고 [정책 모듈](../wave/execution/queue/queue_policy.py)을 호출한다. Rust 응답이 올바르지 않거나 이전 라이브러리를 사용하면 Python 규칙을 유지한다. 파일 잠금, 재검사와 실제 배정은 실행기가 담당한다.
+- [복구](../wave/execution/queue/queue_recovery.py)는 참·거짓 네 값의 조합별 기대 상태를 미리 계산한다. 호출마다 Rust 결과를 확인하고, 이전 응답을 재사용하지 않는다.
 
 ### 대기표와 실행 상태 전환
 
-[세 가지 Rust 판정](../src/workflow/queue_transitions.rs)은 외부 동작을 직접 수행하지 않는다. 실행기는 응답이 잘못됐거나 새 함수가 없는 경우에도 기존 Python 규칙을 적용한다.
+[세 가지 Rust 판정](../src/workflow/planning/queue_transitions.rs)은 외부 동작을 직접 수행하지 않는다. 실행기는 응답이 잘못됐거나 새 함수가 없는 경우에도 기존 Python 규칙을 적용한다.
 
-- **취소·재접속** — [대기표](../wave/execution/resume_ticket.py)의 원문 대신 일치 위치를 비트로 전달한다. 명시적 취소는 해당 항목만 제거하고, 감시 프로세스의 자동 재접속은 강제 종료된 첫 시도에서 대기표가 여전히 유효할 때만 허용한다.
+- **취소·재접속** — [대기표](../wave/execution/queue/resume_ticket.py)의 원문 대신 일치 위치를 비트로 전달한다. 명시적 취소는 해당 항목만 제거하고, 감시 프로세스의 자동 재접속은 강제 종료된 첫 시도에서 대기표가 여전히 유효할 때만 허용한다.
 - **회수 후 재배정** — [실행 대기열](../wave/execution/ready_queue.py)은 매번 의존성과 완료·실행 상태를 다시 읽는다. Rust에서 실행 가능한 전체 목록과 가장 낮은 순번을 한 번에 반환한다. Python에서 둘 모두 대조한다.
 - **실행 상태** — [실행기 상태 조회](../wave/recovery/runner_state.py)는 실행 표시와 잠금 상태를 읽고 Rust에서 대기·실행·중단을 구분한다. 감시 등록, 잠금 획득, 중단 기록과 실제 재시작은 기존 실행기가 담당한다.
 
 ### 대기열 점유와 종료 후 복구
 
-- [점유 판정](../wave/execution/queue_claim.py)은 새 작업과 재개 요청을 구분한다. 다른 작업자가 이미 점유했다면 둘 다 거부한다. 실제 잠금과 소유권 재확인은 실행기가 맡는다.
+- [점유 판정](../wave/execution/queue/queue_claim.py)은 새 작업과 재개 요청을 구분한다. 다른 작업자가 이미 점유했다면 둘 다 거부한다. 실제 잠금과 소유권 재확인은 실행기가 맡는다.
 - [자동 복구](../wave/recovery/auto_recovery.py)는 인계하지 못한 추가 작업이 있으면 보류한다. 실행기 종료와 자식 작업이 남아 있지 않음을 확인하고, 다음 실행 기록이나 인계 가능한 대기열이 있을 때만 재계획을 진행한다. 기존 중지·승인·재시도 조건도 그대로 적용한다.
-- 두 경로는 [Rust 함수](../src/workflow/queue_ownership.rs)의 결과와 독립적인 Python 판정을 대조한다. 함수 누락이나 잘못된 응답으로 허용 범위가 넓어지지 않는다.
+- 두 경로는 [Rust 함수](../src/workflow/recovery/queue_ownership.rs)의 결과와 독립적인 Python 판정을 대조한다. 함수 누락이나 잘못된 응답으로 허용 범위가 넓어지지 않는다.
 - [의존성 변환](../wave/execution/ready_queue.py)은 매번 최신 목록을 읽어 8개 행을 두 정수로 묶어 Rust에 전달한다. 준비 목록과 선택 순번을 모두 검증한다.
 
 ### 완료 작업 재사용과 대기표 인계
 
 - [완료 작업 선택](../wave/recovery/reuse_rule.py)은 두 작업 중 한쪽만 검수를 통과한 경우 반대편의 실패·중단 여부와 선행 순서를 확인한다. 결과를 재사용하기 전에 기존 승인 기록과 작업 계약을 다시 검사한다.
 - [자식 작업 집계](../wave/recovery/child_hold.py)는 파일 잠금 확인 결과를 최대 32개씩 묶는다. [종료 확인](../wave/recovery/child_watch.py)은 잠금이 남아 있으면 프로세스 그룹을 추가로 조회하지 않는다. 남은 작업이 있으면 복구를 보류한다.
-- [대기표 인계](../wave/execution/addition_queue.py)는 잠금 안에서 대기열 선두와 등록 세대를 다시 확인한다. 인계받은 등록 정보가 없거나 이전 세대에 해당하면 점유를 거부한다.
-- [Rust 판정](../src/workflow/recovery_decisions.rs)은 정수만 받는다. 구버전 라이브러리나 잘못된 응답은 Python의 독립 판정으로 처리한다. 파일과 프로세스 관리, 실행 권한은 기존 실행기가 담당한다.
+- [대기표 인계](../wave/execution/queue/addition_queue.py)는 잠금 안에서 대기열 선두와 등록 세대를 다시 확인한다. 인계받은 등록 정보가 없거나 이전 세대에 해당하면 점유를 거부한다.
+- [Rust 판정](../src/workflow/recovery/recovery_decisions.rs)은 정수만 받는다. 구버전 라이브러리나 잘못된 응답은 Python의 독립 판정으로 처리한다. 파일과 프로세스 관리, 실행 권한은 기존 실행기가 담당한다.
 
 ### 검수 직후 중단과 대기열 복원
 
 - [다중 재사용](../wave/recovery/multi_reuse.py)은 선행 작업 집합을 한 번 모아 기존 Rust 판정과 Python 대조에 함께 쓴다. 순환이나 승인되지 않은 선행 작업은 계속 거부한다.
 - [중단 확인](../wave/recovery/pending_carry.py)은 검수 직후 다음 작업이 이미 시작된 흔적이 없는지 확인한다. 첫 흔적에서 탐색을 멈추며 깨진 심볼릭 링크도 흔적으로 인정한다.
 - [대기열 복원](../wave/recovery/queue_handoff.py)은 등록 순서와 복원 대상이 일치할 때만 임시 폴더에 기록한다. 완료된 폴더를 공개한 뒤에도 실제 인계 전에 순서와 세대를 다시 검사한다.
-- [Rust 함수](../src/workflow/resume_checks.rs)는 숫자만 받는다. 라이브러리가 없거나 응답이 틀리면 기존 Python 판단을 사용한다.
+- [Rust 함수](../src/workflow/recovery/resume_checks.rs)는 숫자만 받는다. 라이브러리가 없거나 응답이 틀리면 기존 Python 판단을 사용한다.
 - 두 작업이 반드시 필요한 재사용 설치 시험에서만 병렬 슬롯을 보장한다. 제품의 메모리 제한과 세션 간 슬롯 공유는 유지한다.
 
 ### 공유 슬롯과 검수 중단 복구
 
 - [슬롯 재시작 시험](../tests/unit/execution/test_session_restart.py)은 별도 프로세스로 슬롯을 점유하고 재시작한 세션이 기존 잠금을 존중하는지 확인한다. 소유자가 비정상 종료된 뒤에는 운영체제가 해제한 잠금을 다시 사용할 수 있다.
 - [검수 기록 판정](../wave/recovery/review_gap.py)은 요청 전, 결과 저장, 결과 불명 상태를 구분한다. 결과가 불명확하면 자동 재요청을 막고, 기록이 있더라도 기존 내용 검사를 통과해야 한다.
-- [등록 정보 검증](../wave/execution/queue_cleanup.py)은 대기표의 감시 정보가 일치하고 기존 회수 조건을 충족하는 경우에만 등록 세대를 반환한다.
-- [Rust 판정](../src/workflow/resume_evidence.rs)은 상태 숫자만 받는다. 파일과 프로세스 확인은 Python이 맡으며 Rust 응답이 없거나 예상과 다르면 기존 판정을 사용한다.
+- [등록 정보 검증](../wave/execution/queue/queue_cleanup.py)은 대기표의 감시 정보가 일치하고 기존 회수 조건을 충족하는 경우에만 등록 세대를 반환한다.
+- [Rust 판정](../src/workflow/recovery/resume_evidence.rs)은 상태 숫자만 받는다. 파일과 프로세스 확인은 Python이 맡으며 Rust 응답이 없거나 예상과 다르면 기존 판정을 사용한다.
 
 ### 대기열 일괄 회수와 검수 기록 복구
 
-- [회수 대상 선별](../src/workflow/cleanup_selection.rs)은 대기열 폭과 위치별 회수 가능 여부, 이전 요청에서 넘겨받은 위치만 사용한다. Rust에 대기표의 내용이나 프로세스 번호는 전달하지 않는다.
-- [미리보기와 철회](../wave/execution/queue_cleanup.py)는 잠금 안에서 등록 세대를 다시 읽는다. 미리보기 이후 대기표가 바뀌면 철회를 거부한다. Rust 응답이 없거나 Python과 다르면 Python 결과를 사용한다.
+- [회수 대상 선별](../src/workflow/recovery/cleanup_selection.rs)은 대기열 폭과 위치별 회수 가능 여부, 이전 요청에서 넘겨받은 위치만 사용한다. Rust에 대기표의 내용이나 프로세스 번호는 전달하지 않는다.
+- [미리보기와 철회](../wave/execution/queue/queue_cleanup.py)는 잠금 안에서 등록 세대를 다시 읽는다. 미리보기 이후 대기표가 바뀌면 철회를 거부한다. Rust 응답이 없거나 Python과 다르면 Python 결과를 사용한다.
 - [경합 시험](../tests/unit/execution/test_cleanup_race.py)은 같은 미리보기로 중복 철회를 시도하거나 대기표를 다시 등록한 경우를 검증한다.
 - [설치본 중단 시험](../tests/installed/installed_checkpoint.py)은 모의 검수 결과를 쓰기 직전과 직후에 시험 실행기를 종료한다. 결과를 알 수 없으면 자동 재요청을 막고, 저장된 결과는 기존 검증을 거쳐 재사용한다.
 
+### 불완전한 검수 기록과 회수 후 화면 복원
+
+- [기록 형식 판정](../src/workflow/recovery/receipt_shape.rs)은 읽기 실패와 잘못된 형식, 필수 항목 누락을 구분한다. [실행 검증](../wave/execution/review/execution_check.py)은 검수자와 요청, 실행 순서 및 응답을 계속 대조한다.
+- [대기표 선별](../wave/execution/queue/queue_cleanup.py)은 세대 목록의 반복 검사를 줄인다. 실제 철회 전에는 등록 상태를 다시 읽는다.
+- [상황판](../wave/dashboard/queue_display.py)은 회수 저장 직후 중단되어 표시한 대기표와 저장한 대기표가 달라졌을 때, 같은 세션의 현재 판본을 다시 조회하면 대기열을 갱신한다. 화면 기록은 실행 권한을 부여하지 않는다.
+
 ## 다음 전환 순서
 
-1. 검수 기록이 일부만 저장된 경우의 복구와 진단을 시험한다.
-2. 여러 대기표의 등록 상태를 묶어 확인하는 비용을 측정한다.
-3. 일괄 회수 중단 후 재시작 시 대기열과 화면의 일치 여부를 검증한다.
+1. 여러 파일 전체를 반복 생성하는 비용을 줄이기 위해 변경분 전달과 원본 대조를 시험한다.
+2. 한 번에 한 조건씩 넘기는 대신 작업 단위의 판정을 Rust에서 수행하도록 묶고 기존 구현과 대조한다.
+3. 상황판이 꺼져 있던 동안 누락된 알림의 재전송 조건을 점검한다.

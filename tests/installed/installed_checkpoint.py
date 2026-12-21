@@ -36,6 +36,12 @@ def child(home, phase, args):
 
     def save_receipt(path, obj):
         target = receipt_path is not None and Path(path)==receipt_path
+        if target and phase=='truncated':
+            Path(path).write_bytes(b'{')
+            interrupt_receipt(path)
+        if target and phase=='incomplete':
+            save(path,{})
+            interrupt_receipt(path)
         if target and phase=='before_receipt':
             interrupt_receipt(path)
         result = save(path,obj)
@@ -119,7 +125,8 @@ def exercise(home, binary, phase):
             f"child(Path({str(home)!r}),{phase!r},sys.argv[2:])\n")
         output = io.StringIO()
         with patch.object(ccc_preview,'__file__',str(runner)), contextlib.redirect_stdout(output), \
-                patch.object(cgo_peer,'invoke',side_effect=AssertionError('unexpected provider')):
+                patch.object(cgo_peer,'invoke',
+                             side_effect=AssertionError('unexpected provider')) as blocked:
             code = controller.main(['watch-assigned',*args('extra')])
             result = json.loads(output.getvalue())
             if phase in ('before_receipt','after_receipt'):
@@ -138,10 +145,14 @@ def exercise(home, binary, phase):
             if phase=='integration':
                 assert code==1
                 result = controller.dispatch(command)
-            elif phase in ('changed','wrong_owner','uncertain','before_receipt'):
+            elif phase in ('changed','wrong_owner','uncertain','before_receipt',
+                           'truncated','incomplete'):
                 assert code==1 and result['state']=='anchor', result
                 if phase in ('uncertain','before_receipt'):
                     assert 'automatic retry blocked' in result['reason'], result
+                if phase in ('truncated','incomplete'):
+                    assert load(home/'receipt-interrupt.json')['phase']==phase
+                blocked.assert_not_called()
                 assert not (parent/'addition-1/resumed-go.json').exists()
                 return
             else:
@@ -208,5 +219,5 @@ if __name__=='__main__':
             print('PASS',sys.argv[3])
     else:
         for phase in ('work','saved','uncertain','review','result','changed','wrong_owner','integration',
-                      'before_receipt','after_receipt'):
+                      'before_receipt','after_receipt','truncated','incomplete'):
             subprocess.run([sys.executable,'-B',__file__,'case',sys.argv[1],phase],check=True)

@@ -27,13 +27,13 @@ mod handoff;
 mod inotify;
 #[path = "usage/normalize.rs"]
 mod normalize;
-#[path = "workflow/planning.rs"]
+#[path = "workflow/planning/planning.rs"]
 mod planning;
 #[path = "monitor/poll_event.rs"]
 mod poll_event;
 #[path = "usage/pricing.rs"]
 mod pricing;
-#[path = "workflow/recovery.rs"]
+#[path = "workflow/recovery/recovery.rs"]
 mod recovery;
 #[path = "usage/report.rs"]
 mod report;

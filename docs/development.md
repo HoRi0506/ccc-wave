@@ -103,7 +103,7 @@ ccc-wave wave check-commit 'fix: health device 전송 전 최신 상태를 받�
 
 - `python3 -B tests/installed/session_soak.py <개발 CLI>`는 임시 홈에서 8개 대화 식별자로 30초 간격 241회 탐색·배정을 측정한다. 매번 새 CLI를 시작한다. 열은 회차, 경과 초, 자식의 평균 최대 RSS, 시험기 최대 RSS, 임시 홈 파일 크기 합계다. 크기는 바이트 단위다. 이어서 독립된 두 시험의 검수 중 실행기를 강제 종료하고 자동 복구를 확인한다. 모델 응답은 모의이며 짧은 확인에는 `--rounds 4 --interval 0`을 사용한다.
 - `python3 -B tests/installed/live_language_selection.py <설치본 scripts 경로>`는 Rust, C, C++, Java에서 필요한 두 파일을 남기는지 확인한다. `--live codex` 또는 `--live claude`를 추가할 때만 제공자별 8회 호출한다. 각 언어의 전체·선별 입력에 대해 동일한 수정 결과를 요구한다. 실제 프로젝트나 컴파일 검사를 대신하지 않는다.
-- 전용 Linux 시험 컨테이너에만 `tests/installed/container_capacity.py`와 `wave/execution/`의 cgroup_path, cgroup_pressure, container_memory, memory_limit, memory_pressure 모듈을 함께 복사한다. 네트워크를 끄고 메모리와 메모리+스왑 상한을 모두 256 MiB로 고정한다. Docker의 `--cgroupns=private`과 `--cgroupns=host` 각각에서 `python3 -B container_capacity.py --disposable private` 또는 마지막 인자를 `host`로 실행한다. 가용 메모리를 일시적으로 약 16 MiB까지 줄이므로 다른 작업과 그룹을 공유하지 않는다.
+- 전용 Linux 시험 컨테이너에만 `tests/installed/container_capacity.py`와 `wave/execution/capacity/`의 cgroup_path, cgroup_pressure, container_memory, memory_limit, memory_pressure 모듈을 함께 복사한다. 네트워크를 끄고 메모리와 메모리+스왑 상한을 모두 256 MiB로 고정한다. Docker의 `--cgroupns=private`과 `--cgroupns=host` 각각에서 `python3 -B container_capacity.py --disposable private` 또는 마지막 인자를 `host`로 실행한다. 가용 메모리를 일시적으로 약 16 MiB까지 줄이므로 다른 작업과 그룹을 공유하지 않는다.
 - `/usr/bin/python3 -B tests/installed/active_upgrade.py <개발 CLI> 1441 8 5`는 macOS에서 임시 홈과 별도 상황판을 띄워 8개 세션의 모의 계획 승인을 5초 간격으로 2시간 누적한다. 간격은 제출 시점만 조절한다. 결과에 표시되는 저장량은 시험용 요청 디렉터리 전체로, 상황판에 표시되는 항목 수와 별개다.
 
 
@@ -112,3 +112,14 @@ ccc-wave wave check-commit 'fix: health device 전송 전 최신 상태를 받�
 1. 작업이 끝나면 [개발 중인 변경](releases/unreleased.md)에 사용자에게 달라진 점과 주의 사항을 기록합니다.
 2. 실제 배포 후 [작성 양식](releases/template.md)을 복사해 `docs/releases/버전.md`를 만듭니다. 해당 버전에 포함된 변경만 옮기고 GitHub 태그와 공개일을 대조합니다.
 3. [전체 변경 기록](releases/README.md) 맨 위에 새 버전을 추가하고 링크를 확인합니다. 미배포 항목은 개발 중인 문서에 남깁니다.
+
+## 오케스트레이터 코드 찾기
+
+| 책임 | 소스 경로 |
+|---|---|
+| 작업 배정과 복구 | [Rust 계획](../src/workflow/planning/) · [Rust 복구](../src/workflow/recovery/) |
+| 실행 제어 | [대기열](../wave/execution/queue/) · [메모리와 슬롯](../wave/execution/capacity/) |
+| 결과 확인과 반영 | [검수](../wave/execution/review/) · [반영](../wave/execution/delivery/) |
+| 사용량 분석 | [JSON 읽기](../src/usage/json/) · [메시지 단계](../src/usage/phase/) |
+
+설치본의 Python 모듈은 기존과 같이 한 폴더에 모인다. 소스 하위 폴더가 달라도 모듈 파일 이름은 중복될 수 없다.

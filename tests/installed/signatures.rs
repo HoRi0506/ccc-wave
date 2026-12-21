@@ -9,7 +9,7 @@ const ABI1: &[(&str, &str)] = &[
     ),
     (
         "iii>i",
-        "apply cache claude_cache cleanup_mask connection delivery end env exit_register exit_wait file handoff handoff_guard hit lsp model queue_claim registration reply_body reply_boundary restore_guard route runner_status usage_input viewer_busy worker",
+        "apply cache claude_cache cleanup_mask connection delivery end env exit_register exit_wait file handoff handoff_guard hit lsp model queue_claim receipt_shape registration reply_body reply_boundary restore_guard route runner_status usage_input viewer_busy worker",
     ),
     (
         "iiii>i",
@@ -111,21 +111,21 @@ mod tests {
     }
 
     #[test]
-    fn abi1_fixture_has_exactly_92_bindings() {
-        assert_eq!(expected().len(), 92);
+    fn abi1_fixture_has_exactly_93_bindings() {
+        assert_eq!(expected().len(), 93);
         assert_eq!(
             ABI1.iter()
                 .map(|(_, names)| names.split_whitespace().count())
                 .sum::<usize>(),
-            92
+            93
         );
         let names = validate(FIXTURE).unwrap();
-        assert_eq!(names.lines().count(), 92);
+        assert_eq!(names.lines().count(), 93);
         for (wire, name) in FIXTURE.lines().zip(names.lines()) {
             assert_eq!(wire.split_once('\t').unwrap().0, name);
         }
         let reversed = FIXTURE.lines().rev().collect::<Vec<_>>().join("\n");
-        assert_eq!(validate(&reversed).unwrap().lines().count(), 92);
+        assert_eq!(validate(&reversed).unwrap().lines().count(), 93);
     }
 
     #[test]
@@ -195,6 +195,7 @@ mod tests {
             assert!(!frozen.contains_key("ccc_review_mode"));
             assert!(!frozen.contains_key("ccc_registration"));
             assert!(!frozen.contains_key("ccc_cleanup_mask"));
+            assert!(!frozen.contains_key("ccc_receipt_shape"));
             let wire = render(&frozen);
             assert_eq!(
                 validate_prior(&wire, commit).unwrap().lines().count(),
