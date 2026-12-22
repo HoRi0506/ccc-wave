@@ -96,6 +96,7 @@ ccc_turn_index\tbi>i
 ccc_turn_positions\tbi>i
 ccc_inotify_watch\tbii>i
 ccc_phase_indices\tbii>i
+ccc_graph_lex\tbiui>i
 ccc_jsonl_ends\tbiui>i
 ccc_phase_keep\tbiiv>i
 ccc_reply_diagnostic\tbibi>i
@@ -116,7 +117,7 @@ mod tests {
     // Bindings added after both frozen prior profiles.
     const LATER: &str = "\
 ccc_carry_gap ccc_queue_next ccc_restore_guard ccc_resume_order ccc_child_count ccc_child_pending
-ccc_handoff_guard ccc_reuse_lane ccc_collect_actions ccc_collect_order ccc_queue_claim
+ccc_handoff_guard ccc_reuse_lane ccc_collect_actions ccc_collect_order ccc_queue_claim ccc_graph_lex
 ccc_queue_recovery ccc_queue_slot ccc_ready_pick ccc_recovery_gate ccc_runner_status ccc_graph_rows
 ccc_ticket_position ccc_reply_thread ccc_turn_positions ccc_review_mode ccc_registration
 ccc_cleanup_mask ccc_receipt_shape ccc_stage_plan ccc_code_impact ccc_code_split ccc_dispatch_pair ccc_settle ccc_settle_effects ccc_dispatch_state ccc_dispatch_rules ccc_settle_next ccc_retry_lanes
@@ -136,7 +137,6 @@ ccc_cleanup_mask ccc_receipt_shape ccc_stage_plan ccc_code_impact ccc_code_split
             wire
         }
     }
-
     #[test]
     fn prior_fixtures_have_exact_counts_and_names() {
         for (commit, count) in [(ABI1_70, 70), (ABI1_71, 71)] {
@@ -169,7 +169,7 @@ ccc_cleanup_mask ccc_receipt_shape ccc_stage_plan ccc_code_impact ccc_code_split
         }
         assert!(validate_prior(&fixture(ABI1_70), ABI1_71).is_err());
         assert!(validate_prior(&fixture(ABI1_71), ABI1_70).is_err());
-        assert_eq!(validate(FIXTURE).unwrap().lines().count(), 105);
+        assert_eq!(validate(FIXTURE).unwrap().lines().count(), 106);
     }
 
     #[test]

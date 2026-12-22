@@ -1,6 +1,6 @@
 ---
 name: code-graph
-description: Trace dependencies and reverse impact within a hash-bound, explicitly selected set of up to 12 files.
+description: Trace impact across 12 files or summarize up to 120 explicit, hash-bound reference candidates for an assigned task.
 triggers: specialist
 ---
 

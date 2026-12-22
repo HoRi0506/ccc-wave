@@ -17,6 +17,8 @@
 
 [code-graph](agents/code-graph/SKILL.md)는 변경 영향 분석이 필요할 때 계획자가 명시하는 내부 스킬이다. [실행 지침](ccc/portable.md)에 따라 제한된 파일에서 의존성과 역방향 영향을 조회하고 해당 작업에 필요한 요약만 전달한다. 기본 자동 배정과 사용자 명령은 그대로 유지한다.
 
+여러 참조 후보가 있는 일반 수정 작업에서는 `graph_candidates`로 [작업자 입력 선별](../../docs/python-runtime.md#작업자에게-선택적-참조-전달)을 사용한다. 선택적 후보의 원문은 전송하지 않는다.
+
 ## 계획자가 지정하는 전문 스킬
 
 전문 스킬은 `triggers: specialist`만 단독으로 사용한다. `auto`에는 포함되지 않는다. 계획자는 작업별로 기존 필수 스킬을 포함해 최대 3개를 선택한다. 예를 들어 오류 복구를 고칠 때는 `"skills": ["systematic-debugging", "verification-evidence", "silent-failure-review"]`로 지정할 수 있다. 명시한 목록은 자동 선택을 대체한다.

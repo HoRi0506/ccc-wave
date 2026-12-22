@@ -118,6 +118,10 @@ def prompt_bytes(contract, data, *, final_lane=None, review_provider=None, worke
     if review_provider in ('codex', 'claude') and final_lane is None:
         from stable_context import review_input
         envelope = dict(envelope, input=review_input(envelope['input'], _size))
+    # Assignment hashes and scope keys vary per call. Keep them behind reusable input.
+    from transport_order import assignment_last
+    envelope = dict(envelope, input=assignment_last(
+        envelope['input'], _size, final_lane=final_lane, review_provider=review_provider))
     return json.dumps(envelope, separators=(',', ':'), ensure_ascii=False,
                       allow_nan=False).encode()
 

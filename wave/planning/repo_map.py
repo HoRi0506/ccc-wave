@@ -1,50 +1,20 @@
-"""Bounded, local lexical map. No model, language server or project execution."""
+"""Bounded, local lexical map. No model, language server or project execution.
+
+The ordinary command (neither --impact nor --split) returns a superset of the
+file selection: besides ``selected`` it includes the advisory fields (such as
+``state``, ``method`` and ``review_before_omitting``), ``edges``,
+``source_sha256``, ``uncertain`` and ``symbols``.
+"""
 from collections import defaultdict
 import hashlib
 from pathlib import Path
-import re
 
+# The patterns are re-exported for existing users of this module.
+from graph_lex import C_FUNC, DECL, NON_CODE, analyze  # noqa: F401
 from map_budget import rank
 from plan import require
-from python_edges import imports
 from session_scope import active, allowed
 from symbol_preview import snapshot
-
-DECL = re.compile(r'\b(?:class|struct|interface|enum|fn|def|trait|type|function)\s+(\w+)')
-C_FUNC = re.compile(r'^\s*(?:[\w:*&<>]+\s+)+(\w+)\s*\([^;{}]*\)\s*[{;]', re.M)
-
-
-# Keep preprocessor header names but avoid treating ordinary strings or
-# comments as file references. This is a hint, not a full language parser.
-NON_CODE = re.compile(
-    r'(?P<header>^[ \t]*#[ \t]*include[ \t]*["<](?P<name>[^">\n]+)[">])'
-    r'|//[^\n]*|/\*[\s\S]*?\*/|"(?:\\.|[^"\\\n])*"', re.M)
-
-
-def analyze(name, source):
-    path = Path(name)
-    headers = set()
-    if path.suffix in ('.c', '.h', '.cpp', '.hpp', '.cc', '.hxx', '.cxx', '.java', '.rs'):
-        def strip_token(match):
-            if match.group('header'):
-                headers.add(Path(match.group('name')).name)
-            return ' '
-        source = NON_CODE.sub(strip_token, source)
-    symbols = DECL.findall(source)
-    if path.suffix in ('.c', '.h', '.cpp', '.hpp', '.cc', '.java'):
-        symbols += C_FUNC.findall(source)
-    if path.suffix == '.py':
-        deps = imports(source, qualified=True)
-        if deps is None:
-            return symbols, set(), True
-        return symbols, set(deps), False
-    words = set(re.findall(r'\b\w+\b', source))
-    words.update(headers)
-    # JNI can bind via name mangling or runtime registration. A lexical
-    # match cannot establish that every native implementation is present.
-    native = (path.suffix == '.java' and bool(
-        re.search(r'\bnative\s+[\w.$<>[\]]+\s+\w+\s*\(|\bSystem\s*\.\s*load(?:Library)?\s*\(', source)))
-    return symbols, words, native
 
 
 def command(args):

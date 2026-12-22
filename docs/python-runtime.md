@@ -425,6 +425,16 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 
 [Rust 분석기](../src/workflow/planning/code_graph/rows.rs)는 파일의 참조와 다른 파일의 정의를 해시로 대조한다. 기존 캐시 키와 현재 키를 비교해 재사용할 파일과 저장 필요 여부를 결정한다. 순서만 바뀌어도 키 집합이 같으면 쓰기를 생략한다. [연결부](../wave/planning/code_graph/native_rows.py)는 이전 방식과 대조하고 네이티브 함수가 없거나 결과가 다르면 Python 계산을 사용한다. 소스 구문 분석과 권한 검사, 캐시 파일 읽기 및 원자적 교체는 Python이 담당한다.
 
+### 작업자에게 선택적 참조 전달
+
+배정표 v3의 일반 코드 작업에서 `skills`에 `code-graph`를 명시하고 `graph_candidates`에 프로젝트 기준 상대 경로를 나열하면 배정 시 자동 선별한다. 예를 들어 `files`가 `["src/order.rs"]`이면 `graph_candidates`에 `["src/price.rs","src/labels.rs"]`를 줄 수 있다. 후보는 작업당 최대 120개이며 대상과 합쳐 최대 128개, 파일당 80 KiB, 전체 2 MiB다. 계획의 병렬 분할 권고 한도와는 별개다.
+
+[입력 선별](../wave/planning/code_graph/worker_graph.py)은 직접·간접 참조와 역방향 참조, 불확실한 후보를 고려한다. 질문에는 길이 한도 안에서 경로와 심볼을 요약하고 후보 본문이나 쓰기 권한을 추가하지 않는다. 반드시 읽어야 하는 자료를 선택적 후보로 대체하지 않는다. 누락 여부를 확인하고 필요한 경우 후보를 좁힌다. 후보 해시가 바뀌면 배정표를 다시 준비한다.
+
+[어휘 분석기](../src/workflow/planning/code_graph/lex.rs)는 ASCII 단어 위치와 선언을 반환한다. [언어별 처리](../wave/planning/code_graph/graph_lex.py)는 Python import 분석, C 계열 헤더와 함수, Java 네이티브 경계 등을 처리한다. 비ASCII 입력이나 지원하지 않는 설치본 등은 기존 방식으로 분석한다. 구문 트리 전체가 Rust로 이전된 것은 아니다.
+
+[검수 입력](../wave/usage/transport_order.py)은 검수 데이터의 값을 보존하면서 자주 바뀌는 배정 정보를 뒤로 옮긴다. 실제 캐시 사용량은 플랫폼 응답에서 확인한다.
+
 ## 다음 전환 순서
 
 1. 재계획 전후 작업 계약 비교와 승인된 결과의 재사용 조건을 함께 대조한다.

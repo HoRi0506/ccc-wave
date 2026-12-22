@@ -9,7 +9,7 @@ from plan import require, digest, load, prepare, text, encode
 from role_catalog import catalog, describe, instructions
 from session_scope import active, allowed, session
 
-META = {'skills','id','kind','size','done','depends_on','brief','tier'}
+META = {'skills','id','kind','size','done','depends_on','brief','tier','graph_candidates'}
 
 
 def _ready_rows(needs):
@@ -104,6 +104,10 @@ def lane(task, scope, policy):
     executable['provider'] = choices[selected-1]['worker']['provider']
     from agent_skills import bind
     bind(task, node, executable)
+    if 'graph_candidates' in task:
+        question = executable.get('question')
+        require(isinstance(question,str) and question.isprintable() and
+                len(question)<=4096,'code-graph question exceeds skill guidance budget')
     return node,executable
 
 
@@ -121,6 +125,11 @@ def compile_plan(plan, *, legacy=False):
     allowed(plan['root'],record)
     groups = order(tasks)
     scope = digest([identity,record,plan])
+    from worker_graph import enrich
+    tasks, graph_bindings = enrich(tasks, plan['root'], legacy=legacy)
+    if graph_bindings:
+        # Bind enriched questions and all source hashes, including omitted candidates.
+        scope = digest([scope,graph_bindings])
     policy = worker_policy.read()
     nodes,normalized = zip(*(lane(task,scope,policy) for task in tasks))
     clean = {k:v for k,v in plan.items() if k!='titles'}
