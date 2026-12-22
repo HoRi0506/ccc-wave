@@ -49,7 +49,8 @@ def analyze(name, source):
 
 def command(args):
     impact = bool(args and args[0] == '--impact')
-    if impact:
+    splitting = bool(args and args[0] == '--split')
+    if impact or splitting:
         args = args[1:]
     require('--' in args and 3 <= args.index('--') and len(args) <= 131,
             'expected ROOT BYTES FILE... -- CANDIDATE...')
@@ -63,6 +64,9 @@ def command(args):
     require(len(set(names)) == len(names), 'duplicate path')
     if impact:
         require(1 <= len(names) <= 12, 'impact preview requires 1..12 files')
+    if splitting:
+        require(1 <= len(roots) <= 8 and 1 <= len(names) <= 12,
+                'split preview requires 1..8 targets and 1..12 files')
     hashes = snapshot(root, names)
     owners = defaultdict(set)
     refs, sizes, symbols, uncertain = {}, {}, {}, []
@@ -93,6 +97,9 @@ def command(args):
                   budget_bytes=budget, uncertain=uncertain,
                   review_before_omitting=[p for p in names if p not in selected],
                   edges=graph, symbols=symbols)
+    if splitting:
+        from parallel_preview import split
+        return split(result)
     if not impact:
         return result
     from impact_preview import preview

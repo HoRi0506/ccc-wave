@@ -51,6 +51,9 @@ def preview(root, required, candidates):
 
 
 def command(args):
+    if args and args[0] == '--scip':
+        from scip_evidence import command as scip_command
+        return scip_command(args[1:])
     require('--' in args and len(args) >= 3, 'expected ROOT FILE... -- CANDIDATE...')
     index = args.index('--')
     return preview(args[0], args[1:index], args[index+1:])

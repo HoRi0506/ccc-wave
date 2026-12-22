@@ -404,6 +404,17 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 
 예를 들어 UI → Client → API → Store에서 API가 대상이면 Store는 직접 의존 파일, Client와 UI는 각각 직접·간접 영향 후보다. 대상은 결과에서 제외하며 가장 짧은 경로로 구분한다. 결과는 입력한 파일에 한정된 힌트다. 함수 호출의 증명이나 쓰기 권한으로 해석하지 않는다. 해시 변경 시 다시 조회하며 서버에 자료를 저장하지 않는다.
 
+<a id="graph-evidence"></a>
+### 코드 그래프 2단계
+
+계획자가 검색 후보와 파일 해시를 고정하고 필요한 결과만 에이전트에게 전달한다. 세 명령은 모델을 호출하지 않는다.
+
+- `W preview-map --split ROOT BYTES 수정파일... -- 후보파일...`은 수정 대상 1~8개, 전체 최대 12개를 받는다. Rust 영향 탐색기 또는 Python 대체 경로로 각 대상과 그 직간접 사용자를 구한다. 사용자가 겹치는 대상은 연쇄적으로 묶는다. 같은 라이브러리를 읽는 것만으로 합치지는 않는다. 불확실한 파일이 있으면 한 그룹으로 제안한다. 동시 실행 권고는 최대 두 그룹이다.
+- `W preview-symbol --graph ROOT FILE LINE COLUMN -- 후보파일...`은 대상 외 1~11개 후보에서 언어 서버가 확인한 위치를 반환한다. 줄과 열은 1부터 세며 열은 UTF-16 단위다. 앞 100건까지 확인한다. 문자열 검색 결과와 의미상 참조를 구분하고 불완전한 결과는 직접 재확인한다.
+- `W preview-context --scip ROOT FILE LINE COLUMN -- 후보파일...`은 [SCIP](https://github.com/sourcegraph/scip/blob/main/scip.proto)에서 추출한 UTF-8 JSON 일부를 표준 입력으로 받는다. 전체 12파일, 1 MiB, 발생 위치 4,096개 이내로 제한한다. documents에 relativePath, 현재 파일과 일치하는 text, positionEncoding 2, occurrences를 넣는다. symbol과 symbolRoles, 0부터 세는 단일 행 범위 [행, UTF-16 시작, 끝 제외]가 필요하다. 정의 위치를 1부터 지정하면 같은 심볼의 참조를 최대 100개 반환한다. 바이너리 인덱스의 직접 로딩과 전체 저장소 색인은 지원하지 않는다.
+
+예를 들어 가격과 제목 모듈이 공통 상수를 읽고 테스트가 분리돼 있으면 두 작업을 제안한다. 두 모듈을 함께 사용하는 테스트가 후보에 있으면 한 그룹으로 묶는다. 누락된 호출자나 동적 접근이 있을 수 있어 계획 검수와 통합 시험을 유지한다.
+
 ## 다음 전환 순서
 
 1. 재계획 전후 작업 계약 비교와 승인된 결과의 재사용 조건을 함께 대조한다.
