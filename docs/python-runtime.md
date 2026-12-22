@@ -37,7 +37,7 @@
 
 세션 소속, 상황판 인계 단계와 회수 대기 판단은 Python에서도 결과를 대조한다. 구 라이브러리에 해당 함수가 없거나 결과가 다르면 Python 판단을 유지한다.
 
-실행 묶음에는 Python 파일 280개가 들어 있다. `wave/`의 252개와 나머지 28개다. 파일 수는 호출 횟수나 전환율을 뜻하지 않는다. `tools/packaging/`의 빌드 도구와 `tests/`의 검증 도구는 사용자 실행 의존성에서 제외한다.
+실행 묶음에는 Python 파일 278개가 들어 있다. `wave/`의 250개와 나머지 28개다. 파일 수는 호출 횟수나 전환율을 뜻하지 않는다. `tools/packaging/`의 빌드 도구와 `tests/`의 검증 도구는 사용자 실행 의존성에서 제외한다.
 
 ## 확인 방법
 
@@ -477,7 +477,7 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 
 ### 대기열과 복구 상태의 소유 범위
 
-- [Rust 대기열](../src/workflow/scheduling/queue_engine.rs)은 같은 스레드에서 [직전 배정의 예상 상태](../src/workflow/scheduling/resident.rs)를 보관한다. 작업 수, 의존성, 완료·실행 상태가 다음 호출의 입력과 일치할 때만 재사용한다. 프로세스를 다시 시작하면 사라진다. 완료를 반영해 최대 두 작업을 고른다. Python은 호출 사이에 실행 중인 작업과 결과를 보관하고 실제 제출·회수, 취소 알림, 슬롯 해제를 맡는다.
+- [Rust 대기열](../src/workflow/scheduling/queue_engine.rs)은 같은 스레드에서 [직전 배정의 예상 상태](../src/workflow/scheduling/resident.rs)를 보관한다. 작업 수, 의존성, 완료·실행 상태가 다음 호출의 입력과 일치할 때만 재사용한다. 프로세스를 다시 시작하면 사라진다. 한 번에 두 작업까지 고르고, 세 번째 작업은 앞선 두 작업이 실제로 실행 중이며 상태가 일치할 때만 그 예측을 재사용한다. 실패와 취소 신호는 예측을 폐기한다. Python은 호출 사이에 실행 중인 작업과 결과를 보관하고 실제 제출·회수, 취소 알림, 슬롯 해제를 맡는다.
 - [실행 규칙](../src/workflow/scheduling/dispatch_rules.rs)의 선택 함수 `ccc_queue_cycle`은 제출 이후의 대기·알림·중단·종료 조합을 제공한다. 이전 설치본에서 함수가 없거나 반환값이 잘못되면 호환표를 쓴다. 상태 판정용 Python 연결부는 [dispatch_rules](../wave/execution/scheduling/policy/dispatch_rules.py)에 통합했다.
 - [복구 이력 분류](../src/workflow/recovery/retry_lanes.rs)는 정규 이력을 판정한다. 이전 설치본과 비정형 입력에는 Python 호환 경로가 남는다.
 - 최종 검수에서는 변경 앞뒤의 동일 행을 원본에서 복원할 수 있고 전체 전송 크기가 줄어들 때만 중복을 제거한다. 기본적으로 검수마다 새 세션을 사용한다.

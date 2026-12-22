@@ -28,25 +28,38 @@ def failed_history(steps):
                         for stage, _, status in steps))
 
 
+def reference(states):
+    """Apply the legacy equality policy, returning sets or None on rejection."""
+    from approved_attempt import approved_turn
+    approved, failed = set(), set()
+    for lane, steps in states.items():
+        if steps == [['work', 0, 'pending']]:
+            continue
+        if approved_turn(steps) is not None:
+            approved.add(lane)
+        elif steps and failed_history(steps):
+            failed.add(lane)
+        else:
+            return None
+    return approved, failed
+
+
 def classify(states, count):
     """Return checked (approved, failed) sets, or None without changing inputs.
 
-    Only plain observations enter the encoder. Exact packed histories certify
-    approvals, and the complete expected result is checked before native calls.
+    Only plain observations enter the encoder. The shared reference certifies
+    approvals and failures before the complete native result is checked.
     """
     if call is None or type(count) is not int or not 3 <= count <= 8:
         return None
-    if type(states) is not dict or len(states) != count:
-        return None
-    if not all(type(lane) is int and 1 <= lane <= count for lane in states):
+    if (type(states) is not dict or len(states) != count
+            or not all(type(lane) is int and 1 <= lane <= count for lane in states)):
         return None
     words = [0, 0, 0, 0]
-    approved = failed = 0
     for lane in range(1, count + 1):
         steps = states[lane]
         if type(steps) is not list or not 1 <= len(steps) <= 4:
             return None
-        packed = 0
         for position, step in enumerate(steps):
             if type(step) is not list or len(step) != 3:
                 return None
@@ -56,22 +69,15 @@ def classify(states, count):
             code = _EVENTS.get((stage, turn, status))
             if code is None:
                 return None
-            packed |= code << (4 * position)
-        bit = 1 << (lane - 1)
-        if packed in (0x21, 0x5431, 0x546):
-            approved |= bit
-        elif packed != 0x7:
-            if not failed_history(steps):
-                return None
-            failed |= bit
-        words[(lane - 1) // 2] |= packed << (16 * ((lane - 1) % 2))
-    expected = approved | (failed << 8)
+            words[(lane - 1) // 2] |= code << (16 * ((lane - 1) % 2) + 4 * position)
+    decision = reference(states)
+    if decision is None:
+        return None
+    expected = sum(1 << (lane - 1 + 8 * group)
+                   for group, lanes in enumerate(decision) for lane in lanes)
     try:
         result = call('ccc_retry_lanes', count, *words)
     except Exception:
         # Optional native failures deliberately defer to the caller's old loop.
         return None
-    if type(result) is not int or result != expected:
-        return None
-    return ({lane for lane in states if result & (1 << (lane - 1))},
-            {lane for lane in states if (result >> 8) & (1 << (lane - 1))})
+    return decision if type(result) is int and result == expected else None

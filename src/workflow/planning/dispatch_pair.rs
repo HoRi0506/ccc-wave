@@ -103,4 +103,129 @@ mod tests {
             assert_eq!(ccc_dispatch_pair(4, 0x10, 0, 0, busy), -1);
         }
     }
+
+    #[test]
+    fn invalid_inputs_and_completions_discard_previous_state() {
+        let invalid = [
+            (0, 0, 0, 0, 0),
+            (8, -1, 0, 0, 0),
+            (8, 0, -1, 0, 0),
+            (8, 0, 0, 256, 0),
+            (8, 0, 0, 0, 256),
+            (2, 4, 0, 0, 0),
+        ];
+        for (n, lo, hi, done, running) in invalid {
+            ccc_dispatch_pair(8, 0, 0, 0, 0);
+            assert!(resident::resume(n, lo, hi, done, running).is_none());
+            assert!(!resident::has_cached_state());
+        }
+        for finished in [i64::MIN, -1, 0, 4, i64::MAX] {
+            ccc_dispatch_pair(4, 0, 0, 0, 0);
+            let state = resident::resume(4, 0, 0, 0, 3).expect("resident hit");
+            assert!(state.complete(finished).is_none());
+            assert!(!resident::has_cached_state());
+        }
+    }
+
+    #[test]
+    fn terminal_and_blocked_states_leave_no_prediction() {
+        ccc_dispatch_pair(4, 0, 0, 0, 0);
+        assert_eq!(ccc_dispatch_pair(1, 0, 0, 1, 0), 0);
+        assert!(!resident::has_cached_state());
+        assert_eq!(ccc_dispatch_pair(1, 0, 0, 1, 1), 0);
+        assert!(!resident::has_cached_state());
+        assert_eq!(ccc_dispatch_pair(1, 1, 0, 0, 0), 0);
+        assert!(!resident::has_cached_state());
+    }
+
+    #[test]
+    fn standalone_ready_picks_do_not_retain_unrelated_predictions() {
+        use crate::planning::queue_transitions::ccc_ready_pick;
+
+        let changed = [
+            (7, 0, 0, 0, 3),
+            (8, 0x0100, 0, 0, 3),
+            (8, 0, 1, 0, 3),
+            (8, 0, 0, 4, 3),
+            (8, 0, 0, 0, 0),
+            (8, 0, 0, 0, 1),
+            (8, 0, 0, 0, 7),
+            (0, 0, 0, 0, 0),
+            (8, -1, 0, 0, 3),
+            (8, 0, -1, 0, 3),
+            (8, 0, 0, 256, 3),
+            (8, 0, 0, 0, 256),
+            (2, 4, 0, 0, 3),
+        ];
+        for (n, lo, hi, done, busy) in changed {
+            resident::invalidate();
+            let mask = crate::planning::ccc_ready(n, lo, hi, done, busy);
+            let expected = if mask <= 0 {
+                mask
+            } else {
+                (mask << 4) | (i64::from(mask.trailing_zeros()) + 1)
+            };
+            assert_eq!(ccc_ready_pick(n, lo, hi, done, busy), expected);
+            assert!(!resident::has_cached_state());
+            ccc_dispatch_pair(8, 0, 0, 0, 0);
+            assert_eq!(ccc_ready_pick(n, lo, hi, done, busy), expected);
+            assert!(!resident::has_cached_state());
+        }
+        assert_eq!(ccc_ready_pick(8, 0, 0, 0, 3), 0xfc3);
+        assert!(!resident::has_cached_state());
+    }
+
+    #[test]
+    fn resident_three_way_dispatch_matches_raw_queries_for_every_mask() {
+        use crate::planning::queue_transitions::ccc_ready_pick;
+
+        let shapes: [fn(i64) -> i64; 4] = [
+            |_| 0,
+            |lane| (1_i64 << lane) >> 1,
+            |lane| 1_i64 << lane,
+            |_| 0xff,
+        ];
+        for n in 1..=8 {
+            let lanes = (1_i64 << n) - 1;
+            for shape in shapes {
+                let mut words = [0_i64; 2];
+                for lane in 0..n {
+                    words[(lane / 4) as usize] |= (shape(lane) & lanes) << (8 * (lane % 4));
+                }
+                let [lo, hi] = words;
+                for done in 0..=lanes {
+                    for busy in 0..=lanes {
+                        resident::invalidate();
+                        let ready = crate::planning::ccc_ready(n, lo, hi, done, busy);
+                        let pair = ccc_dispatch_pair(n, lo, hi, done, busy);
+                        assert_eq!(pair, expected_pair(n, ready, busy));
+                        let mut running = busy;
+                        for shift in [0, 4] {
+                            let number = (pair >> shift) & 0xf;
+                            if number != 0 {
+                                running |= 1_i64 << (number - 1);
+                            }
+                        }
+                        let ready = crate::planning::ccc_ready(n, lo, hi, done, running);
+                        let expected = if ready == 0 {
+                            0
+                        } else {
+                            (ready << 4) | (i64::from(ready.trailing_zeros()) + 1)
+                        };
+                        let picked = ccc_ready_pick(n, lo, hi, done, running);
+                        assert_eq!(picked, expected);
+                        let number = picked & 0xf;
+                        if number != 0 {
+                            running |= 1_i64 << (number - 1);
+                        }
+                        let ready = crate::planning::ccc_ready(n, lo, hi, done, running);
+                        assert_eq!(
+                            ccc_dispatch_pair(n, lo, hi, done, running),
+                            expected_pair(n, ready, running)
+                        );
+                    }
+                }
+            }
+        }
+    }
 }

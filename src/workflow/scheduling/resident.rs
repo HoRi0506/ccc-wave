@@ -27,6 +27,43 @@ pub(crate) fn invalidate() {
     let _ = RESIDENT.try_with(|cell| cell.set(None));
 }
 
+/// Only an exact two-running prediction authorizes a resident third submission.
+/// Standalone scalar queries validate directly and never seed resident storage.
+pub(crate) fn ready_pick(n: i64, lo: i64, hi: i64, done: i64, running: i64) -> i64 {
+    let state =
+        take_matching(n, lo, hi, done, running).filter(|state| state.running.count_ones() == 2);
+    let mask = match state {
+        Some(state) => state.ready,
+        None => crate::planning::ccc_ready(n, lo, hi, done, running),
+    };
+    let picked = if mask < 0 {
+        -1
+    } else if mask == 0 {
+        0
+    } else {
+        (mask << 4) | (i64::from(mask.trailing_zeros()) + 1)
+    };
+    if let Some(mut state) = state {
+        let number = picked & 0xf;
+        if number != 0 {
+            let submitted = 1_i64 << (number - 1);
+            state.running |= submitted;
+            state.ready &= !submitted;
+        }
+        retain(state);
+    }
+    picked
+}
+
+fn retain(state: QueueState) {
+    if state.running == 0 || state.done == (1_i64 << state.n) - 1 {
+        invalidate();
+    } else {
+        // A destroyed TLS slot merely disables reuse for this call.
+        let _ = RESIDENT.try_with(|cell| cell.set(Some(state)));
+    }
+}
+
 /// Compute the pair from validated state and retain only its numeric prediction.
 pub(crate) fn dispatch(mut state: QueueState) -> i64 {
     let pair = state.dispatch_pair();
@@ -39,12 +76,7 @@ pub(crate) fn dispatch(mut state: QueueState) -> i64 {
     }
     state.running |= submitted;
     state.ready &= !submitted;
-    if state.running == 0 || state.done == (1_i64 << state.n) - 1 {
-        invalidate();
-    } else {
-        // A destroyed TLS slot merely disables reuse for this call.
-        let _ = RESIDENT.try_with(|cell| cell.set(Some(state)));
-    }
+    retain(state);
     pair
 }
 
@@ -78,6 +110,16 @@ mod tests {
         let state = take_matching(4, 0, 0, 3, 12).expect("second completion hit");
         assert_eq!(state.ready, 0);
         assert!(!has_cached_state());
+        assert_eq!(seed(4, 0, 0, 0, 0), 0xf21);
+        assert_eq!(ready_pick(4, 0, 0, 0, 3), 0xc3);
+        let state = take_matching(4, 0, 0, 0, 7).expect("third-pick prediction hit");
+        assert_eq!(state.ready, 8);
+        assert_eq!(dispatch(state), 0x800);
+        assert_eq!(ready_pick(4, 0, 0, 0, 7), 0x84);
+        assert!(!has_cached_state());
+        assert_eq!(seed(2, 0, 0, 0, 0), 0x321);
+        assert_eq!(ready_pick(2, 0, 0, 0, 3), 0);
+        assert!(take_matching(2, 0, 0, 0, 3).is_some());
     }
 
     #[test]
@@ -151,29 +193,6 @@ mod tests {
     }
 
     #[test]
-    fn invalid_inputs_and_completions_discard_previous_state() {
-        let invalid = [
-            (0, 0, 0, 0, 0),
-            (8, -1, 0, 0, 0),
-            (8, 0, -1, 0, 0),
-            (8, 0, 0, 256, 0),
-            (8, 0, 0, 0, 256),
-            (2, 4, 0, 0, 0),
-        ];
-        for (n, lo, hi, done, running) in invalid {
-            seed(8, 0, 0, 0, 0);
-            assert!(resume(n, lo, hi, done, running).is_none());
-            assert!(!has_cached_state());
-        }
-        for finished in [i64::MIN, -1, 0, 4, i64::MAX] {
-            seed(4, 0, 0, 0, 0);
-            let state = resume(4, 0, 0, 0, 3).expect("resident hit");
-            assert!(state.complete(finished).is_none());
-            assert!(!has_cached_state());
-        }
-    }
-
-    #[test]
     fn arbitrary_masks_keep_dispatch_semantics_and_completion_checks() {
         invalidate();
         assert_eq!(seed(4, 0, 0, 1, 7), 0x800);
@@ -187,23 +206,13 @@ mod tests {
     }
 
     #[test]
-    fn terminal_and_blocked_states_leave_no_prediction() {
-        seed(4, 0, 0, 0, 0);
-        assert_eq!(seed(1, 0, 0, 1, 0), 0);
-        assert!(!has_cached_state());
-        assert_eq!(seed(1, 0, 0, 1, 1), 0);
-        assert!(!has_cached_state());
-        assert_eq!(seed(1, 1, 0, 0, 0), 0);
-        assert!(!has_cached_state());
-    }
-
-    #[test]
     fn scheduler_threads_have_independent_resident_slots() {
         invalidate();
         assert_eq!(seed(8, 0, 0, 0, 0), 0xff21);
         std::thread::spawn(|| {
             assert!(!has_cached_state());
             assert_eq!(seed(2, 0, 0, 0, 0), 0x321);
+            assert_eq!(ready_pick(2, 0, 0, 0, 3), 0);
             let state = take_matching(2, 0, 0, 0, 3).expect("child thread hit");
             assert_eq!(state.ready, 0);
             dispatch(state);

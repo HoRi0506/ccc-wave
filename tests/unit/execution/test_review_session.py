@@ -113,11 +113,11 @@ class ReviewSessionTest(unittest.TestCase):
     def test_identity_mismatch_is_fresh(self):
         changes = (dict(lane='b'), dict(contract='D'), dict(task={'question': 'other'}),
                    dict(originals={'a.py': 'different' * 400}), dict(report='r'),
-                   dict(extra={'note': 'x'}), dict(extra={'effort': 'low'}), 'pins', 'peers')
+                   dict(extra={'note': 'x'}), dict(extra={'effort': 'low'}), 'pins', 'badpins', 'peers')
         for provider, peers, change in self.cases(changes):
             self.send(peers, provider, 0)
-            if change == 'pins':
-                peers.pins = {'cli': 'other'}
+            if change in ('pins', 'badpins'):  # An object() pin cannot be digested.
+                peers.pins = {'cli': 'other' if change == 'pins' else object()}
             target = Peers() if change == 'peers' else peers
             self.send(target, provider, 1, **(change if isinstance(change, dict) else {}))
             self.assert_fresh(peers)
@@ -140,10 +140,11 @@ class ReviewSessionTest(unittest.TestCase):
             self.assert_fresh(peers)
             self.assert_clean(peers)
 
-    def test_removed_directory_is_fresh(self):
-        for provider, peers, _ in self.cases():
+    def test_removed_or_exposed_directory_is_fresh(self):
+        changes = (lambda d: d.cleanup(), lambda d: os.chmod(d.name, 0o755))
+        for provider, peers, change in self.cases(changes):
             self.send(peers, provider, 0)
-            peers._ccc_review_sessions['a']['directory'].cleanup()
+            change(peers._ccc_review_sessions['a']['directory'])
             self.send(peers, provider, 1)
             self.assert_fresh(peers)
 
@@ -154,6 +155,8 @@ class ReviewSessionTest(unittest.TestCase):
             self.reply = reply
             self.send(peers, provider, 0)
             self.assert_clean(peers)
+        with patch.object(self.shared, '_digest', side_effect=ValueError):
+            self.assertIsNone(importlib.import_module('review_session')._revise_digest(REVISE))
 
     def test_provider_failure_never_retries(self):
         for provider, peers, turn in self.cases((0, 1)):
@@ -231,6 +234,16 @@ class ReviewSessionTest(unittest.TestCase):
         role = dict(provider='codex', model='gpt-6.1-sol', role='review', effort='xhigh')
         with self.assertRaisesRegex(ValueError, 'Role must be work'):
             importlib.import_module('codex_fork').invoke({}, role, b'{}', None, '/tmp')
+
+    def test_prompt_shrink_measures_each_body_once(self):
+        with patch.object(sys, 'path', [str(EXECUTION.parent / 'usage')] + sys.path):
+            module = importlib.import_module('prompt_bytes')
+        body, small = {'a': 'x' * 50}, {}
+        with patch.object(module, '_size', wraps=module._size) as size:
+            self.assertEqual(module._shrink(body, 'C', lambda b: small, 'n'), (small, 'Cn', 2))
+            self.assertEqual(module._shrink(body, 'C', lambda b: b, 'n'), (body, 'C', None))
+            self.assertEqual(module._shrink(small, 'C', lambda b: body, 'n', 2), (small, 'C', 2))
+        self.assertEqual(size.call_count, 3)
 
 
 if __name__ == '__main__':

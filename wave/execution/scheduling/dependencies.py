@@ -1,6 +1,6 @@
 """Dispatch ready lanes only. A predecessor completes after its passing review."""
 from memory_pressure import live_capacity
-from session_capacity import extra_slot
+from session_capacity import extra_slot, parallel_limit
 from ready_queue import run_ready
 from handoff import stages, predecessors
 from plan import digest, require
@@ -31,7 +31,11 @@ def with_inputs(record, lane, task, accepted):
 
 def dispatch(peers, tasks, worker, record):
     schedule(record, len(tasks))  # Enforce the live assignment limit and graph contract.
-    deps = (predecessors(record['draft']['table']['nodes']) if record else
+    table = record['draft']['table'] if record else None
+    limit = (parallel_limit() if table is not None
+             and type(table.get('max_parallel')) is int
+             and table['max_parallel'] == 3 else 2)
+    deps = (predecessors(table['nodes']) if record else
             {i: () for i in range(1, len(tasks)+1)})
     accepted = dict(peers.carried) if record and 'carry' in record else {}
     for lane in accepted:
@@ -43,4 +47,5 @@ def dispatch(peers, tasks, worker, record):
         return worker(lane, task)
 
     with scheduler_context(peers):
-        return run_ready(deps, accepted, execute, peers.cancel, capacity=live_capacity, slot=extra_slot)
+        return run_ready(deps, accepted, execute, peers.cancel,
+                         capacity=live_capacity, slot=extra_slot, limit=limit)

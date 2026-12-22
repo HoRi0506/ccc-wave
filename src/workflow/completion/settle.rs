@@ -15,6 +15,10 @@ pub extern "C" fn ccc_settle(done: i64, failed: i64, prior: i64) -> i64 {
         && done.count_ones() <= 2
         && failed & !done == 0
         && (0..=1).contains(&prior);
+    if !valid || failed != 0 || prior != 0 {
+        // The run stops here, so any predicted submission is stale.
+        crate::planning::queue_transitions::queue_engine::resident::invalidate();
+    }
     if !valid {
         return -1;
     }
@@ -39,6 +43,46 @@ pub extern "C" fn ccc_settle(done: i64, failed: i64, prior: i64) -> i64 {
 #[cfg(test)]
 mod tests {
     use super::ccc_settle;
+    use crate::planning::queue_transitions::dispatch_pair::ccc_dispatch_pair;
+    use crate::planning::queue_transitions::queue_engine::resident;
+
+    fn seed_prediction() {
+        assert!(ccc_dispatch_pair(3, 0, 0, 0, 0) >= 0);
+        assert!(resident::has_cached_state());
+    }
+
+    #[test]
+    fn failed_prior_and_invalid_settlements_clear_prediction() {
+        for (done, failed, prior) in [
+            (1, 1, 0),
+            (5, 4, 0),
+            (1, 0, 1),
+            (5, 5, 1),
+            (0, 0, 0),
+            (7, 0, 0),
+            (1, 2, 0),
+            (1, 0, 2),
+            (1, 0, -1),
+            (i64::MIN, 0, 0),
+            (i64::MAX, 0, 0),
+        ] {
+            seed_prediction();
+            ccc_settle(done, failed, prior);
+            assert!(
+                !resident::has_cached_state(),
+                "done {done}, failed {failed}, prior {prior}"
+            );
+        }
+    }
+
+    #[test]
+    fn successful_settlements_keep_prediction() {
+        for done in [1, 3, 5, 128] {
+            seed_prediction();
+            assert!(ccc_settle(done, 0, 0) >= 0);
+            assert!(resident::has_cached_state(), "done {done}");
+        }
+    }
 
     /// Lane-by-lane model that does not share the packing helper.
     fn expected(done: i64, failed: i64, prior: i64) -> i64 {

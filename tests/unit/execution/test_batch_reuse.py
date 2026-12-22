@@ -1,8 +1,7 @@
 """Reuse of settled state between NextBatch and real DispatchBatch callbacks."""
 import unittest
 
-from dispatch_batch import DispatchBatch
-from next_batch import NextBatch
+from dispatch_batch import DispatchBatch, NextBatch
 
 
 def ready_mask(n, rows, done, busy):

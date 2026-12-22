@@ -126,18 +126,43 @@ def _collect(done, running, results, error):
             error = exc
     return error
 
-def run_ready(deps, accepted, worker, cancel, *, capacity=None, slot=None):
-    """Run unresolved DAG lanes with at most two in flight; return sorted results.
+class _Slots(ExitStack):
+    """Retain granted permits across batches without reacquiring our own lock."""
+    def __init__(self):
+        super().__init__()
+        self.count = 0
+
+    def enter_context(self, context):
+        granted = super().enter_context(context)
+        if granted:
+            self.count += 1
+        return granted
+
+    def close(self):
+        try:
+            super().close()
+        finally:
+            self.count = 0
+
+def run_ready(deps, accepted, worker, cancel, *, capacity=None, slot=None,
+              limit=MAX_CONCURRENT):
+    """Run unresolved DAG lanes with two workers, or three explicitly budgeted.
 
     Drain workers before raising the first error, cancellation, or a stalled graph.
     """
+    if type(limit) is not int or limit not in (2, 3):
+        raise ValueError('parallel limit must be 2 or 3')
+    if limit == 3:
+        from session_capacity import extra_slot, parallel_limit
+        if slot is not extra_slot or parallel_limit() != 3:
+            limit = MAX_CONCURRENT
     if cancel.is_set():
         raise RuntimeError("cancellation already requested")
     with dispatch_rules.scope(_native_call):
-        return _run_ready(deps, accepted, worker, cancel, capacity, slot)
+        return _run_ready(deps, accepted, worker, cancel, capacity, slot, limit)
 
-def _run_ready(deps, accepted, worker, cancel, capacity, slot):
-    from next_batch import NextBatch
+def _run_ready(deps, accepted, worker, cancel, capacity, slot, limit=MAX_CONCURRENT):
+    from dispatch_batch import NextBatch
     results = dict(accepted)
     running = {}
     cycle = _native_action("ccc_queue_cycle", _QUEUE_CYCLE)
@@ -146,27 +171,28 @@ def _run_ready(deps, accepted, worker, cancel, capacity, slot):
         native = NextBatch(native, _encode, _mask_is_consistent, deps, results, running)
     error, stopped = None, False
     signal = ReviewSignal()
-    with ThreadPoolExecutor(max_workers=MAX_CONCURRENT) as pool:
+    with ThreadPoolExecutor(max_workers=limit) as pool, _Slots() as stack:
         while True:
+            if len(running) <= 1:
+                stack.close()
             state = Gate.OPEN
             batch = DispatchBatch(_encode, native,
                                   _mask_is_consistent, _next_ready)
-            with ExitStack() as stack:
-                while len(running) < MAX_CONCURRENT:
-                    lane = batch.next_lane(deps, results, set(running.values()))
-                    if lane is None:
-                        break
-                    state = gate(running, cancel, capacity, slot, stack)
-                    if state is not Gate.OPEN:
-                        break
-                    inputs = {p: results[p] for p in deps[lane]}
-                    running[signal.submit(pool, worker, lane, inputs)] = lane
-                index = _QUEUE_GATES.index(state) + 4 * bool(running)
-                action = (cycle >> (2 * index)) & 3
-                stopped = action == 3
-                if action in (0, 3):
+            while len(running) < limit:
+                lane = batch.next_lane(deps, results, set(running.values()))
+                if lane is None:
                     break
-                done = signal.wait_for(wait, running, action == 2)
+                state = gate(running, cancel, capacity, slot, stack)
+                if state is not Gate.OPEN:
+                    break
+                inputs = {p: results[p] for p in deps[lane]}
+                running[signal.submit(pool, worker, lane, inputs)] = lane
+            index = _QUEUE_GATES.index(state) + 4 * bool(running)
+            action = (cycle >> (2 * index)) & 3
+            stopped = action == 3
+            if action in (0, 3):
+                break
+            done = signal.wait_for(wait, running, action == 2)
             if done is None:  # Review started: re-check the gate, nothing to collect.
                 continue
             error, action = settle_batch(
@@ -178,6 +204,8 @@ def _run_ready(deps, accepted, worker, cancel, capacity, slot):
                 stopped = True
                 break
         while running:
+            if len(running) <= 1:
+                stack.close()
             done, _ = wait(list(running), return_when=FIRST_COMPLETED)
             error, _ = settle_batch(
                 done, running, results, error, cancel, _collect,

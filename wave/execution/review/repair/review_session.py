@@ -8,6 +8,7 @@ import importlib
 import json
 import math
 import os
+import stat
 import tempfile
 import threading
 import time
@@ -21,6 +22,7 @@ _NAME = "_ccc_review_sessions"
 _ROLES = {"claude": ("claude-opus-5-6", "high"),
           "codex": ("gpt-6.1-sol", "xhigh")}
 _REQUIRED = {"task", "originals", "candidate"}
+_UNENCODABLE = (TypeError, ValueError, RecursionError)
 _INSTRUCTION = (
     "Perform a full fresh review under the contract. The task, originals and "
     "any assignment from the first message of this session apply unchanged. "
@@ -78,11 +80,15 @@ def _parse(prompt, data):
 
 
 def _fingerprint(role, pins, envelope):
+    """Digest everything but the candidate; None means it cannot be reused."""
     if envelope is None:
         return None
     stable = {name: value for name, value in envelope["input"].items()
               if name != "candidate"}
-    return shared._digest([role, pins, envelope["contract"], stable])
+    try:
+        return shared._digest([role, pins, envelope["contract"], stable])
+    except _UNENCODABLE:
+        return None  # Nothing has launched yet; the caller reviews fresh.
 
 
 def _revise_digest(reply):
@@ -90,7 +96,10 @@ def _revise_digest(reply):
     if (isinstance(reply, dict) and set(reply) == {"verdict", "findings"}
             and reply["verdict"] == "revise"
             and shared._valid_findings(reply["findings"])):
-        return shared._digest(reply)
+        try:
+            return shared._digest(reply)
+        except _UNENCODABLE:
+            pass  # The answer still stands; only its session is dropped.
     return None
 
 
@@ -121,11 +130,16 @@ def _valid_timer(timer, peers, lane, state):
 
 
 def _valid_directory(directory):
-    """Require a live private directory."""
-    return (isinstance(directory, tempfile.TemporaryDirectory)
-            and isinstance(directory.name, str)
-            and os.path.isdir(directory.name)
-            and not os.path.islink(directory.name))
+    """Require a live directory, not a link, that only this user can access."""
+    if (not isinstance(directory, tempfile.TemporaryDirectory)
+            or not isinstance(directory.name, str)):
+        return False
+    try:
+        info = os.lstat(directory.name)
+    except (OSError, ValueError):
+        return False
+    return (stat.S_ISDIR(info.st_mode) and info.st_uid == os.getuid()
+            and not info.st_mode & 0o077)
 
 
 def _valid_state(state, provider, key, fingerprint):
@@ -146,7 +160,7 @@ def _reduced(envelope):
             "contract": envelope["contract"],
             "instruction": _INSTRUCTION,
             "input": {"candidate": envelope["input"]["candidate"]}})
-    except (TypeError, ValueError, RecursionError):
+    except _UNENCODABLE:
         return None
 
 
@@ -171,9 +185,11 @@ def dispatch(peers, stage, lane, role, data, call, normal):
     bundle, _, prompt, _ = call
     encoded, envelope = _parse(prompt, data)
     fingerprint = _fingerprint(role, bundle["images"], envelope)
-    key = None
-    if fingerprint is not None:
-        key = shared._digest(["review", lane, provider])
+    turn = peers.turn(stage, lane)
+    if fingerprint is None:
+        _discard(peers, lane)
+        return normal(*call)
+    key = shared._digest(["review", lane, provider])
 
     def invoker():
         module = importlib.import_module(shared._MODULES[provider])
@@ -185,7 +201,6 @@ def dispatch(peers, stage, lane, role, data, call, normal):
             return _reduced(envelope)
         return None
 
-    turn = peers.turn(stage, lane)
     if turn == 0:
         return shared._first(peers, lane, call, normal, encoded, key,
                              fingerprint, invoker, _revise_digest, _NAME)

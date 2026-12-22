@@ -10,15 +10,32 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  install:
+  macos:
     runs-on: macos-15
+    env:
+      # Build and tests use this toolchain; the binding audit overrides it per version.
+      RUSTUP_TOOLCHAIN: '1.90.0'
+      # Manual pre-release runs audit every supported version; pushes audit the pin only.
+      RUST_AUDIT_VERSIONS: ${{ github.event_name == 'workflow_dispatch' && '1.90.0 1.95.0 1.99.1' || '1.90.0' }}
     steps:
-      - name: Build from the revision under test
+      - name: Check out the revision under test
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: ${{ github.sha }}
+          path: source
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Install pinned Rust toolchains
         run: |
-          set -eu
-          git clone https://github.com/HoRi0506/ccc-wave.git source
-          cd source
-          git checkout --detach "$GITHUB_SHA"
+          set -euo pipefail
+          for version in $RUST_AUDIT_VERSIONS; do
+            rustup toolchain install "$version" --profile minimal
+          done
+      - name: Test, build and set up the revision under test
+        working-directory: source
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           python3 -B tools/packaging/check_payload.py runtime/runtime.tar.gz --overlay-only
           python3 -B -m unittest discover -s tests
           cargo test --locked
@@ -26,11 +43,32 @@ jobs:
           /usr/bin/python3 -B tests/installed/installed_event_summary.py "$PWD/target/release/ccc-wave"
           mkdir -m 700 "$RUNNER_TEMP/test-home"
           HOME="$RUNNER_TEMP/test-home" target/release/ccc-wave setup
+      - name: Run standalone Rust binding audit
+        working-directory: source
+        run: |
+          set -euo pipefail
+          for version in $RUST_AUDIT_VERSIONS; do
+            echo "Binding audit with Rust $version"
+            export RUSTUP_TOOLCHAIN="$version"
+            actual_version="$(rustc --version)"
+            case "$actual_version" in
+              "rustc $version "*) ;;
+              *) printf 'Unexpected rustc version: %s (expected %s)\n' "$actual_version" "$version" >&2; exit 1 ;;
+            esac
+            audit="$RUNNER_TEMP/binding-tests-$version"
+            rustc --edition=2024 -D warnings --test "$PWD/tests/installed/binding_audit.rs" -o "$audit"
+            "$audit" --list > "$audit.list"
+            grep -Fx 'source_abi::source_mutations::mutated_source_copies_fail_for_specific_reasons: test' "$audit.list"
+            grep -Fx 'source_abi::tests::return_layout_probes_reject_mismatched_structs: test' "$audit.list"
+            "$audit" --test-threads=1 2>&1 | tee "$audit.log"
+            grep -Fx 'test source_abi::source_mutations::mutated_source_copies_fail_for_specific_reasons ... ok' "$audit.log"
+            grep -Fx 'test source_abi::tests::return_layout_probes_reject_mismatched_structs ... ok' "$audit.log"
+          done
       - name: Verify Java semantic navigation and compilation
         env:
           HOMEBREW_NO_AUTO_UPDATE: "1"
         run: |
-          set -eu
+          set -euo pipefail
           if /usr/libexec/java_home -F -v 25 >/dev/null 2>&1; then
             JAVA_HOME="$(/usr/libexec/java_home -F -v 25)"
           else
@@ -51,34 +89,3 @@ jobs:
           "$cli" wave checks "$PWD/demo" Example.java > checks.json || test "$?" -eq 2
           cat checks.json
           grep -F '"exit_code": 0' checks.json
-  binding-matrix:
-    runs-on: macos-15
-    strategy:
-      fail-fast: false
-      matrix:
-        rust: ['1.90.0', '1.95.0', '1.99.1']
-    steps:
-      - name: Check out the revision under test
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - name: Run standalone Rust binding audit
-        env:
-          RUST_TOOLCHAIN_VERSION: ${{ matrix.rust }}
-        run: |
-          set -euo pipefail
-          rustup toolchain install "$RUST_TOOLCHAIN_VERSION" --profile minimal
-          export RUSTUP_TOOLCHAIN="$RUST_TOOLCHAIN_VERSION"
-          actual_version="$(rustc --version)"
-          case "$actual_version" in
-            "rustc $RUST_TOOLCHAIN_VERSION "*) ;;
-            *) printf 'Unexpected rustc version: %s (expected %s)\n' "$actual_version" "$RUST_TOOLCHAIN_VERSION" >&2; exit 1 ;;
-          esac
-          rustc --edition=2024 -D warnings --test "$PWD/tests/installed/binding_audit.rs" -o "$RUNNER_TEMP/binding-tests"
-          "$RUNNER_TEMP/binding-tests" --list > "$RUNNER_TEMP/binding-tests.list"
-          grep -Fx 'source_abi::source_mutations::mutated_source_copies_fail_for_specific_reasons: test' "$RUNNER_TEMP/binding-tests.list"
-          grep -Fx 'source_abi::tests::return_layout_probes_reject_mismatched_structs: test' "$RUNNER_TEMP/binding-tests.list"
-          "$RUNNER_TEMP/binding-tests" --test-threads=1 2>&1 | tee "$RUNNER_TEMP/binding-tests.log"
-          grep -Fx 'test source_abi::source_mutations::mutated_source_copies_fail_for_specific_reasons ... ok' "$RUNNER_TEMP/binding-tests.log"
-          grep -Fx 'test source_abi::tests::return_layout_probes_reject_mismatched_structs ... ok' "$RUNNER_TEMP/binding-tests.log"

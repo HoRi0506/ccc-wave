@@ -25,14 +25,7 @@ pub extern "C" fn ccc_ticket_position(
 
 #[unsafe(no_mangle)]
 pub extern "C" fn ccc_ready_pick(n: i64, lo: i64, hi: i64, done: i64, busy: i64) -> i64 {
-    let mask = super::ccc_ready(n, lo, hi, done, busy);
-    if mask < 0 {
-        return -1;
-    }
-    if mask == 0 {
-        return 0;
-    }
-    (mask << 4) | (i64::from(mask.trailing_zeros()) + 1)
+    queue_engine::resident::ready_pick(n, lo, hi, done, busy)
 }
 
 #[unsafe(no_mangle)]

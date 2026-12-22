@@ -67,21 +67,16 @@ def prompt_bytes(contract, data, *, final_lane=None, review_provider=None, worke
                                               'test_report', 'plan_digest'))
     if final_lane is None and 'sources' in body and 'task' in body:
         from worker_refs import compact as compact_sources
-        reduced = compact_sources(body)
         note = (' source_copy_of maps each omitted source filename to an identical input '
                 'in sources. Files remain independent. Only task.files are writable.')
-        if reduced is not body and _size(reduced) + len(note) < _size(body):
-            body = reduced
-            contract += note
-        if worker_provider in ('codex', 'claude') and _size(body) >= 4096:
+        body, contract, known = _shrink(body, contract, compact_sources, note)
+        if (worker_provider in ('codex', 'claude')
+                and (_size(body) if known is None else known) >= 4096):
             from stable_context import worker_input
             body = worker_input(body, worker_provider)
             if worker_provider == 'codex':
                 from source_suffix import compact_suffixes, NOTE
-                reduced = compact_suffixes(body)
-                if reduced is not body and _size(reduced) + len(NOTE) < _size(body):
-                    body = reduced
-                    contract += NOTE
+                body, contract, _ = _shrink(body, contract, compact_suffixes, NOTE)
     # Only Claude deduplicates originals. Codex keeps the original prefix intact.
     if (review_provider == 'claude' and final_lane is None and
             {'task', 'candidate', 'originals'} <= body.keys()):
@@ -101,17 +96,11 @@ def prompt_bytes(contract, data, *, final_lane=None, review_provider=None, worke
             body = dict(body, review_scope=target)
             contract += (' Check merged integration, focusing on review_scope.files and its '
                          '1-based task. Report cross-task conflicts.')
-            short = compact(body)
             note = ' original_copy_of maps duplicate original filenames to identical retained originals.'
-            if short is not body and _size(short) + len(note) < _size(body):
-                body = short
-                contract += note
+            body, contract, known = _shrink(body, contract, compact, note)
             from repeat_questions import compact as compact_questions
-            reduced = compact_questions(body)
             note = ' Each question_ref indexes question_definitions (zero-based) for that task.'
-            if reduced is not body and _size(reduced) + len(note) < _size(body):
-                body = reduced
-                contract += note
+            body, contract, _ = _shrink(body, contract, compact_questions, note, known)
         body = ordered(body, ('question_for_all_tasks', 'question_definitions',
                               'tasks', 'originals', 'files', 'checks'),
                        ('assignment',))
@@ -158,6 +147,23 @@ def prompt_bytes(contract, data, *, final_lane=None, review_provider=None, worke
 
 def _size(body):
     return len(json.dumps(body, separators=(',', ':'), ensure_ascii=False).encode())
+
+
+def _shrink(body, contract, compact, note, known=None):
+    """Apply a pure compaction only if it saves more than its note costs.
+
+    Returns (body, contract, size of that body, or None if never measured), so
+    the next step in the same call need not serialize an unchanged body again.
+    """
+    reduced = compact(body)
+    if reduced is body:
+        return body, contract, known
+    if known is None:
+        known = _size(body)
+    reduced_size = _size(reduced)
+    if reduced_size + len(note) < known:
+        return reduced, contract + note, reduced_size
+    return body, contract, known
 
 
 def peer_prompt(instruction, data, stage, lane, role):

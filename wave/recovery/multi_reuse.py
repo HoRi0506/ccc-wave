@@ -6,6 +6,8 @@ function never raises for malformed input.
 """
 
 import resume_order as _resume_order
+from lane_encoding import _lane_mask as _encode_lane_mask
+from native_decision import exact_int as _exact_int
 
 try:
     from native_metrics import call as _native_call
@@ -47,29 +49,19 @@ def _acyclic(deps, lanes):
 
 
 def _lane_mask(value, lanes):
-    """Snapshot an exact set of lane keys as a mask (lane i -> bit i-1).
+    """Snapshot an exact set using validated contiguous 1..n lane keys.
 
     Validation and copying share one pass; empty or invalid input yields 0.
     """
     if type(value) is not set:
         return 0
-    mask = 0
-    for lane in value:
-        if type(lane) is not int or lane not in lanes:
-            return 0
-        mask |= 1 << (lane - 1)
-    return mask
+    return _encode_lane_mask(value, len(lanes)) or 0
 
 
 def _native_mask(n, ok_mask, bad_mask, preds_mask):
     """Ask the native helper; any unusable answer becomes _MISSING."""
-    if _native_call is None:
-        return _MISSING
-    try:
-        result = _native_call("ccc_reuse", n, ok_mask, bad_mask, preds_mask)
-    except Exception:  # optional helper failures use the independent Python result
-        return _MISSING
-    return result if type(result) is int and result >= 0 else _MISSING
+    result = _exact_int(_native_call, "ccc_reuse", n, ok_mask, bad_mask, preds_mask)
+    return result if result is not None and result >= 0 else _MISSING
 
 
 def _check(deps, approved, failed):

@@ -47,6 +47,16 @@ mod resident_tests {
     }
 
     #[test]
+    fn successful_settlement_keeps_updated_resident_state() {
+        let state = resident::resume(3, 0, 0, 0, 0).expect("valid dispatch input");
+        resident::dispatch(state);
+        assert!(resident::has_cached_state());
+        // Lane 1 finishes while lane 2 runs, so lane 3 is dispatched.
+        assert!(ccc_settle_next(3, 0, 0, 0, 0x0103) >= 0);
+        assert!(resident::has_cached_state());
+    }
+
+    #[test]
     fn terminal_settlement_clears_resident_state() {
         let state = resident::resume(1, 0, 0, 0, 0).expect("valid dispatch input");
         resident::dispatch(state);

@@ -1,5 +1,3 @@
-use crate::planning::queue_transitions::ccc_ready_pick;
-
 #[path = "resident.rs"]
 pub(crate) mod resident;
 
@@ -19,8 +17,8 @@ pub(crate) struct QueueState {
 
 impl QueueState {
     pub(crate) fn new(n: i64, lo: i64, hi: i64, done: i64, running: i64) -> Option<Self> {
-        let picked = ccc_ready_pick(n, lo, hi, done, running);
-        if picked < 0 {
+        let ready = crate::planning::ccc_ready(n, lo, hi, done, running);
+        if ready < 0 {
             return None;
         }
         Some(Self {
@@ -29,11 +27,11 @@ impl QueueState {
             hi,
             done,
             running,
-            ready: picked >> 4,
+            ready,
         })
     }
 
-    pub(crate) fn complete(self, finished: i64) -> Option<Self> {
+    pub(crate) fn complete(mut self, finished: i64) -> Option<Self> {
         if self.running & self.done != 0
             || !(1..=2).contains(&self.running.count_ones())
             || finished <= 0
@@ -41,13 +39,22 @@ impl QueueState {
         {
             return None;
         }
-        Self::new(
-            self.n,
-            self.lo,
-            self.hi,
-            self.done | finished,
-            self.running ^ finished,
-        )
+        self.done |= finished;
+        self.running ^= finished;
+        // Completion preserves done | running, and readiness is monotonic.
+        // Only previously blocked waiting lanes can become newly ready.
+        let lanes = (1_i64 << self.n) - 1;
+        let mut blocked = lanes & !(self.done | self.running | self.ready);
+        while blocked != 0 {
+            let lane = blocked.trailing_zeros();
+            let rows = if lane < 4 { self.lo } else { self.hi };
+            let dependencies = (rows >> (8 * (lane % 4))) & 0xff;
+            if dependencies & !self.done == 0 {
+                self.ready |= 1_i64 << lane;
+            }
+            blocked &= blocked - 1;
+        }
+        Some(self)
     }
 
     pub(crate) fn dispatch_pair(&self) -> i64 {
@@ -111,17 +118,22 @@ mod tests {
     }
 
     #[test]
-    fn completion_transitions_match_dependency_reference() {
-        let shapes: [fn(usize) -> i64; 4] = [
+    fn completion_transitions_match_full_recompute_and_reference() {
+        let shapes: [fn(usize) -> i64; 8] = [
             |_| 0,
             |lane| (1_i64 << lane) >> 1,
             |lane| i64::from(lane > 0),
             |lane| (1_i64 << lane) - 1,
+            |lane| 1_i64 << lane,
+            |lane| 1_i64 << ((lane + 1) % 8),
+            |_| 0xff,
+            |lane| 0xff ^ (1_i64 << lane),
         ];
         for n in 1..=8_usize {
             let lanes = (1_i64 << n) - 1;
             for (index, shape) in shapes.into_iter().enumerate() {
-                let rows = std::array::from_fn(|lane| if lane < n { shape(lane) } else { 0 });
+                let rows =
+                    std::array::from_fn(|lane| if lane < n { shape(lane) & lanes } else { 0 });
                 let (lo, hi) = pack(rows);
                 for done in 0..=lanes {
                     for running in 1..=lanes {
@@ -133,9 +145,22 @@ mod tests {
                             let state = QueueState::new(n as i64, lo, hi, done, running)
                                 .expect("valid graph and masks");
                             let next = state.complete(finished).expect("valid completion");
+                            let recomputed = QueueState::new(
+                                n as i64,
+                                lo,
+                                hi,
+                                done | finished,
+                                running & !finished,
+                            )
+                            .expect("valid completed graph and masks");
                             assert_eq!(next.done, done | finished);
                             assert_eq!(next.running, running & !finished);
                             assert_eq!((next.n, next.lo, next.hi), (n as i64, lo, hi));
+                            assert_eq!(
+                                (next.ready, next.dispatch_pair()),
+                                (recomputed.ready, recomputed.dispatch_pair()),
+                                "n={n} shape={index} done={done} running={running} finished={finished}"
+                            );
                             assert_eq!(
                                 next.dispatch_pair(),
                                 reference_pair(n, rows, done | finished, running & !finished),

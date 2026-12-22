@@ -1,4 +1,5 @@
 """CCC orchestrator decision support."""
+from source_refs import split_copies
 
 
 def compact(body):
@@ -25,17 +26,7 @@ def compact(body):
             return body
         seen_files.add(name)
 
-    retained_sources = {}
-    first_filename = {}
-    aliases = {}
-    for name, text in sources.items():
-        if len(text) >= 256:
-            if text in first_filename:
-                aliases[name] = first_filename[text]
-                continue
-            first_filename[text] = name
-        retained_sources[name] = text
-
+    retained_sources, aliases = split_copies(sources)
     if not aliases:
         return body
     result = body.copy()

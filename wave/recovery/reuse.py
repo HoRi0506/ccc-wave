@@ -16,7 +16,6 @@ def selection(record, rows, count):
         return ((lane,), {3-lane}) if lane else ((), set())
     from handoff import predecessors
     from multi_reuse import reusable
-    from approved_attempt import approved_turn
     deps = predecessors(record['draft']['table']['nodes'])
     states = {n:[] for n in deps}
     plain_lanes = type(deps) is dict
@@ -30,21 +29,13 @@ def selection(record, rows, count):
         if lane not in deps:
             return (), set()
         states[lane].append([stage,turn,status])
-    from retry_lanes import classify, failed_history
+    from retry_lanes import classify, reference
     result = classify(states,count) if plain_lanes else None
     if result is None:
-        approved,failed = set(),set()
-        for lane,steps in states.items():
-            if steps == [['work',0,'pending']]:
-                continue
-            if approved_turn(steps) is not None:
-                approved.add(lane)
-            elif steps and failed_history(steps):
-                failed.add(lane)
-            else:
-                return (), set()
-    else:
-        approved,failed = result
+        result = reference(states)
+    if result is None:
+        return (), set()
+    approved,failed = result
     return reusable(deps,approved,failed), failed
 
 

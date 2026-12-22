@@ -179,6 +179,7 @@ def _interruption(running, cancel):
 
 def gate(running, cancel, capacity, slot, stack):
     """Decide whether one ready lane may start; stack owns granted slots."""
+    held = getattr(stack, 'count', 0)
     state = getattr(_scheduler, 'state', None)
     if state is not None:
         state['blocked'] = None
@@ -188,7 +189,8 @@ def gate(running, cancel, capacity, slot, stack):
     if running and capacity is not None and capacity() == 1:
         _blocked(running, cancel, 'memory')
         return _GATES[dispatch_rules.decision(0, 4, 0)]
-    if running and slot and not stack.enter_context(slot()):
+    if (running and slot and len(running) > held
+            and not stack.enter_context(slot())):
         observed = _blocked(running, cancel, 'slot')
         retry = 0
         if state is not None and observed is False:

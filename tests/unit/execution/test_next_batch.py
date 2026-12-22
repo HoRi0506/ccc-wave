@@ -6,8 +6,7 @@ from unittest import TestCase
 from unittest.mock import Mock, patch
 
 import ready_queue as queue
-from dispatch_batch import DispatchBatch
-from next_batch import NextBatch
+from dispatch_batch import DispatchBatch, NextBatch
 from settle_batch import settle_batch
 
 

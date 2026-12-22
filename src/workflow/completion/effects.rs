@@ -34,6 +34,30 @@ pub extern "C" fn ccc_settle_effects(done: i64, failed: i64, prior: i64) -> i64 
 mod tests {
     use super::super::settle::ccc_settle;
     use super::ccc_settle_effects;
+    use crate::planning::queue_transitions::dispatch_pair::ccc_dispatch_pair;
+    use crate::planning::queue_transitions::queue_engine::resident;
+
+    #[test]
+    fn only_successful_settlements_keep_prediction() {
+        for (done, failed, prior, keeps) in [
+            (1, 0, 0, true),
+            (5, 0, 0, true),
+            (5, 4, 0, false),
+            (5, 0, 1, false),
+            (0, 0, 0, false),
+            (1, 2, 0, false),
+            (1, 0, 2, false),
+        ] {
+            assert!(ccc_dispatch_pair(3, 0, 0, 0, 0) >= 0);
+            assert!(resident::has_cached_state());
+            ccc_settle_effects(done, failed, prior);
+            assert_eq!(
+                resident::has_cached_state(),
+                keeps,
+                "done {done}, failed {failed}, prior {prior}"
+            );
+        }
+    }
 
     /// Lane-by-lane effect model that does not read the settled decision.
     fn expected_effects(done: i64, failed: i64, prior: i64) -> i64 {

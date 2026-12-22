@@ -134,11 +134,13 @@ def compile_plan(plan, *, legacy=False):
             selected.add(primary[key]['id'])
     for name in selected:
         instructions(name)
+    from session_capacity import parallel_limit
     table = dict(schema='wave.assignment.v2' if legacy else 'wave.assignment.v3',policy=policy,state='prepared_only',dispatchable=False,
                  model_calls=0,availability='user-declared, not probed',odyssey_review='pending',
                  planner=main,odyssey=odyssey,catalog_hash=digest(catalog()),
                  scope_hash=scope,sources_hash=digest(originals),groups=groups,
-                 max_calls=budget(clean,roles) - int(not legacy),max_parallel=min(2,max(map(len,groups))),
+                 max_calls=budget(clean,roles) - int(not legacy),
+                 max_parallel=min(2 if legacy else parallel_limit(),max(map(len,groups))),
                  repair_limit=int(clean.get('repair',False)),nodes=list(nodes))
     return dict(table=table,sha256=digest(table)),clean,roles,originals
 

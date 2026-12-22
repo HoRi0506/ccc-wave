@@ -6,6 +6,7 @@ from contextlib import ExitStack, contextmanager
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
 
+import approved_attempt
 import retry_lanes
 import reuse
 
@@ -87,16 +88,38 @@ class RetryLanesTests(unittest.TestCase):
             with patch.object(retry_lanes, 'call', return_value=0):
                 self.assertEqual(retry_lanes.classify(pending, count), (set(), set()))
 
-    def test_failure_observations(self):
-        for steps in ([['work', 0, 'anchor']], [['work', 1, 'anchor']],
-                      [['work', 1, 'failed']],
-                      [['work', 0, 'pending'], ['work', 0, 'failed']],
-                      [['work', 1, 'verified'], ['work', 1, 'anchor']],
-                      [['work', 0, 'verified'], ['review', 0, 'revise']]):
-            states = _states()
-            states[3] = steps
-            with patch.object(retry_lanes, 'call', return_value=0x401):
-                self.assertEqual(retry_lanes.classify(states, 3), ({1}, {3}))
+    def test_reference_native_parity(self):
+        cases = [
+            (_states()[1], ({1, 3}, set())),
+            ([['work', 0, 'verified'], ['review', 0, 'revise'],
+              ['work', 1, 'verified'], ['review', 1, 'verified']], ({1, 3}, set())),
+            ([['work', 0, 'failed'], ['work', 1, 'verified'],
+              ['review', 1, 'verified']], ({1, 3}, set())),
+            ([['work', 0, 'pending']], ({1}, set())),
+            ([['work', 0, 'anchor']], ({1}, {3})),
+            ([['work', 1, 'anchor']], ({1}, {3})),
+            ([['work', 1, 'failed']], ({1}, {3})),
+            ([['work', 0, 'pending'], ['work', 0, 'failed']], ({1}, {3})),
+            ([['work', 1, 'verified'], ['work', 1, 'anchor']], ({1}, {3})),
+            ([['work', 0, 'verified'], ['review', 0, 'revise']], ({1}, {3})),
+            ([], None),
+            ([['work', 0, 'verified']], None),
+            ([['work', 0, 'pending']] * 2, None),
+            ([['work', 0, 'verified'], ['review', 0, 'verified'],
+              ['work', 0, 'failed']], None),
+        ]
+        with patch.object(approved_attempt, '_native_call', None):
+            for steps, expected in cases:
+                states = _states()
+                states[3] = steps
+                self.assertEqual(retry_lanes.reference(states), expected)
+                mask = 0 if expected is None else sum(
+                    1 << (lane - 1 + 8 * group)
+                    for group, lanes in enumerate(expected) for lane in lanes)
+                with patch.object(retry_lanes, 'call', return_value=mask) as native:
+                    self.assertEqual(retry_lanes.classify(states, 3), expected)
+                    if expected is None:
+                        native.assert_not_called()
 
     def test_complete_exact_output_is_required(self):
         class Integer(int):
@@ -148,23 +171,31 @@ class RetryLanesTests(unittest.TestCase):
     def test_selection_uses_batch_and_existing_reusable(self):
         deps = {1: [], 2: [], 3: [1]}
         with _selection(deps) as (native, turn, reusable):
-            turn.side_effect = AssertionError('scalar approval on fast path')
             self.assertEqual(reuse.selection(_RECORD, _rows(_states()), 3), ((1,), {3}))
             native.assert_called_once_with('ccc_retry_lanes', 3, 0x70021, 6, 0, 0)
-            turn.assert_not_called()
+            self.assertEqual(turn.call_count, 2)
             reusable.assert_called_once_with(deps, {1}, {3})
 
-    def test_selection_native_failures_use_old_loop(self):
+    def test_reference_errors_propagate(self):
+        with _selection() as (native, turn, reusable):
+            turn.side_effect = RuntimeError('approval')
+            with self.assertRaisesRegex(RuntimeError, 'approval'):
+                retry_lanes.classify(_states(), 3)
+            with self.assertRaisesRegex(RuntimeError, 'approval'):
+                reuse.selection(_RECORD, _rows(_states()), 3)
+            native.assert_not_called()
+
+    def test_selection_native_failures_use_shared_reference(self):
         for result in (None, -1, True, 0x402, 0x10401):
             with _selection() as (native, turn, reusable):
                 native.return_value = result
                 self.assertEqual(reuse.selection(_RECORD, _rows(_states()), 3), ((1,), {3}))
-                self.assertEqual(turn.call_count, 2)
+                self.assertEqual(turn.call_count, 4)
                 reusable.assert_called_once()
         with _selection() as (native, turn, reusable):
             native.side_effect = RuntimeError('native')
             self.assertEqual(reuse.selection(_RECORD, _rows(_states()), 3), ((1,), {3}))
-            self.assertEqual(turn.call_count, 2)
+            self.assertEqual(turn.call_count, 4)
 
     def test_custom_and_unknown_observations_preserve_equality(self):
         class Text(str):

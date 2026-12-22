@@ -1,3 +1,5 @@
+use crate::planning::queue_transitions::queue_engine::resident;
+
 #[path = "dispatch_rules.rs"]
 mod dispatch_rules;
 
@@ -25,11 +27,24 @@ const DONE: i64 = 2;
 /// Phase 1 is the blocked checkpoint, with flags cancel=1 and done=2. It returns
 /// CONTINUE 0, COLLECT 2 or STOP 3.
 /// `retry` must be 0 or 1 in both phases and only affects a denied slot.
+/// A cancel flag in either phase, or a failed flag at the submit gate, also
+/// clears the resident scheduler prediction.
 #[unsafe(no_mangle)]
 pub extern "C" fn ccc_dispatch_state(phase: i64, flags: i64, retry: i64) -> i64 {
     match (phase, flags, retry) {
-        (0, 0..=15, 0..=1) => submit_gate(flags, retry),
-        (1, 0..=3, 0..=1) => blocked_checkpoint(flags),
+        (0, 0..=15, 0..=1) => {
+            if flags & (CANCEL | FAILED) != 0 {
+                resident::invalidate();
+            }
+            submit_gate(flags, retry)
+        }
+        (1, 0..=3, 0..=1) => {
+            // Completion outranks cancellation in the result, not for staleness.
+            if flags & CANCEL != 0 {
+                resident::invalidate();
+            }
+            blocked_checkpoint(flags)
+        }
         _ => INVALID,
     }
 }
@@ -60,12 +75,32 @@ const fn blocked_checkpoint(flags: i64) -> i64 {
 
 #[cfg(test)]
 mod tests {
-    use super::ccc_dispatch_state;
+    use super::{ccc_dispatch_state, resident};
+    use crate::planning::queue_transitions::dispatch_pair::ccc_dispatch_pair;
 
     // Literal expectations indexed by flags, independent of the implementation.
     const SUBMIT_NO_RETRY: [i64; 16] = [0, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3];
     const SUBMIT_RETRY: [i64; 16] = [0, 3, 2, 3, 1, 3, 2, 3, 4, 3, 2, 3, 1, 3, 2, 3];
     const CHECKPOINT: [i64; 4] = [0, 3, 2, 2];
+
+    #[test]
+    fn only_cancel_and_failure_flags_clear_prediction() {
+        // Clearing bits: cancel or failed at submit, cancel at the checkpoint.
+        for (phase, max_flags, clearing) in [(0, 15, 3), (1, 3, 1)] {
+            for flags in 0..=max_flags {
+                for retry in 0..=1 {
+                    assert!(ccc_dispatch_pair(3, 0, 0, 0, 0) >= 0);
+                    assert!(resident::has_cached_state());
+                    ccc_dispatch_state(phase, flags, retry);
+                    assert_eq!(
+                        resident::has_cached_state(),
+                        flags & clearing == 0,
+                        "phase {phase}, flags {flags}, retry {retry}"
+                    );
+                }
+            }
+        }
+    }
 
     #[test]
     fn submit_gate_matches_every_mask_and_retry() {

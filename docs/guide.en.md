@@ -1,5 +1,9 @@
 # CCC · User guide
 
+**Parallel work on the development branch**
+
+The default limit is two workers. Set `CCC_PARALLEL_LIMIT=3` during both planning and execution to allow a third independent code task when at least three CPUs are detected and memory and shared slots permit. CCC does not check remaining subscription quota.
+
 [← CCC](README.en.md)
 
 Cross-review can send the same code or proposal to both OpenAI and Anthropic. Training use depends on your account and settings with each provider.
