@@ -10,9 +10,17 @@ _owned = local()
 
 
 def parallel_limit():
-    """Three workers require an explicit subscription budget and three CPUs."""
-    return (3 if os.environ.get('CCC_PARALLEL_LIMIT') == '3'
-            and (os.cpu_count() or 1) >= 3 else 2)
+    """Return the static CPU ceiling, constrained by explicit user caps.
+
+    An absent parallel limit allows three workers automatically. Only an exact
+    '3' preserves that ceiling when either optional setting is present. Live
+    memory pressure is handled separately by execution capacity probes.
+    """
+    configured = os.environ.get('CCC_PARALLEL_LIMIT')
+    budget = os.environ.get('CCC_SUBSCRIPTION_SLOTS')
+    if configured not in (None, '3') or budget not in (None, '3'):
+        return 2
+    return 3 if (os.cpu_count() or 1) >= 3 else 2
 
 
 def _directory(name):

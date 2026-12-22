@@ -1,19 +1,12 @@
 """Decide which turn of a single lane's work/review history is approved."""
 
+from native_decision import exact_int
+
 try:
     from native_metrics import call as _native_call
 except Exception:  # optional accelerator; Python remains authoritative
     _native_call = None
 
-_EVENT_CODES = {
-    ("work", 0, "verified"): 1,
-    ("review", 0, "verified"): 2,
-    ("review", 0, "revise"): 3,
-    ("work", 1, "verified"): 4,
-    ("review", 1, "verified"): 5,
-    ("work", 0, "failed"): 6,
-}
-_SLOTS = 4
 # Zero-padded event codes of every approved history -> ccc_turn result.
 # The result is the approved turn + 1; 0 means the history is not approved.
 _CERTIFICATES = {
@@ -29,31 +22,16 @@ def _encode(rows):
     Unknown events and extra rows are never encoded, so they can never alias
     padding (0) or be truncated before reaching the native code.
     """
-    if type(rows) is not list or not 1 <= len(rows) <= _SLOTS:
-        return None
-    codes = []
-    for row in rows:
-        if type(row) is not list or len(row) != 3:
-            return None
-        if type(row[0]) is not str or type(row[1]) is not int or type(row[2]) is not str:
-            return None
-        code = _EVENT_CODES.get(tuple(row))
-        if code is None:
-            return None
-        codes.append(code)
-    return tuple(codes + [0] * (_SLOTS - len(codes)))
+    from retry_lanes import encode
+    return encode(rows, retry=False)
 
 
 def _decide(codes):
     """Return the native result if it matches the certificate, else the latter."""
     expected = _CERTIFICATES.get(codes, 0)
-    if _native_call is None:
-        return expected
-    try:
-        result = _native_call("ccc_turn", *codes)
-    except Exception:  # the helper is optional; the certificate decides
-        return expected
-    return result if type(result) is int and result == expected else expected
+    # The helper is optional; without an exact answer the certificate decides.
+    result = exact_int(_native_call, "ccc_turn", *codes)
+    return result if result == expected else expected
 
 
 def approved_turn(rows):

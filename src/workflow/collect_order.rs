@@ -15,11 +15,12 @@ pub extern "C" fn ccc_collect_order(mask: i64) -> i64 {
     }
     let mut packed = 0_i64;
     let mut shift = 0_u32;
-    for bit in 0..8_u32 {
-        if mask & (1_i64 << bit) != 0 {
-            packed |= i64::from(bit + 1) << shift;
-            shift += 4;
-        }
+    let mut remaining = mask;
+    while remaining != 0 {
+        let bit = remaining.trailing_zeros();
+        packed |= i64::from(bit + 1) << shift;
+        shift += 4;
+        remaining &= remaining - 1;
     }
     packed
 }

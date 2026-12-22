@@ -42,7 +42,7 @@ pub extern "C" fn ccc_retry_lanes(n: i64, a: i64, b: i64, c: i64, d: i64) -> i64
         let Ok(word) = u32::try_from(value) else {
             return -1;
         };
-        if word == 0x0021_0021 && first_lane + 1 < n {
+        if matches!(word, 0x0021_0021 | 0x5431_5431 | 0x0546_0546) && first_lane + 1 < n {
             result |= 3_i64 << first_lane;
             continue;
         }

@@ -5,7 +5,6 @@ separate per-peers dict so work and review lanes can never meet.
 """
 
 import importlib
-import json
 import math
 import os
 import stat
@@ -13,7 +12,6 @@ import tempfile
 import threading
 import time
 import weakref
-from uuid import UUID
 
 import repair_session as shared
 
@@ -61,16 +59,18 @@ def _selected(peers, stage, role, data):
 
 
 def _parse(prompt, data):
-    """Return (encoded, envelope), or (None, None) if the prompt is unusual."""
+    """Return (encoded, envelope), or (None, None) if the prompt is unusual.
+
+    _selected has already validated data, so the strictly parsed input only
+    has to match it; the prompt alone may add an assignment.
+    """
     try:
         encoded = prompt.encode("utf-8") if isinstance(prompt, str) else prompt
         if isinstance(encoded, bytes) and len(encoded) <= shared._LIMIT:
-            envelope = json.loads(encoded)
-            if (isinstance(envelope, dict)
-                    and set(envelope) == {"contract", "input"}
-                    and isinstance(envelope["contract"], str)
-                    and envelope["contract"].strip()
-                    and _plain(envelope["input"])
+            delta = shared._delta()
+            envelope = delta._envelope(encoded, delta.FIRST_KEYS)
+            if (envelope is not None
+                    and set(envelope["input"]) - set(data) <= {"assignment"}
                     and all(envelope["input"].get(name) == value
                             for name, value in data.items())):
                 return encoded, envelope
@@ -79,16 +79,27 @@ def _parse(prompt, data):
     return None, None
 
 
-def _fingerprint(role, pins, envelope):
-    """Digest everything but the candidate; None means it cannot be reused."""
+def _fingerprint(role, pins, envelope, assignment):
+    """Return (digest, live callable assignment or None), or None if unusable.
+
+    The digest covers everything but the candidate, including a JSON
+    assignment. A callable is kept alive and matched by identity instead,
+    because distinct callables can compare equal.
+    """
     if envelope is None:
         return None
     stable = {name: value for name, value in envelope["input"].items()
               if name != "candidate"}
-    try:
-        return shared._digest([role, pins, envelope["contract"], stable])
-    except _UNENCODABLE:
-        return None  # Nothing has launched yet; the caller reviews fresh.
+    binding = assignment if callable(assignment) else None
+    digest = shared._digest([role, pins, envelope["contract"], stable,
+                             assignment if binding is None else None])
+    return None if digest is None else (digest, binding)
+
+
+def _same_fingerprint(stored, current):
+    """Compare digests by value but callable assignments only by identity."""
+    return (isinstance(stored, tuple) and len(stored) == 2
+            and stored[0] == current[0] and stored[1] is current[1])
 
 
 def _revise_digest(reply):
@@ -99,19 +110,19 @@ def _revise_digest(reply):
         try:
             return shared._digest(reply)
         except _UNENCODABLE:
-            pass  # The answer still stands; only its session is dropped.
+            return None  # The answer still stands; only retention is skipped.
     return None
 
 
 def _valid_session(provider, value):
-    if not isinstance(value, str):
-        return False
+    """Use the provider transport's validator; unavailable means invalid."""
     try:
-        parsed = UUID(value)
-    except ValueError:
+        module = importlib.import_module(shared._MODULES[provider])
+    except ImportError:
         return False
-    return str(parsed) == value and (provider != "claude"
-                                     or parsed.version == 4)
+    name = "_is_uuid4" if provider == "claude" else "_canonical_uuid"
+    validator = getattr(module, name, None)
+    return callable(validator) and validator(value)
 
 
 def _valid_timer(timer, peers, lane, state):
@@ -145,8 +156,7 @@ def _valid_directory(directory):
 def _valid_state(state, provider, key, fingerprint):
     created, reply = state.get("created"), state.get("reply")
     return (key is not None and state.get("key") == key
-            and fingerprint is not None
-            and state.get("fingerprint") == fingerprint
+            and _same_fingerprint(state.get("fingerprint"), fingerprint)
             and isinstance(created, float) and math.isfinite(created)
             and 0 <= time.monotonic() - created < shared._TTL
             and _valid_directory(state.get("directory"))
@@ -184,7 +194,8 @@ def dispatch(peers, stage, lane, role, data, call, normal):
 
     bundle, _, prompt, _ = call
     encoded, envelope = _parse(prompt, data)
-    fingerprint = _fingerprint(role, bundle["images"], envelope)
+    fingerprint = _fingerprint(role, bundle["images"], envelope,
+                               peers.assignment)
     turn = peers.turn(stage, lane)
     if fingerprint is None:
         _discard(peers, lane)

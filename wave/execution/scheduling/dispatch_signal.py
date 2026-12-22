@@ -193,7 +193,7 @@ def gate(running, cancel, capacity, slot, stack):
             and not stack.enter_context(slot())):
         observed = _blocked(running, cancel, 'slot')
         retry = 0
-        if state is not None and observed is False:
+        if observed is False:  # Only reported with a bound scheduler state.
             import session_capacity
             future = next(iter(running))
             retry = int(slot is session_capacity.extra_slot and future not in state['retried'])

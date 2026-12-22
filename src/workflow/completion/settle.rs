@@ -15,7 +15,8 @@ pub extern "C" fn ccc_settle(done: i64, failed: i64, prior: i64) -> i64 {
         && done.count_ones() <= 2
         && failed & !done == 0
         && (0..=1).contains(&prior);
-    if !valid || failed != 0 || prior != 0 {
+    let has_error = failed != 0 || prior != 0;
+    if !valid || has_error {
         // The run stops here, so any predicted submission is stale.
         crate::planning::queue_transitions::queue_engine::resident::invalidate();
     }
@@ -28,16 +29,9 @@ pub extern "C" fn ccc_settle(done: i64, failed: i64, prior: i64) -> i64 {
     } else {
         0
     };
-    let (action, cancelled_action) = if failed != 0 || prior == 1 {
-        (2, 2)
-    } else {
-        (0, 1)
-    };
-    super::ccc_collect_order(succeeded)
-        | (succeeded << 8)
-        | (first_error << 16)
-        | (action << 20)
-        | (cancelled_action << 22)
+    // High pair: action when cancelled. Low pair: action when not cancelled.
+    let actions = if has_error { 0b1010 } else { 0b0100 };
+    super::ccc_collect_order(succeeded) | (succeeded << 8) | (first_error << 16) | (actions << 20)
 }
 
 #[cfg(test)]

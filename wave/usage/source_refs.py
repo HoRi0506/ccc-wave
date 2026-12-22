@@ -24,21 +24,23 @@ def split_copies(texts):
     return kept, copy_of
 
 
-def compact(body):
-    """Drop repeated long originals, recording each copy under original_copy_of.
+def compact(body, *, mapping_key="originals", alias_key="original_copy_of"):
+    """Drop repeated long texts in body[mapping_key], recording them in alias_key.
 
-    Returns a new shallow dict, or body itself when nothing is removed or
-    original_copy_of is already present.
+    Returns a new shallow plain dict, or body itself when alias_key is already
+    present, the mapping is missing or empty, or nothing is removed. Callers
+    with untrusted input validate the mapping's names and texts first.
     """
-    if "original_copy_of" in body:
+    if alias_key in body:
         return body
-    originals = body.get("originals")
-    if not originals:
+    texts = body.get(mapping_key)
+    if not texts:
         return body
-    kept, copy_of = split_copies(originals)
+    kept, copy_of = split_copies(texts)
     if not copy_of:
         return body
+    # dict() avoids invoking copy methods overridden by dict subclasses.
     result = dict(body)
-    result["originals"] = kept
-    result["original_copy_of"] = copy_of
+    result[mapping_key] = kept
+    result[alias_key] = copy_of
     return result

@@ -1,6 +1,7 @@
 """Identify the narrow interruption between review and the next lane's dispatch."""
 import os
 
+from native_decision import exact_int
 from plan import digest, load
 from reuse_rule import select_lane
 
@@ -23,23 +24,15 @@ def _first_present(folder, other):
 
 def _native_gap(lane, mask):
     """Return the native verdict as an exact int, or None when unusable."""
-    if _native_call is None:
-        return None
-    try:
-        verdict = _native_call('ccc_carry_gap', lane, mask)
-    except Exception:  # optional helper failures use the independent Python result
-        return None
-    return verdict if type(verdict) is int else None
+    return exact_int(_native_call, 'ccc_carry_gap', lane, mask)
 
 
 def _carry_gap(lane, mask):
     """Return lane when no file of the other lane exists, else None."""
     expected = 0 if mask else lane
     verdict = _native_gap(lane, mask)
-    if verdict is not None and verdict == expected:
-        return verdict or None
     # Native missing, failed or disagreeing: the independent Python result wins.
-    return expected or None
+    return (verdict if verdict == expected else expected) or None
 
 
 def approved_before_dispatch(folder, old, frame, groups):

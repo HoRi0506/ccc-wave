@@ -2,7 +2,7 @@
 from contextlib import ExitStack
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 
-from dispatch_batch import DispatchBatch
+from dispatch_batch import DispatchBatch, _verify_ready
 from dispatch_signal import Gate, ReviewSignal, gate
 import dispatch_rules
 from lane_encoding import (  # Re-exported: callers import and patch these names here.
@@ -43,12 +43,11 @@ def _native_next_ready(deps, results, running_lanes):
         return _FALLBACK
     n, rows, lo, hi, done, busy = encoded
     packed = _try_native_call("ccc_ready_pick", n, lo, hi, done, busy)
-    if type(packed) is not int or packed < 0:
+    # Verify against the fields sent, even if encoded changed during the call.
+    sent = (n, rows, lo, hi, done, busy)
+    if _verify_ready(packed, 1, sent, _mask_is_consistent) is None:
         return _FALLBACK
-    mask, lane = packed >> 4, packed & 0xF
-    if not _mask_is_consistent(mask, n, rows, done, busy, lane):
-        return _FALLBACK
-    return lane or None
+    return (packed & 0xF) or None
 
 def _next_ready(deps, results, running_lanes):
     """Return the lowest unresolved, not running lane whose predecessors are done."""

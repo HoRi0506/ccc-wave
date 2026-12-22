@@ -95,16 +95,14 @@ def select_lane(rows, groups, *, interrupted=False):
         and len(waiting) == 1
         and waiting[0][:4] == ["work", other, 0, "pending"]
     )
+    # A non-bool flag may have truth-test side effects: test pending once here.
+    allowed = True if pending else _denied(waiting)
     if type(interrupted) is not bool:
-        # Truth tests may have side effects: keep the short-circuit order as is.
-        if not pending and not _denied(waiting):
-            return None
-        if len(groups) > 1 and lane not in groups[0]:
-            return None
-        return lane
-    denied = not pending and _denied(waiting)
+        # Those effects may reach groups: read it only once reuse is allowed.
+        return lane if allowed and (len(groups) <= 1 or lane in groups[0]) else None
+    denied = allowed and not pending
     # Derive membership from the mask so Python and native judge the same value.
     first_mask = sum(1 << (item - 1) for item in groups[0])
     in_first = first_mask & (1 << (lane - 1)) != 0
-    expected = lane if (pending or denied) and in_first else 0
+    expected = lane if allowed and in_first else 0
     return _native_choice(lane, first_mask, pending, denied, expected) or None

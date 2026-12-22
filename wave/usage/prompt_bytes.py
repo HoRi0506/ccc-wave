@@ -17,6 +17,7 @@ def canonical_fields(value):
 
 
 def prompt_bytes(contract, data, *, final_lane=None, review_provider=None, worker_provider=None):
+    from transport_order import _single_review, assignment_last, small_review_order
     source_data = data
     data = canonical_fields(data)
     # Keep role text and source context stable across changes to correction evidence.
@@ -37,11 +38,7 @@ def prompt_bytes(contract, data, *, final_lane=None, review_provider=None, worke
     if isinstance(body.get('task'), dict):
         body['task'] = ordered(body['task'], (), ('reviewed_inputs',))
     size = _size
-    if (final_lane is None and review_provider in ('codex', 'claude')
-            and 'tasks' not in body
-            and all(isinstance(body.get(key), dict)
-                    for key in ('task', 'originals', 'candidate', 'assignment'))
-            and 'sha256' in body['assignment']):
+    if final_lane is None and _single_review(body, review_provider):
         # These private mappings are not mutated by the remaining transforms.
         # Compaction and reordering can replace them; distinct dicts size afresh.
         reusable = (body['task'], body['originals'])
@@ -130,7 +127,6 @@ def prompt_bytes(contract, data, *, final_lane=None, review_provider=None, worke
         from stable_context import review_input
         envelope = dict(envelope, input=review_input(envelope['input'], size))
     # Assignment hashes and scope keys vary per call. Keep them behind reusable input.
-    from transport_order import assignment_last, small_review_order
     envelope = dict(envelope, input=assignment_last(
         envelope['input'], size, final_lane=final_lane, review_provider=review_provider))
     # Small reviews also keep the assignment ahead of retry evidence.

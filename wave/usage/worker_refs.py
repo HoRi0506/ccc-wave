@@ -1,5 +1,6 @@
 """CCC orchestrator decision support."""
-from source_refs import split_copies
+# split_copies is re-exported to keep this module's existing import surface.
+from source_refs import compact as _compact_mapping, split_copies  # noqa: F401
 
 
 def compact(body):
@@ -18,18 +19,10 @@ def compact(body):
     files = task.get('files')
     if type(files) is not list or not files:
         return body
-    seen_files = set()
-    for name in files:
-        if type(name) is not str or not name or name not in sources:
-            return body
-        if name in seen_files:
-            return body
-        seen_files.add(name)
-
-    retained_sources, aliases = split_copies(sources)
-    if not aliases:
+    # Check exact types first so that only plain strings are ever hashed.
+    if any(type(name) is not str or not name or name not in sources for name in files):
         return body
-    result = body.copy()
-    result['sources'] = retained_sources
-    result['source_copy_of'] = aliases
-    return result
+    if len(set(files)) != len(files):
+        return body
+
+    return _compact_mapping(body, mapping_key='sources', alias_key='source_copy_of')

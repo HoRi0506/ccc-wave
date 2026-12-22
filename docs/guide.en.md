@@ -2,7 +2,7 @@
 
 **Parallel work on the development branch**
 
-The default limit is two workers. Set `CCC_PARALLEL_LIMIT=3` during both planning and execution to allow a third independent code task when at least three CPUs are detected and memory and shared slots permit. CCC does not check remaining subscription quota.
+For ordinary code tasks, CCC allows up to three independent workers automatically when it detects at least three CPUs. Available memory, shared slots held by other sessions and dependencies can lower concurrency. Use the same settings for planning and execution. Set `CCC_PARALLEL_LIMIT=2` to cap workers at two or `CCC_SUBSCRIPTION_SLOTS=2` to reserve subscription capacity. Both settings accept 2 or 3. CCC does not query remaining subscription usage.
 
 [← CCC](README.en.md)
 

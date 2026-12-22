@@ -217,8 +217,9 @@ def dispatch(peers, stage, lane, role, data, prompt, stopped, normal):
     if provider is None:
         review = stage == "review" and (
             bool(getattr(peers, "_ccc_review_sessions", None))
-            or any(os.environ.get(flag) == "1"
-                   for flag in _REVIEW_FLAGS.values()))
+            or isinstance(role, dict) and any(
+                role.get("provider") == name and os.environ.get(flag) == "1"
+                for name, flag in _REVIEW_FLAGS.items()))
         module = "review_session" if review else "worker_delta"
         return importlib.import_module(module).dispatch(
             peers, stage, lane, role, data, call, normal)

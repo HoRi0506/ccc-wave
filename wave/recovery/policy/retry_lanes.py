@@ -1,5 +1,7 @@
 """Optional batch classification; None asks the caller to use legacy equality."""
 
+from native_decision import exact_int
+
 try:
     from native_metrics import call
 except Exception:
@@ -19,6 +21,29 @@ _EVENTS = {
     ('work', 0, 'anchor'): 9,
     ('work', 1, 'anchor'): 10,
 }
+_SLOTS = 4
+
+
+def encode(steps, *, retry=True):
+    """Return exact, zero-padded event codes, or None for unsupported rows.
+
+    With retry=False, accept only codes 1 through 6 used by approved histories.
+    Unknown events and extra rows cannot alias padding or be truncated.
+    """
+    if type(steps) is not list or not 1 <= len(steps) <= _SLOTS:
+        return None
+    codes = []
+    for step in steps:
+        if type(step) is not list or len(step) != 3:
+            return None
+        stage, turn, status = step
+        if type(stage) is not str or type(turn) is not int or type(status) is not str:
+            return None
+        code = _EVENTS.get((stage, turn, status))
+        if code is None or (not retry and code > 6):
+            return None
+        codes.append(code)
+    return tuple(codes + [0] * (_SLOTS - len(codes)))
 
 
 def failed_history(steps):
@@ -57,27 +82,16 @@ def classify(states, count):
         return None
     words = [0, 0, 0, 0]
     for lane in range(1, count + 1):
-        steps = states[lane]
-        if type(steps) is not list or not 1 <= len(steps) <= 4:
+        codes = encode(states[lane])
+        if codes is None:
             return None
-        for position, step in enumerate(steps):
-            if type(step) is not list or len(step) != 3:
-                return None
-            stage, turn, status = step
-            if type(stage) is not str or type(turn) is not int or type(status) is not str:
-                return None
-            code = _EVENTS.get((stage, turn, status))
-            if code is None:
-                return None
+        for position, code in enumerate(codes):
             words[(lane - 1) // 2] |= code << (16 * ((lane - 1) % 2) + 4 * position)
     decision = reference(states)
     if decision is None:
         return None
     expected = sum(1 << (lane - 1 + 8 * group)
                    for group, lanes in enumerate(decision) for lane in lanes)
-    try:
-        result = call('ccc_retry_lanes', count, *words)
-    except Exception:
-        # Optional native failures deliberately defer to the caller's old loop.
-        return None
-    return decision if type(result) is int and result == expected else None
+    # Optional native failures deliberately defer to the caller's old loop.
+    result = exact_int(call, 'ccc_retry_lanes', count, *words)
+    return decision if result == expected else None

@@ -483,3 +483,9 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 - 최종 검수에서는 변경 앞뒤의 동일 행을 원본에서 복원할 수 있고 전체 전송 크기가 줄어들 때만 중복을 제거한다. 기본적으로 검수마다 새 세션을 사용한다.
 - 작업 검수에서만 `CCC_CLAUDE_REVIEW_FORK=1` 또는 `CCC_CODEX_REVIEW_FORK=1`로 [재검수 세션 분기](../wave/execution/review/repair/review_session.py)를 켤 수 있다. 수정 요청 후 같은 작업과 원본을 확인하면 수정본 전체를 다시 검수한다. 작업자와 검수자는 세션을 공유하지 않는다. 각 CLI에 대화 이력이 남을 수 있다.
 - 상황판은 실행 요청에서 확인한 모델과 리즈닝을 표시한다. 계획과 다르면 세부 정보에서 비교할 수 있다. 공급자 내부 라우팅은 확인할 수 없으며 버전이 없는 과거 기록은 그대로 둔다.
+
+### 병렬 실행과 재검수
+
+- [작업자 수](../wave/execution/capacity/session_capacity.py)는 계획과 실행 단계에서 각각 확인한다. CPU가 3개 이상이면 일반 코드 작업을 최대 3개까지 배정할 수 있다. 메모리 압력, 다른 세션이 보유한 추가 슬롯, 의존성에 따라 실제 실행 수는 줄어든다. 구독 잔량은 자동으로 조회하지 않는다.
+- [완료 순서](../src/workflow/collect_order.rs)는 완료된 작업만 순회한다. [복구 판정](../src/workflow/recovery/retry_lanes.rs)은 두 작업이 같은 유형으로 수정 후 승인된 경우도 한 번에 처리한다. 실행 중인 작업 객체, 잠금과 재시작 후 기록 확인은 Python이 관리한다.
+- [검수 세션](../wave/execution/review/repair/review_session.py)은 원본과 작업뿐 아니라 배정 정보도 확인한다. 배정이 달라지거나 입력에 중복 키 또는 유한하지 않은 숫자가 있으면 세션을 이어 쓰지 않는다. 작업자와 검수자는 세션을 공유하지 않는다.

@@ -4,6 +4,7 @@ import os
 import select
 
 from completion import current, persist
+from native_decision import exact_int
 from plan import digest, load, require
 from runner_lock import busy, exclusive
 
@@ -55,13 +56,8 @@ def owner(folder, snap, phase):
 
 def _status(expected, present, held, same):
     """Name a state. A native code counts only if it equals the host decision."""
-    code = None
-    if _native_call is not None:
-        try:
-            code = _native_call('ccc_runner_status', present, held, same)
-        except Exception:
-            code = None  # Native is optional; the host decision below still applies.
-    return _STATES[code if type(code) is int and code == expected else expected]
+    code = exact_int(_native_call, 'ccc_runner_status', present, held, same)
+    return _STATES[code if code == expected else expected]
 
 
 def observe(folder, queue=None):

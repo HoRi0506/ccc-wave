@@ -16,7 +16,7 @@ except Exception:  # optional accelerator; Python remains the safety check
 
 _MIN_LANES = 3
 _MAX_LANES = 8
-_MISSING = object()
+_MISSING = object()  # sentinel: no usable native answer
 
 
 def _valid_deps(deps):
@@ -59,8 +59,10 @@ def _lane_mask(value, lanes):
 
 
 def _native_mask(n, ok_mask, bad_mask, preds_mask):
-    """Ask the native helper; any unusable answer becomes _MISSING."""
-    result = _exact_int(_native_call, "ccc_reuse", n, ok_mask, bad_mask, preds_mask)
+    """Return the native answer as an exact nonnegative int, or _MISSING."""
+    result = _exact_int(
+        _native_call, "ccc_reuse", n, ok_mask, bad_mask, preds_mask
+    )
     return result if result is not None and result >= 0 else _MISSING
 
 

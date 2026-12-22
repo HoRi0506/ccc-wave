@@ -62,40 +62,46 @@ def _snapshot(done, running, results):
     return None if snapshot is None else snapshot[0]
 
 
+def _lane_fields(mask):
+    """Put a one in the two-bit effect field of every lane in the mask."""
+    return sum(1 << (2 * i) for i in range(8) if mask & (1 << i))
+
+
 @lru_cache(maxsize=256)
-def _certificate(done, failed, prior):
-    """Certify all bits for the 256 possible validated snapshot inputs."""
-    success = done ^ failed
-    low = (success & -success).bit_length()
-    high = success.bit_length()
-    order = low | ((high << 4) if high != low else 0)
-    first = (failed & -failed).bit_length() if prior == 0 else 0
-    actions = 0xA00000 if failed or prior else 0x400000
-    # Spread completed and failed masks as two independent eight-bit planes.
-    planes = done | (failed << 16)
-    planes = (planes | (planes << 4)) & 0x0F0F0F0F
-    planes = (planes | (planes << 2)) & 0x33333333
-    planes = (planes | (planes << 1)) & 0x55555555
-    effects = (planes & 0xFFFF) | ((planes >> 16) << 1)
-    if first:
-        effects &= ~(1 << (2 * (first - 1)))
-    return (order | (success << 8) | (first << 16) | actions
-            | (effects << 24))
+def _guard_word(done, failed, prior):
+    """Return the only acceptable effects word for already validated masks.
+
+    This checks native replies and never replaces the native call. The low 24
+    bits are the scalar word. All 256 valid mask triples fit in the cache.
+    """
+    success = done & ~failed
+    low = success & -success
+    order = low.bit_length() | ((success ^ low).bit_length() << 4)
+    adopted = 0 if prior else failed & -failed
+    actions = 0b1010 if failed or prior else 0b0100
+    # Per lane: success 1, discarded failure 1 + 2, adopted failure 1 + 2 - 1.
+    effects = _lane_fields(done) + 2 * _lane_fields(failed) - _lane_fields(adopted)
+    return (order | (success << 8) | (adopted.bit_length() << 16)
+            | (actions << 20) | (effects << 24))
+
+
+def _matches_batch(packed, guard, effects):
+    """Accept only an exact int equal to the full or scalar guard word."""
+    return type(packed) is int and packed == (guard if effects else guard & 0xffffff)
 
 
 def _decision(done, failed, prior, native_call, effects):
-    """Check each native return independently against a pure cached certificate."""
-    expected = _certificate(done, failed, prior)
+    """Return the first native word that agrees with the guard, or None."""
     names = (("ccc_settle_effects", "ccc_settle")
              if effects and (failed or prior) else ("ccc_settle",))
+    guard = _guard_word(done, failed, prior)
     for name in names:
         try:
             packed = native_call(name, done, failed, prior)
         except Exception:
             # Optional effects failures try scalar settlement, then collect/after.
             continue
-        certificate = expected if name == "ccc_settle_effects" else expected & 0xFFFFFF
-        if type(packed) is int and packed == certificate:
+        if _matches_batch(packed, guard, name == "ccc_settle_effects"):
             return packed
     return None
 
@@ -104,7 +110,7 @@ def settle_batch(done, running, results, error, cancel, collect, native_call,
                  native_action, *, after=True, effects=False):
     """Return (first error, after action); drain mode never consults cancel.
 
-    Every packed bit is certified before mutation. Unsupported inputs and native
+    Every packed bit is checked before mutation. Unsupported inputs and native
     failures retain collect and ccc_after, including their exception behavior.
     """
     snapshot = (_snapshot_details(done, running, results)

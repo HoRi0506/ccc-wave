@@ -16,18 +16,22 @@ pub extern "C" fn ccc_settle_effects(done: i64, failed: i64, prior: i64) -> i64 
         return -1;
     }
     let first_error = (settled >> 16) & 0xf;
-    // Spread completed and failed masks as two independent eight-bit planes.
-    // Completed lanes supply the low bit; failures also supply the high bit.
-    let mut planes = done | (failed << 16);
-    planes = (planes | (planes << 4)) & 0x0f0f_0f0f;
-    planes = (planes | (planes << 2)) & 0x3333_3333;
-    planes = (planes | (planes << 1)) & 0x5555_5555;
-    let mut effects = (planes & 0xffff) | ((planes >> 16) << 1);
-    if first_error != 0 {
-        // Adoption is 2 rather than discard's 3.
-        effects &= !(1_i64 << (2 * (first_error - 1)));
+    let mut packed = settled;
+    // Validation leaves one or two completed lanes, so this runs at most twice.
+    let mut remaining = done;
+    while remaining != 0 {
+        let index = i64::from(remaining.trailing_zeros());
+        remaining &= remaining - 1;
+        let effect = if failed & (1_i64 << index) == 0 {
+            1
+        } else if first_error == index + 1 {
+            2
+        } else {
+            3
+        };
+        packed |= effect << (24 + 2 * index);
     }
-    settled | (effects << 24)
+    packed
 }
 
 #[cfg(test)]

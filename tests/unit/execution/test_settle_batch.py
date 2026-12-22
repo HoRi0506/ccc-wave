@@ -6,18 +6,30 @@ from threading import Barrier, Event
 from unittest.mock import Mock, patch
 
 import ready_queue as ready
-from settle_batch import settle_batch
+from settle_batch import _guard_word, _matches_batch, settle_batch
 
 _DEFAULT = object()
 
 
+def reference_effects(done, failed, prior):
+    """Former production bit-spreading certificate, kept only for parity."""
+    success = done ^ failed
+    low = (success & -success).bit_length()
+    high = success.bit_length()
+    order = low | ((high << 4) if high != low else 0)
+    first = (failed & -failed).bit_length() if prior == 0 else 0
+    actions = 0xA00000 if failed or prior else 0x400000
+    planes = done | (failed << 16)
+    for shift, mask in ((4, 0x0F0F0F0F), (2, 0x33333333), (1, 0x55555555)):
+        planes = (planes | (planes << shift)) & mask
+    effects = (planes & 0xFFFF) | ((planes >> 16) << 1)
+    if first:
+        effects &= ~(1 << (2 * (first - 1)))
+    return order | (success << 8) | (first << 16) | actions | (effects << 24)
+
+
 def packed_settle(done, failed, prior):
-    successful = [lane for lane in range(1, 9)
-                  if done & (1 << (lane - 1)) and not failed & (1 << (lane - 1))]
-    first = next((lane for lane in range(1, 9) if failed & (1 << (lane - 1))), 0)
-    order = sum(lane << (4 * index) for index, lane in enumerate(successful))
-    actions = 10 if failed or prior else 4
-    return order | ((done & ~failed) << 8) | ((0 if prior else first) << 16) | (actions << 20)
+    return reference_effects(done, failed, prior) & 0xFFFFFF
 
 
 def completed(value=None, error=None):
@@ -30,6 +42,18 @@ def completed(value=None, error=None):
 
 
 class SettleBatchTests(unittest.TestCase):
+    def test_validator_matches_reference_and_rejects_every_bit_flip(self):
+        inputs = [(done, failed, prior) for done in range(1, 256) for failed in range(256)
+                  for prior in (0, 1) if bin(done).count("1") <= 2 and not failed & ~done]
+        self.assertEqual(len(inputs), 256)
+        for done, failed, prior in inputs:
+            guard = _guard_word(done, failed, prior)
+            word = reference_effects(done, failed, prior)
+            for packed, effects in ((word, True), (word & 0xFFFFFF, False)):
+                self.assertTrue(_matches_batch(packed, guard, effects))
+                self.assertFalse(any(_matches_batch(packed ^ (1 << bit), guard, effects)
+                                     for bit in range(64)))
+
     def execute(self, lanes, failures, prior, cancelled, after, enabled=True, bad=_DEFAULT):
         errors = self.errors
         running = {completed(lane * 10, errors[lane] if lane in failures else None): lane

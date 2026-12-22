@@ -28,21 +28,35 @@ def _free_slots(busy):
     return _PAIR_SLOTS - bin(busy).count("1")
 
 
-def _decode_pair(packed, encoded, consistent):
-    """Return verified (first, second), 0 meaning no lane, or None if invalid.
+def _verify_ready(packed, picks, encoded, consistent):
+    """Return (ready mask, busy) for a verified scalar or pair reply, or None.
 
-    The reply is ready_mask << 8 | second << 4 | first. The mask covers every
-    ready lane, while the picks are its lowest lanes limited to the free slots.
+    The reply is ready_mask << 4 * picks | pick nibbles, lowest pick first. The
+    mask covers every ready lane and the lowest nibble must be its lowest lane.
+    ``encoded`` is unpacked once, so busy is the value the mask was checked with.
     """
     if type(packed) is not int or packed < 0:
         return None
     n, rows, _, _, done, busy = encoded
-    mask, second, first = packed >> 8, (packed >> 4) & 0xF, packed & 0xF
-    if not consistent(mask, n, rows, done, busy, first):
+    mask = packed >> (4 * picks)
+    if not consistent(mask, n, rows, done, busy, packed & 0xF):
         return None
+    return mask, busy
+
+
+def _decode_pair(packed, encoded, consistent):
+    """Return verified (first, second), 0 meaning no lane, or None if invalid.
+
+    The second pick is the next ready lane, or 0 unless both slots are free.
+    """
+    verified = _verify_ready(packed, _PAIR_SLOTS, encoded, consistent)
+    if verified is None:
+        return None
+    mask, busy = verified
     rest = mask & (mask - 1)
     expected = (rest & -rest).bit_length() if _free_slots(busy) == _PAIR_SLOTS else 0
-    return (first, second) if second == expected else None
+    second = (packed >> 4) & 0xF
+    return (packed & 0xF, second) if second == expected else None
 
 
 def _native_pair(native, encoded, consistent):
