@@ -13,8 +13,11 @@ their external object graphs, allocator overhead and fixed module storage are
 outside this estimate. No source text or persistent state is stored.
 """
 from collections import OrderedDict, namedtuple
+from itertools import islice
 import sys
 from threading import RLock
+
+import graph_policy
 
 
 _MAX_ENTRIES = 256
@@ -109,8 +112,33 @@ def analyze_cached(session_id, root, name, digest, analyzer, text):
             _retained_bytes -= previous[1]
         while _ROWS and (len(_ROWS) >= _MAX_ENTRIES
                          or _retained_bytes + weight > _MAX_BYTES):
-            _, (_, evicted_weight) = _ROWS.popitem(last=False)
-            _retained_bytes -= evicted_weight
+            oldest_weight = next(iter(_ROWS.values()))[1]
+            if (len(_ROWS) <= _MAX_ENTRIES
+                    and _retained_bytes - oldest_weight + weight <= _MAX_BYTES):
+                _ROWS.popitem(last=False)
+                _retained_bytes -= oldest_weight
+                break
+
+            weights = [record[1] for record in islice(_ROWS.values(), 128)]
+            rest_count = len(_ROWS) - len(weights)
+            rest_bytes = _retained_bytes - sum(weights)
+            # Reserve the incoming row and all rows outside this oldest batch.
+            # A negative residual budget requires dropping the entire batch;
+            # positive entry weights make a zero byte budget equivalent here.
+            count = graph_policy.eviction_count(
+                max(0, _MAX_ENTRIES - 1 - rest_count),
+                max(0, _MAX_BYTES - weight - rest_bytes),
+                weights,
+            )
+            if count is None:
+                while _ROWS and (len(_ROWS) >= _MAX_ENTRIES
+                                 or _retained_bytes + weight > _MAX_BYTES):
+                    _, (_, evicted_weight) = _ROWS.popitem(last=False)
+                    _retained_bytes -= evicted_weight
+                break
+            for _ in range(count):
+                _, (_, evicted_weight) = _ROWS.popitem(last=False)
+                _retained_bytes -= evicted_weight
         _ROWS[key] = (row, weight)
         _retained_bytes += weight
     return row

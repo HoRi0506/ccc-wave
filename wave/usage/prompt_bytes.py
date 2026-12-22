@@ -119,9 +119,13 @@ def prompt_bytes(contract, data, *, final_lane=None, review_provider=None, worke
         from stable_context import review_input
         envelope = dict(envelope, input=review_input(envelope['input'], _size))
     # Assignment hashes and scope keys vary per call. Keep them behind reusable input.
-    from transport_order import assignment_last
+    from transport_order import assignment_last, small_review_order
     envelope = dict(envelope, input=assignment_last(
         envelope['input'], _size, final_lane=final_lane, review_provider=review_provider))
+    # Small reviews also keep the assignment ahead of retry evidence.
+    envelope = dict(envelope, input=small_review_order(
+        envelope['input'], _size, originals=data.get('originals'),
+        final_lane=final_lane, review_provider=review_provider))
     return json.dumps(envelope, separators=(',', ':'), ensure_ascii=False,
                       allow_nan=False).encode()
 

@@ -5,11 +5,11 @@ const ABI1: &[(&str, &str)] = &[
     ("i>i", "collect_order exit_release group_exists state"),
     (
         "ii>i",
-        "after carry_gap child_count child_pending collect diagnostic effort gaps interrupt merge_count queue_next rank remove review_mode rollback",
+        "after carry_gap child_count child_pending collect diagnostic effort gaps interrupt lane_shape merge_count queue_next rank remove review_mode rollback",
     ),
     (
         "iii>i",
-        "apply cache claude_cache cleanup_mask connection delivery dispatch_state end env exit_register exit_wait file handoff handoff_guard hit lsp model queue_claim receipt_shape registration reply_body reply_boundary restore_guard resume_order route runner_status settle settle_effects stage_plan usage_input viewer_busy worker",
+        "apply cache claude_cache cleanup_mask connection delivery dispatch_state end env exit_register exit_wait file handoff handoff_guard hit lane_predecessors lsp model queue_claim receipt_shape registration reply_body reply_boundary restore_guard resume_order route runner_status settle settle_effects stage_plan usage_input viewer_busy worker",
     ),
     (
         "iiii>i",
@@ -25,7 +25,7 @@ const ABI1: &[(&str, &str)] = &[
     ("iip>i", "cost_sum storage_groups sum"),
     (
         "bi>i",
-        "graph_rows inotify_removed message_phase phase_drop_mask phase_span reply_thread turn_index turn_positions",
+        "graph_evict graph_rows inotify_removed message_phase phase_drop_mask phase_span py_plain reply_thread turn_index turn_positions",
     ),
     ("bii>i", "inotify_watch phase_indices"),
     ("biui>i", "graph_decls graph_lex jsonl_ends"),
@@ -111,21 +111,21 @@ mod tests {
     }
 
     #[test]
-    fn abi1_fixture_has_exactly_107_bindings() {
-        assert_eq!(expected().len(), 107);
+    fn abi1_fixture_has_exactly_111_bindings() {
+        assert_eq!(expected().len(), 111);
         assert_eq!(
             ABI1.iter()
                 .map(|(_, names)| names.split_whitespace().count())
                 .sum::<usize>(),
-            107
+            111
         );
         let names = validate(FIXTURE).unwrap();
-        assert_eq!(names.lines().count(), 107);
+        assert_eq!(names.lines().count(), 111);
         for (wire, name) in FIXTURE.lines().zip(names.lines()) {
             assert_eq!(wire.split_once('\t').unwrap().0, name);
         }
         let reversed = FIXTURE.lines().rev().collect::<Vec<_>>().join("\n");
-        assert_eq!(validate(&reversed).unwrap().lines().count(), 107);
+        assert_eq!(validate(&reversed).unwrap().lines().count(), 111);
     }
 
     #[test]
@@ -207,6 +207,10 @@ mod tests {
             assert!(!frozen.contains_key("ccc_dispatch_state"));
             assert!(!frozen.contains_key("ccc_dispatch_rules"));
             assert!(!frozen.contains_key("ccc_settle_next"));
+            assert!(!frozen.contains_key("ccc_lane_shape"));
+            assert!(!frozen.contains_key("ccc_lane_predecessors"));
+            assert!(!frozen.contains_key("ccc_graph_evict"));
+            assert!(!frozen.contains_key("ccc_py_plain"));
             let wire = render(&frozen);
             assert_eq!(
                 validate_prior(&wire, commit).unwrap().lines().count(),

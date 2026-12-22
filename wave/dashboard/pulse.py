@@ -52,7 +52,6 @@ def supported(endpoint, live=None):
     finally:
         client.close()
 
-
 @contextmanager
 def wire(live):
     original = live.data.get('pulse')
@@ -72,6 +71,7 @@ def _project(live):
         pulse = dict(pulse)
         pulse.pop('measured_cost_calls',None)
         pulse.pop('provider_writes', None)
+        pulse.pop('role_cache', None)
         sample = pulse.pop('rss_sample', None)
         pulse.pop('memory', None)
         live.data['pulse'] = pulse
@@ -181,7 +181,6 @@ def initialize(live, prior, plan):
         from target_scope import describe
         live.data['pulse']['targets'] = [describe(t['files'],names=getattr(live,'supports_target_names',False)) for t in plan['tasks']]
 
-
 @contextmanager
 def measure(peers, stage, role, lane):
     from call_cost import estimate, accumulate
@@ -204,6 +203,8 @@ def measure(peers, stage, role, lane):
             costs = pair(role, sample)
             with peers.lock:
                 pulse = peers.live.data['pulse']
+                from role_cache import observe as observe_role_cache
+                observe_role_cache(pulse, role, stage, sample, peers.measured)
                 from provider_cache import observe
                 if costs is None:
                     observe(pulse,role,sample,peers.measured)

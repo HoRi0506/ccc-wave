@@ -2,9 +2,13 @@
 
 import ast
 
+import graph_policy
+
 
 def imports(source, *, qualified=False):
     """Return sorted root modules, or None for uncertain imports."""
+    if graph_policy.plain_python(source):
+        return []
     try:
         tree = ast.parse(source)
     except (SyntaxError, ValueError, RecursionError, OverflowError):

@@ -109,13 +109,13 @@ def _check(deps, approved, failed):
     if ok is None or bad is None or ok & bad:
         return ()
 
-    predecessors = set()
-    for lane in ok | bad:
-        predecessors.update(deps[lane])
-    predecessors_ok = predecessors.issubset(ok)
+    from lane_policy import predecessors
     ok_mask = _mask(ok)
+    bad_mask = _mask(bad)
+    preds_mask = predecessors(deps, ok_mask | bad_mask)
+    predecessors_ok = (preds_mask & ~ok_mask) == 0
     expected_mask = ok_mask if predecessors_ok else 0
-    native = _native_mask(len(lanes), ok_mask, _mask(bad), _mask(predecessors))
+    native = _native_mask(len(lanes), ok_mask, bad_mask, preds_mask)
     # Exact equality rejects omissions, extra bits and an incorrect zero.
     if native is not _MISSING and native == expected_mask:
         return tuple(sorted(ok)) if native else ()

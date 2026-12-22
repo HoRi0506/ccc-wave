@@ -1,7 +1,13 @@
+#[path = "code_graph/eviction.rs"]
+mod eviction;
 #[path = "code_graph/impact.rs"]
 mod impact;
+#[path = "lane_policy.rs"]
+mod lane_policy;
 #[path = "code_graph/lex.rs"]
 mod lex;
+#[path = "code_graph/python_plain.rs"]
+mod python_plain;
 #[path = "queue_slot.rs"]
 mod queue_slot;
 #[path = "queue_transitions.rs"]

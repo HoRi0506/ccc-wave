@@ -62,10 +62,16 @@ def _ready_rows(ids, deps):
     return rows
 
 
-def _stage_levels(ids, rows):
-    """Accept an optional native plan only after checking every lane's depth."""
+def pack_rows(rows):
+    """Pack up to 8 lane byte masks into (lo, hi), four little-endian bytes each."""
     lo = sum(row << (8 * i) for i, row in enumerate(rows[:4]))
     hi = sum(row << (8 * i) for i, row in enumerate(rows[4:]))
+    return lo, hi
+
+
+def _stage_levels(ids, rows):
+    """Accept an optional native plan only after checking every lane's depth."""
+    lo, hi = pack_rows(rows)
     try:
         from native_metrics import call
         plan = call('ccc_stage_plan', len(rows), lo, hi)
@@ -95,8 +101,7 @@ def _stage_levels(ids, rows):
 
 
 def _ready_mask(rows, done):
-    lo = sum(row << (8 * i) for i, row in enumerate(rows[:4]))
-    hi = sum(row << (8 * i) for i, row in enumerate(rows[4:]))
+    lo, hi = pack_rows(rows)
     try:
         from native_metrics import call
         mask = call('ccc_ready', len(rows), lo, hi, done, 0)

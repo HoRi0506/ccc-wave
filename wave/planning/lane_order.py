@@ -40,19 +40,10 @@ def _levels(groups, ids):
 def order_code(nodes, groups):
     ids = _node_ids(nodes)
     levels = _levels(groups, ids)
-    if len(ids) == 1:
-        if len(levels) == 1:
-            return 0
-        raise ValueError("unsupported shape")
-    first, second = ids
-    if len(levels) == 1 and len(levels[0]) == 2:
-        return 0
-    if len(levels) == 2 and len(levels[0]) == 1 and len(levels[1]) == 1:
-        if levels[0][0] == first and levels[1][0] == second:
-            return 1
-        if levels[0][0] == second and levels[1][0] == first:
-            return 2
-    raise ValueError("unsupported shape")
+    from lane_policy import shape
+    # Levels partition 1 or 2 ids, so the first level determines the shape.
+    first_mask = sum(1 << i for i, node_id in enumerate(ids) if node_id in levels[0])
+    return shape(len(ids), first_mask)
 
 
 def exit_code(recovered, remaining):

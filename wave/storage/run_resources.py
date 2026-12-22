@@ -90,7 +90,9 @@ def report(folder):
     private_dir(folder)
     require((folder/'plan.json').is_file() and (folder/'frame.json').is_file(), 'expected run')
     from cache_report import cache_report
+    from role_cache import summarize
     usage, peaks, providers, writes = [], [], [], []
+    role_frames = []
     count = size = allocated = samples = 0
     pending = [folder]
     visited = 0
@@ -101,6 +103,7 @@ def report(folder):
                               and (path/'plan.json').is_file()):
             if (path/'frame.json').is_file():
                 pulse = load(path/'frame.json').get('pulse', {})
+                role_frames.append({'role_cache': pulse['role_cache']} if 'role_cache' in pulse else {})
                 writes.append(pulse.get('provider_writes'))
                 providers.append(pulse.get('provider_cache'))
                 usage.append(dict(zip(('input','output','cached'), pulse.get('usage', []))))
@@ -125,8 +128,12 @@ def report(folder):
         if cache[name] is None:
             continue
         cache[name]['written'] = _provider_written(providers, writes, index)
-    return dict(state='observed', runs=len(usage), tokens=totals(usage),
-                provider_cache=cache,
-                cache_diagnosis={name: diagnose(row) for name, row in cache.items()},
-                sampled_max_tree_rss_bytes=max(peaks,default=None), samples=samples,
-                files=count, bytes=size, allocated_bytes=allocated, model_calls=0)
+    result = dict(state='observed', runs=len(usage), tokens=totals(usage),
+                  provider_cache=cache,
+                  cache_diagnosis={name: diagnose(row) for name, row in cache.items()},
+                  sampled_max_tree_rss_bytes=max(peaks,default=None), samples=samples,
+                  files=count, bytes=size, allocated_bytes=allocated, model_calls=0)
+    roles = summarize(role_frames)
+    if roles is not None:
+        result['role_cache'] = roles
+    return result

@@ -441,6 +441,18 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 - 일반 그래프의 파일이 12개를 넘으면 [분석 캐시](../wave/planning/code_graph/analysis_cache.py)가 같은 프로세스와 세션에서 분석 결과를 재사용한다. 매번 경로와 파일 내용을 다시 확인하고 연결 관계를 새로 계산한다. 원문을 디스크에 저장하지 않는다. 최대 256개이며 추정 보관량은 8 MiB 이하다.
 - 일반 Claude 호출은 [작업 폴더](../wave/execution/transport/peer_cwd.py)의 경로가 같아도 호출마다 빈 디렉터리를 새로 만든다. 이미 사용 중이거나 격리 조건이 맞지 않으면 임의 경로를 사용한다. 대화 이력 재개와 별개이며 캐시 적중을 보장하지 않는다.
 
+### 배정 순서와 복구
+
+[실행 순서](../src/workflow/planning/lane_policy.rs)는 한두 작업의 첫 그룹을 판정하고, 재계획 때 검수에 통과한 작업과 실패한 작업이 참조하는 선행 작업을 모은다. 배정표 검증과 실행 권한은 기존 경로에 남는다. 실행 단계 계산은 기존 Rust 호출을 한 번만 사용한다.
+
+### Python 구문과 메모리
+
+[단순 Python 구문](../src/workflow/planning/code_graph/python_plain.rs)은 빈 줄, 주석, 단독 `pass`, 밑줄로 시작하는 일부 정수 대입만 다룬다. 이 범위를 벗어나거나 확인 결과가 다르면 기존 Python AST 분석을 사용한다. 그래프 캐시에서 한 건만 빼면 되는 경우는 즉시 처리한다. 여러 건은 [일괄 회수](../src/workflow/planning/code_graph/eviction.rs)로 가장 오래된 항목부터 최대 128개씩 확인한다.
+
+### 역할별 캐시
+
+`wave resources RUN`의 `role_cache`는 플랫폼별로 작업, 검수, 최종 검수, 계획 검수의 입력과 캐시 읽기를 집계한다. `complete`가 거짓이면 관측한 부분만 보여 준다. 기존 기록을 0으로 채우지 않는다. 작은 재검수 요청은 공통 원문과 작업 지시를 먼저 보내며 매번 달라질 수 있는 배정 해시와 수정안은 뒤쪽에 둔다. 실제 캐시 적중은 모델과 실행 조건에 따라 달라진다.
+
 ## 다음 전환 순서
 
 1. 재계획 전후 작업 계약 비교와 승인된 결과의 재사용 조건을 함께 대조한다.
