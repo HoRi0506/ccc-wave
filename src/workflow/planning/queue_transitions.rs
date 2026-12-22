@@ -1,5 +1,7 @@
 #[path = "dispatch_pair.rs"]
 pub(crate) mod dispatch_pair;
+#[path = "../scheduling/engine.rs"]
+pub(crate) mod engine;
 #[path = "../scheduling/queue_engine.rs"]
 pub(crate) mod queue_engine;
 
