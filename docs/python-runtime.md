@@ -435,6 +435,12 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 
 [검수 입력](../wave/usage/transport_order.py)은 검수 데이터의 값을 보존하면서 자주 바뀌는 배정 정보를 뒤로 옮긴다. 실제 캐시 사용량은 플랫폼 응답에서 확인한다.
 
+### 반복 분석과 모델 입력 재사용
+
+- Python 파일은 [Rust 선언 분석기](../src/workflow/planning/code_graph/lex.rs)에서 이름의 위치만 받는다. [연결 모듈](../wave/planning/code_graph/python_decls.py)이 기존 정규식과 모든 위치를 대조한다. 비ASCII 입력과 지원하지 않는 설치본은 정규식으로 처리한다.
+- 일반 그래프의 파일이 12개를 넘으면 [분석 캐시](../wave/planning/code_graph/analysis_cache.py)가 같은 프로세스와 세션에서 분석 결과를 재사용한다. 매번 경로와 파일 내용을 다시 확인하고 연결 관계를 새로 계산한다. 원문을 디스크에 저장하지 않는다. 최대 256개이며 추정 보관량은 8 MiB 이하다.
+- 일반 Claude 호출은 [작업 폴더](../wave/execution/transport/peer_cwd.py)의 경로가 같아도 호출마다 빈 디렉터리를 새로 만든다. 이미 사용 중이거나 격리 조건이 맞지 않으면 임의 경로를 사용한다. 대화 이력 재개와 별개이며 캐시 적중을 보장하지 않는다.
+
 ## 다음 전환 순서
 
 1. 재계획 전후 작업 계약 비교와 승인된 결과의 재사용 조건을 함께 대조한다.

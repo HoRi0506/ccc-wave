@@ -9,11 +9,12 @@ from collections import defaultdict
 import hashlib
 from pathlib import Path
 
+from analysis_cache import analyze_cached
 # The patterns are re-exported for existing users of this module.
 from graph_lex import C_FUNC, DECL, NON_CODE, analyze  # noqa: F401
 from map_budget import rank
 from plan import require
-from session_scope import active, allowed
+from session_scope import active, allowed, session
 from symbol_preview import snapshot
 
 
@@ -38,6 +39,7 @@ def command(args):
         require(1 <= len(roots) <= 8 and 1 <= len(names) <= 12,
                 'split preview requires 1..8 targets and 1..12 files')
     hashes = snapshot(root, names)
+    cache_session = session() if not (impact or splitting) and len(names) > 12 else None
     owners = defaultdict(set)
     refs, sizes, symbols, uncertain = {}, {}, {}, []
     for name in names:
@@ -45,7 +47,9 @@ def command(args):
             data = stream.read(81921)
         require(hashlib.sha256(data).hexdigest() == hashes[name], 'source changed')
         sizes[name] = len(data)
-        found, refs[name], unknown = analyze(name, data.decode('utf-8-sig'))
+        text = data.decode('utf-8-sig')
+        found, refs[name], unknown = analyze_cached(
+            cache_session, root, name, hashes[name], analyze, text)
         if unknown:
             uncertain.append(name)
         symbols[name] = list(dict.fromkeys(found))[:12]

@@ -3,6 +3,7 @@ import logging
 from pathlib import Path
 import re
 
+from python_decls import declared_names
 from python_edges import imports
 
 LOG = logging.getLogger(__name__)
@@ -134,8 +135,8 @@ def _strip_non_code(source):
 
 
 def _analyze_python(source):
-    result = _native_scan(source)
-    symbols = DECL.findall(source) if result is None else result[0]
+    # Dependencies come from imports, so only declarations are scanned here.
+    symbols = declared_names(source, DECL)
     deps = imports(source, qualified=True)
     if deps is None:
         return symbols, set(), True

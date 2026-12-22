@@ -193,6 +193,8 @@ def contents(dashboard=None):
     import provider_overlay
     provider_overlay.apply(items)
     light_workers.apply(items)
+    import cwd_overlay
+    cwd_overlay.apply(items)
     import response_overlay
     response_overlay.apply(items)
     import phase_overlay

@@ -28,7 +28,7 @@ const ABI1: &[(&str, &str)] = &[
         "graph_rows inotify_removed message_phase phase_drop_mask phase_span reply_thread turn_index turn_positions",
     ),
     ("bii>i", "inotify_watch phase_indices"),
-    ("biui>i", "graph_lex jsonl_ends"),
+    ("biui>i", "graph_decls graph_lex jsonl_ends"),
     ("biiv>i", "phase_keep"),
     ("bibi>i", "reply_diagnostic"),
     ("biii>i", "session_listing"),
@@ -111,21 +111,21 @@ mod tests {
     }
 
     #[test]
-    fn abi1_fixture_has_exactly_106_bindings() {
-        assert_eq!(expected().len(), 106);
+    fn abi1_fixture_has_exactly_107_bindings() {
+        assert_eq!(expected().len(), 107);
         assert_eq!(
             ABI1.iter()
                 .map(|(_, names)| names.split_whitespace().count())
                 .sum::<usize>(),
-            106
+            107
         );
         let names = validate(FIXTURE).unwrap();
-        assert_eq!(names.lines().count(), 106);
+        assert_eq!(names.lines().count(), 107);
         for (wire, name) in FIXTURE.lines().zip(names.lines()) {
             assert_eq!(wire.split_once('\t').unwrap().0, name);
         }
         let reversed = FIXTURE.lines().rev().collect::<Vec<_>>().join("\n");
-        assert_eq!(validate(&reversed).unwrap().lines().count(), 106);
+        assert_eq!(validate(&reversed).unwrap().lines().count(), 107);
     }
 
     #[test]

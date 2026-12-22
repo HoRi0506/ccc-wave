@@ -109,7 +109,6 @@ def _bind_module(module_name, export, library, functions):
 def _bind_fork_json(library, functions):
     """Register optional ccc_fork_json; any failure leaves it absent."""
     _bind_module("fork_json", _FORK_JSON, library, functions)
-
 def _bind(library):
     c_int64 = _ctypes.c_int64
     functions = {}
@@ -133,6 +132,7 @@ def _bind(library):
     _bind_fork_json(library, functions)
     _bind_module("jsonl_lines", "ccc_jsonl_ends", library, functions)
     _bind_module("graph_lex", "ccc_graph_lex", library, functions)
+    _bind_module("python_decls", "ccc_graph_decls", library, functions)
     _bind_module("message_phase", "ccc_message_phase", library, functions)
     _bind_module("event_summary", "ccc_turn_index", library, functions)
     if _batch_counts is not None:
