@@ -5,6 +5,8 @@ numbers, or () when any input is invalid. Inputs are never mutated and the
 function never raises for malformed input.
 """
 
+import resume_order as _resume_order
+
 try:
     from native_metrics import call as _native_call
 except Exception:  # optional accelerator; Python remains authoritative
@@ -100,7 +102,7 @@ def _native_mask(n, ok_mask, bad_mask, preds_mask):
 
 def _check(deps, approved, failed):
     lanes = _valid_deps(deps)
-    if lanes is None or not _acyclic(deps, lanes):
+    if lanes is None or not _resume_order.acyclic(deps, lanes, _acyclic):
         return ()
     ok = _valid_lane_set(approved, lanes)
     bad = _valid_lane_set(failed, lanes)

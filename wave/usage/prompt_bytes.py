@@ -95,6 +95,9 @@ def prompt_bytes(contract, data, *, final_lane=None, review_provider=None, worke
         body = ordered(body, ('question_for_all_tasks', 'question_definitions',
                               'tasks', 'originals', 'files', 'checks'),
                        ('assignment',))
+        if review_provider == 'claude' and final_lane is not None:
+            from prefix_order import originals_first
+            body = originals_first(body, _size)
     if {'evidence', 'context', 'selected', 'limitations'} <= body.keys():
         body = ordered(body, ('evidence', 'context', 'conflicts'), ('selected', 'limitations'))
     envelope = dict(contract=contract, input=body)

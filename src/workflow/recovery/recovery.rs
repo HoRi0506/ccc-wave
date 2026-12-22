@@ -12,6 +12,8 @@ mod recovery_decisions;
 mod resume_checks;
 #[path = "resume_evidence.rs"]
 mod resume_evidence;
+#[path = "resume_order.rs"]
+mod resume_order;
 #[path = "retry_lanes.rs"]
 mod retry_lanes;
 

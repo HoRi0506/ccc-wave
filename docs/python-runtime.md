@@ -390,8 +390,14 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 - [작업자 배정](../wave/planning/routing/worker_tier.py)은 새 계획에서 단순 작업에만 `tier: auto`를 지정한다. 기존 계획은 Sol·Opus를 유지한다. 경량 작업에만 Terra high 또는 Sonnet 5.6 medium을 배정하며 검수자 등급은 유지한다. Terra 지원 여부를 확인하지 못하면 계획에서 Sol을 유지한다.
 - [검수 입력](../wave/usage/stable_context.py)은 큰 원본 묶음의 읽기 전용 파일을 먼저 보낸다. 같은 앞부분을 재사용할 여지가 커지며 실제 캐시 적중은 제공자 상태에 따라 달라진다.
 
+### 재개 순서와 배정 예외
+
+- [Rust 재개 순서](../src/workflow/recovery/resume_order.rs)가 3~8개 작업의 선행 관계를 검사하고, [연결부](../wave/recovery/policy/resume_order.py)는 각 작업이 선행 작업 뒤에 한 번씩 나타나는지 확인한다. 확인할 수 없으면 기존 순환 검사를 적용한다. 독립적인 작업들의 실제 병렬 실행 순서는 바꾸지 않는다.
+- [경로 기준](../wave/planning/routing/sensitive_paths.py)에 걸리는 인증·결제·복구 등은 가벼운 작업으로 표시해도 일반 모델에 맡긴다. 파일 이름만으로 모든 위험을 잡을 수 없으므로 계획자는 변경 내용을 확인해야 한다.
+- [Claude 최종 검수](../wave/usage/final/prefix_order.py)는 별칭이 없는 큰 원본 묶음을 지시보다 앞에 배치한다. 검수 계약은 맨 앞에 유지하며, 원본은 계속 사용자 입력으로 취급한다. 입력 순서만으로 실제 캐시 적중이 보장되지는 않는다.
+
 ## 다음 전환 순서
 
-1. 승인된 작업의 의존 관계와 재개 조건을 기존 구현과 대조하며 전환한다.
+1. 재계획 전후 작업 계약 비교와 승인된 결과의 재사용 조건을 함께 대조한다.
 2. 세션이 많아졌을 때 감시 비용과 재개 지연을 함께 측정한다.
 3. 경량 배정의 재작업률과 실제 캐시 사용량을 더 다양한 요청으로 비교한다.

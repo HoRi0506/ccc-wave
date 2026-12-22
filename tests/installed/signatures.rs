@@ -9,7 +9,7 @@ const ABI1: &[(&str, &str)] = &[
     ),
     (
         "iii>i",
-        "apply cache claude_cache cleanup_mask connection delivery dispatch_state end env exit_register exit_wait file handoff handoff_guard hit lsp model queue_claim receipt_shape registration reply_body reply_boundary restore_guard route runner_status settle settle_effects stage_plan usage_input viewer_busy worker",
+        "apply cache claude_cache cleanup_mask connection delivery dispatch_state end env exit_register exit_wait file handoff handoff_guard hit lsp model queue_claim receipt_shape registration reply_body reply_boundary restore_guard resume_order route runner_status settle settle_effects stage_plan usage_input viewer_busy worker",
     ),
     (
         "iiii>i",
@@ -111,21 +111,21 @@ mod tests {
     }
 
     #[test]
-    fn abi1_fixture_has_exactly_101_bindings() {
-        assert_eq!(expected().len(), 101);
+    fn abi1_fixture_has_exactly_102_bindings() {
+        assert_eq!(expected().len(), 102);
         assert_eq!(
             ABI1.iter()
                 .map(|(_, names)| names.split_whitespace().count())
                 .sum::<usize>(),
-            101
+            102
         );
         let names = validate(FIXTURE).unwrap();
-        assert_eq!(names.lines().count(), 101);
+        assert_eq!(names.lines().count(), 102);
         for (wire, name) in FIXTURE.lines().zip(names.lines()) {
             assert_eq!(wire.split_once('\t').unwrap().0, name);
         }
         let reversed = FIXTURE.lines().rev().collect::<Vec<_>>().join("\n");
-        assert_eq!(validate(&reversed).unwrap().lines().count(), 101);
+        assert_eq!(validate(&reversed).unwrap().lines().count(), 102);
     }
 
     #[test]
@@ -194,6 +194,7 @@ mod tests {
             assert!(!frozen.contains_key("ccc_turn_positions"));
             assert!(!frozen.contains_key("ccc_review_mode"));
             assert!(!frozen.contains_key("ccc_registration"));
+            assert!(!frozen.contains_key("ccc_resume_order"));
             assert!(!frozen.contains_key("ccc_cleanup_mask"));
             assert!(!frozen.contains_key("ccc_receipt_shape"));
             assert!(!frozen.contains_key("ccc_stage_plan"));

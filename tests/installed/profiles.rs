@@ -1,6 +1,5 @@
 #[path = "prior_abi.rs"]
 pub(crate) mod prior_abi;
-
 #[cfg(test)]
 pub(super) const FIXTURE: &str = "\
 ccc_version\t>i
@@ -48,6 +47,7 @@ ccc_registration\tiii>i
 ccc_reply_body\tiii>i
 ccc_reply_boundary\tiii>i
 ccc_restore_guard\tiii>i
+ccc_resume_order\tiii>i
 ccc_route\tiii>i
 ccc_runner_status\tiii>i
 ccc_settle\tiii>i
@@ -114,7 +114,7 @@ mod tests {
 
     // Bindings added after both frozen prior profiles.
     const LATER: &str = "\
-ccc_carry_gap ccc_queue_next ccc_restore_guard ccc_child_count ccc_child_pending
+ccc_carry_gap ccc_queue_next ccc_restore_guard ccc_resume_order ccc_child_count ccc_child_pending
 ccc_handoff_guard ccc_reuse_lane ccc_collect_actions ccc_collect_order ccc_queue_claim
 ccc_queue_recovery ccc_queue_slot ccc_ready_pick ccc_recovery_gate ccc_runner_status
 ccc_ticket_position ccc_reply_thread ccc_turn_positions ccc_review_mode ccc_registration
@@ -169,7 +169,7 @@ ccc_cleanup_mask ccc_receipt_shape ccc_stage_plan ccc_dispatch_pair ccc_settle c
         }
         assert!(validate_prior(&fixture(ABI1_70), ABI1_71).is_err());
         assert!(validate_prior(&fixture(ABI1_71), ABI1_70).is_err());
-        assert_eq!(validate(FIXTURE).unwrap().lines().count(), 101);
+        assert_eq!(validate(FIXTURE).unwrap().lines().count(), 102);
     }
 
     #[test]

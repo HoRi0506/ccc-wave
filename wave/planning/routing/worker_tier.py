@@ -3,6 +3,7 @@ import logging
 from pathlib import Path
 
 from plan import encode, require
+from sensitive_paths import has_sensitive_paths
 
 _LOG = logging.getLogger(__name__)
 _LIMIT = 12288
@@ -44,6 +45,8 @@ def _simple(task, root):
     base = Path(root).resolve()
     paths = [(base / name).resolve() for name in names]
     if len(set(paths)) != len(paths):
+        return False
+    if has_sensitive_paths(names, base):
         return False
     for path in paths:
         if base not in path.parents or not path.is_file():
