@@ -43,7 +43,7 @@
 | 테스트 | [test-design](agents/test-design/SKILL.md) | 책임별 분류, 경계 조건 |
 | 검증 | [verification-evidence](agents/verification-evidence/SKILL.md) | 검사 근거와 크기 예외 |
 | 파일 배치 | [repo-map](agents/repo-map/SKILL.md) | 기능별 디렉터리와 의존 방향 |
-| 병렬 분할 검토 | [code-graph](agents/code-graph/SKILL.md) | 계획 미리보기의 작업 그룹과 공통 호출자, 심볼 참조, [조회 한계](../../docs/python-runtime.md#graph-evidence) |
+| 병렬 분할 검토 | [code-graph](agents/code-graph/SKILL.md) | 여러 파일을 맡은 작업의 그룹과 공통 호출자, 심볼 참조, [조회 한계](../../docs/python-runtime.md#graph-evidence) |
 | 여러 파일 변경 | [interface-change](agents/interface-change/SKILL.md) | 호출부, 공개 인터페이스, 호환성 |
 
 직접 작성한 코드의 250줄 기준은 구조 검토에 사용한다. 저장소가 정한 엄격한 제한은 그대로 적용한다. 새 파일이나 디렉터리가 필요하지만 배정 범위를 벗어날 때는 오케스트레이터가 범위를 다시 계획하고 검토받는다. 기존 승인에 다른 지침을 끼워 넣지 않는다.

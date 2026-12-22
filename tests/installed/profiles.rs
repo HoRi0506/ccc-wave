@@ -86,6 +86,7 @@ ccc_exit_many\tiiiiiiiii>i
 ccc_cost_sum\tiip>i
 ccc_storage_groups\tiip>i
 ccc_sum\tiip>i
+ccc_graph_rows\tbi>i
 ccc_inotify_removed\tbi>i
 ccc_message_phase\tbi>i
 ccc_phase_drop_mask\tbi>i
@@ -116,11 +117,10 @@ mod tests {
     const LATER: &str = "\
 ccc_carry_gap ccc_queue_next ccc_restore_guard ccc_resume_order ccc_child_count ccc_child_pending
 ccc_handoff_guard ccc_reuse_lane ccc_collect_actions ccc_collect_order ccc_queue_claim
-ccc_queue_recovery ccc_queue_slot ccc_ready_pick ccc_recovery_gate ccc_runner_status
+ccc_queue_recovery ccc_queue_slot ccc_ready_pick ccc_recovery_gate ccc_runner_status ccc_graph_rows
 ccc_ticket_position ccc_reply_thread ccc_turn_positions ccc_review_mode ccc_registration
 ccc_cleanup_mask ccc_receipt_shape ccc_stage_plan ccc_code_impact ccc_code_split ccc_dispatch_pair ccc_settle ccc_settle_effects ccc_dispatch_state ccc_dispatch_rules ccc_settle_next ccc_retry_lanes
 ";
-
     fn fixture(commit: &str) -> String {
         let wire: String = FIXTURE
             .split_inclusive('\n')
@@ -169,7 +169,7 @@ ccc_cleanup_mask ccc_receipt_shape ccc_stage_plan ccc_code_impact ccc_code_split
         }
         assert!(validate_prior(&fixture(ABI1_70), ABI1_71).is_err());
         assert!(validate_prior(&fixture(ABI1_71), ABI1_70).is_err());
-        assert_eq!(validate(FIXTURE).unwrap().lines().count(), 104);
+        assert_eq!(validate(FIXTURE).unwrap().lines().count(), 105);
     }
 
     #[test]

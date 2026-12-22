@@ -129,6 +129,7 @@ def _bind(library):
     functions[_SUM] = function
     _bind_listing(library, functions)
     _bind_inotify(library, functions)
+    _bind_pointer(library, functions, (("ccc_graph_rows", 2),))
     _bind_fork_json(library, functions)
     _bind_module("jsonl_lines", "ccc_jsonl_ends", library, functions)
     _bind_module("message_phase", "ccc_message_phase", library, functions)

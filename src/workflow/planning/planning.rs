@@ -4,6 +4,8 @@ mod impact;
 mod queue_slot;
 #[path = "queue_transitions.rs"]
 pub(crate) mod queue_transitions;
+#[path = "code_graph/rows.rs"]
+mod rows;
 #[path = "stage_plan.rs"]
 mod stage_plan;
 

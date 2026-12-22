@@ -20,9 +20,11 @@ def _names(nodes):
         files = node['files']
         related = (node.get('tests', []), node.get('context', []))
         _require(all(isinstance(paths, (list, tuple)) for paths in (files, *related)))
-        _require(len(files) == 1)
-        targets.append(files[0])
+        _require(len(files) >= 1)
+        targets.extend(files)
         extra.extend(name for paths in related for name in paths)
+    # The native split accepts at most this many write files across all tasks.
+    _require(len(targets) <= MAX_TARGETS)
     _require(all(isinstance(name, str) and name for name in targets + extra))
     _require(len(set(targets)) == len(targets))
     names = list(dict.fromkeys(targets + extra))
@@ -67,6 +69,22 @@ def _check(result, targets, hashes, uncertain):
              and result['uncertain'] == uncertain)
 
 
+def _task_groups(nodes, groups):
+    """Project checked file groups onto tasks, so that each task appears once."""
+    owners = {name: index for index, node in enumerate(nodes) for name in node['files']}
+    projected = [[owners[name] for name in group] for group in groups]
+    # With one file per task the projection is one-to-one and keeps the split order.
+    if any(len(node['files']) > 1 for node in nodes):
+        merged = []
+        for members in map(set, projected):
+            # A task owning files in several groups joins all of those groups.
+            shared = [other for other in merged if other & members]
+            merged = [other for other in merged if not other & members]
+            merged.append(members.union(*shared))
+        projected = sorted(sorted(members) for members in merged)
+    return [[nodes[index]['id'] for index in group] for group in projected]
+
+
 def _advise(plan, nodes):
     targets, names = _names(nodes)
     root = Path(plan['root']).resolve(strict=True)
@@ -82,11 +100,10 @@ def _advise(plan, nodes):
     _check(result, targets, hashes, uncertain)
     _require(_snapshot(root, names) == hashes)
 
-    owners = {node['files'][0]: node['id'] for node in nodes}
+    task_groups = _task_groups(nodes, result['groups'])
     # Declared dependencies always take precedence over these groups.
-    return dict(result, cache_hits=hits,
-                task_groups=[[owners[name] for name in group]
-                             for group in result['groups']],
+    return dict(result, cache_hits=hits, task_groups=task_groups,
+                parallel_limit=min(2, len(task_groups)),
                 linked=any(bool(node['depends_on']) for node in nodes))
 
 

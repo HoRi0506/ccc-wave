@@ -202,6 +202,8 @@ def edges(root, names, hashes, analyze):
 
     Cache failures are misses; source and analysis errors propagate.
     """
+    import native_rows
+
     if not 1 <= len(names) <= 12 or len(set(names)) != len(names):
         raise ValueError("expected one to twelve unique names")
     if any(not isinstance(name, str) or not _hex(hashes[name]) for name in names):
@@ -214,22 +216,23 @@ def edges(root, names, hashes, analyze):
         else:
             directory, token, filename = handle
             previous = _load(directory, filename, root_key, token)
-        current, by_name, hits = {}, {}, 0
-        for name in names:
-            key = _digest("\0".join((str(_SCHEMA), root_key, token, name, hashes[name])))
-            row = previous.get(key)
-            if row is None:
-                row = _analyze(root, name, hashes[name], analyze)
-            else:
+        keys = [_digest("\0".join((str(_SCHEMA), root_key, token, name, hashes[name]))) for name in names]
+        reuse, changed = native_rows.decision(keys, previous)
+        current, rows, hits = {}, [], 0
+        for index, name in enumerate(names):
+            key = keys[index]
+            if reuse & (1 << index):
+                row = previous[key]
                 hits += 1
-            current[key] = by_name[name] = row
-        owners = {name: set(by_name[name]["keys"]) for name in names}
-        graph = {}
-        for name in names:
-            refs = set(by_name[name]["refs"])
-            graph[name] = [other for other in names if other != name and owners[other] & refs]
-        uncertain = [name for name in names if by_name[name]["unknown"]]
-        if handle is not None:
+            else:
+                row = _analyze(root, name, hashes[name], analyze)
+            current[key] = row
+            rows.append(row)
+        masks = native_rows.dependencies(rows)
+        graph = {name: [other for j, other in enumerate(names) if masks[i] & (1 << j)]
+                 for i, name in enumerate(names)}
+        uncertain = [name for name, row in zip(names, rows) if row["unknown"]]
+        if handle is not None and changed:
             _store(directory, filename, root_key, token, current)
         return graph, uncertain, hits
     finally:

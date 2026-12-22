@@ -419,9 +419,11 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 
 [분할 엔진](../src/workflow/planning/code_graph/split.rs)이 수정 대상별 역방향 영향 범위와 충돌 쌍, 연결된 그룹을 한 번에 계산한다. [연결부](../wave/planning/code_graph/parallel_preview.py)는 기존 판정으로 결과를 대조한다. 새 함수가 없거나 판정이 다르면 기존 결과를 쓴다. engine 값은 기존 Rust 영향 분석만 성공해도 rust일 수 있다.
 
-계획에 내부 code-graph 스킬을 선택하면 `preview-grouping`이 [분할 권고](../wave/planning/code_graph/graph_advice.py)를 덧붙인다. 각 작업의 단일 수정 대상과 선언된 tests, context만 분석한다. 지시문에 인용된 파일과 목록 밖 호출자는 자동으로 포함되지 않는다. 배정표, 승인, 호출 상한, 실행 순서는 바꾸지 않는다.
+계획에 내부 code-graph 스킬을 선택하면 `preview-grouping`이 [분할 권고](../wave/planning/code_graph/graph_advice.py)를 덧붙인다. 여러 파일을 맡는 작업을 포함해 수정 대상 합계 8개, 선언된 tests와 context까지 최대 12개를 분석한다. 파일 그룹이 같은 작업을 공유하면 연쇄적으로 합쳐 task_groups와 동시 실행 권고 한도를 산출한다. 예를 들어 A가 두 파일을 맡고 B와 C가 각각 한 파일씩 영향을 받으면 세 작업이 한 그룹이 된다. 지시문에 인용된 파일과 목록 밖 호출자는 자동으로 포함되지 않는다. 배정표, 승인, 호출 상한, 실행 순서는 바꾸지 않는다.
 
 [증분 저장](../wave/planning/code_graph/graph_cache.py)은 프로젝트와 세션별로 파일 내용과 경로를 대조한다. 변경된 파일을 다시 분석하고 전체 연결을 다시 계산한다. 원문 대신 해시를 저장하며 저장 실패 시 기존 분석을 계속한다. cache_hits는 재사용한 파일 수다. 모델 입력 캐시 적중량과 구분한다.
+
+[Rust 분석기](../src/workflow/planning/code_graph/rows.rs)는 파일의 참조와 다른 파일의 정의를 해시로 대조한다. 기존 캐시 키와 현재 키를 비교해 재사용할 파일과 저장 필요 여부를 결정한다. 순서만 바뀌어도 키 집합이 같으면 쓰기를 생략한다. [연결부](../wave/planning/code_graph/native_rows.py)는 이전 방식과 대조하고 네이티브 함수가 없거나 결과가 다르면 Python 계산을 사용한다. 소스 구문 분석과 권한 검사, 캐시 파일 읽기 및 원자적 교체는 Python이 담당한다.
 
 ## 다음 전환 순서
 

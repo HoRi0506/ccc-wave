@@ -158,7 +158,7 @@ class GraphAdviceTest(unittest.TestCase):
         self.unavailable([make_node(0, context=extra)])
 
     def test_invalid_shapes(self):
-        cases = [[make_node(0, files=[])], [make_node(0, files=['a', 'b'])],
+        cases = [[make_node(0, files=[])], [make_node(0, files=list('abcdefghi'))],
                  [make_node(0), make_node(1, files=['src/f0.py'])],
                  [make_node(0, files='a')], [make_node(0, tests='abc')],
                  [make_node(0, context=[None])], [make_node(0, files=[''])]]
