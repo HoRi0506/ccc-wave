@@ -12,6 +12,8 @@ mod recovery_decisions;
 mod resume_checks;
 #[path = "resume_evidence.rs"]
 mod resume_evidence;
+#[path = "retry_lanes.rs"]
+mod retry_lanes;
 
 fn valid_flags(flags: &[i64]) -> bool {
     flags.iter().all(|&flag| flag == 0 || flag == 1)

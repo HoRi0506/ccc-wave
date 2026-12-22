@@ -384,8 +384,14 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 
 [자원 감시](../wave/execution/capacity/events/resource_watch.py)는 대기마다 별도 프로세스를 유지하며 사용자 환경의 Python 패키지를 불러오지 않는다. 한 감시를 끝내도 다른 대기에는 영향을 주지 않는다.
 
+## 복구와 작업자 선택
+
+- [복구 이력](../src/workflow/recovery/retry_lanes.rs)은 3~8개 작업의 승인·실패 상태를 한 번에 계산한다. [Python 연결부](../wave/recovery/policy/retry_lanes.py)는 결과를 대조한다. 이력 형식이 다르거나 함수가 없거나 값이 다르면 기존 개별 판정을 사용한다. 의존 관계와 원본 반영 권한은 그대로 유지한다.
+- [작업자 배정](../wave/planning/routing/worker_tier.py)은 새 계획에서 단순 작업에만 `tier: auto`를 지정한다. 기존 계획은 Sol·Opus를 유지한다. 경량 작업에만 Terra high 또는 Sonnet 5.6 medium을 배정하며 검수자 등급은 유지한다. Terra 지원 여부를 확인하지 못하면 계획에서 Sol을 유지한다.
+- [검수 입력](../wave/usage/stable_context.py)은 큰 원본 묶음의 읽기 전용 파일을 먼저 보낸다. 같은 앞부분을 재사용할 여지가 커지며 실제 캐시 적중은 제공자 상태에 따라 달라진다.
+
 ## 다음 전환 순서
 
-1. 실패 후 재계획과 보류 작업의 재개 조건을 한 곳에서 검증한다.
+1. 승인된 작업의 의존 관계와 재개 조건을 기존 구현과 대조하며 전환한다.
 2. 세션이 많아졌을 때 감시 비용과 재개 지연을 함께 측정한다.
-3. 고정 지침과 변경 입력을 분리한 경우의 캐시 사용량을 실제 요청에서 비교한다. 프로젝트 자료는 사용자 입력으로 유지한다.
+3. 경량 배정의 재작업률과 실제 캐시 사용량을 더 다양한 요청으로 비교한다.

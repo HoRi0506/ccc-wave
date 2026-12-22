@@ -4,11 +4,12 @@ import re
 
 from assignment_rules import rank
 import worker_policy
+import worker_tier
 from plan import require, digest, load, prepare, text, encode
 from role_catalog import catalog, describe, instructions
 from session_scope import active, allowed, session
 
-META = {'skills','id','kind','size','done','depends_on','brief'}
+META = {'skills','id','kind','size','done','depends_on','brief','tier'}
 
 
 def _ready_rows(needs):
@@ -112,6 +113,7 @@ def compile_plan(plan, *, legacy=False):
     tasks = plan.get('tasks')
     require(isinstance(tasks,list) and 1<=len(tasks)<=8 and
             all(isinstance(t,dict) for t in tasks),'expected one to eight tasks')
+    worker_tier.validate(tasks, legacy=legacy)
     require(isinstance(plan.get('root'),str),'project root required')
     identity = session()
     require(identity,'missing conversation identity')
@@ -131,12 +133,15 @@ def compile_plan(plan, *, legacy=False):
             nodes, normalized = zip(*(lane(task,scope,policy) for task in adjusted))
             clean['tasks'] = list(normalized)
             roles, originals = prepare(clean, assigned=True)
+    for profiles in roles:
+        profiles[0] = policy[profiles[0]['provider']]
+    if not legacy:
+        worker_tier.apply(adjusted, nodes, roles, plan['root'])
     main = describe('planner','codex')
     odyssey = describe('claude-odyssey','claude')
     selected = {main['id'],odyssey['id']}
     for node,profiles in zip(nodes,roles):
         primary = node['candidates'][node['selected']-1]
-        profiles[0] = policy[profiles[0]['provider']]
         for key,profile in zip(('worker','reviewer'),profiles):
             require(all(primary[key][k]==v for k,v in profile.items()),'profile mismatch')
             selected.add(primary[key]['id'])

@@ -111,6 +111,10 @@ def prompt_bytes(contract, data, *, final_lane=None, review_provider=None, worke
             {'task', 'candidate', 'originals'} <= body.keys()):
         from peer_context import reduce_candidate
         envelope = reduce_candidate(envelope, _size)
+    # Order last so compaction decisions and their references stay unchanged.
+    if review_provider in ('codex', 'claude') and final_lane is None:
+        from stable_context import review_input
+        envelope = dict(envelope, input=review_input(envelope['input'], _size))
     return json.dumps(envelope, separators=(',', ':'), ensure_ascii=False,
                       allow_nan=False).encode()
 

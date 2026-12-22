@@ -1,5 +1,7 @@
 """CCC orchestrator decision support."""
 
+REVIEW_MIN_BYTES = 4096
+
 
 def arrange(sources, files):
     """Order sources with read-only names first and writable names last.
@@ -18,6 +20,30 @@ def arrange(sources, files):
         return dict(sources)
     ordered_names = sorted(sources, key=lambda name: (name in writable, name))
     return {name: sources[name] for name in ordered_names}
+
+
+def review_input(body, size):
+    """Put read-only originals before writable ones in a single-task peer review.
+
+    Only key order changes. Unsupported shapes, aliased originals and short
+    originals return the same body object. Inputs are never mutated.
+    """
+    if (not isinstance(body, dict) or 'candidate' not in body
+            or 'tasks' in body or 'original_copy_of' in body):
+        return body
+    originals = body.get('originals')
+    task = body.get('task')
+    if not isinstance(originals, dict) or not isinstance(task, dict):
+        return body
+    files = task.get('files')
+    if not isinstance(files, list) or not all(type(x) is str for x in files):
+        return body
+    # Check every key and value before sizing or sorting.
+    if not all(type(k) is str and type(v) is str for k, v in originals.items()):
+        return body
+    if size(originals) < REVIEW_MIN_BYTES:
+        return body
+    return dict(body, originals=arrange(originals, files))
 
 
 def worker_input(body, provider):

@@ -19,14 +19,23 @@ def selection(record, rows, count):
     from approved_attempt import approved_turn
     deps = predecessors(record['draft']['table']['nodes'])
     states = {n:[] for n in deps}
+    plain_lanes = type(deps) is dict
     for stage,lane,turn,status,*_ in rows:
         if stage in ('checks','final'):
             return (), set()
         if stage not in ('work','review'):
             continue
+        if type(lane) is not int:
+            plain_lanes = False
         if lane not in deps:
             return (), set()
         states[lane].append([stage,turn,status])
+    if plain_lanes:
+        from retry_lanes import classify
+        result = classify(states,count)
+        if result is not None:
+            approved,failed = result
+            return reusable(deps,approved,failed), failed
     approved,failed = set(),set()
     for lane,steps in states.items():
         if steps == [['work',0,'pending']]:

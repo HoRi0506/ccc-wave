@@ -6,6 +6,7 @@ import os
 import json
 from pathlib import Path
 import tarfile
+import light_workers
 
 ROOT = Path(__file__).resolve().parents[2]
 ARCHIVE = ROOT / 'runtime/runtime.tar.gz'
@@ -191,6 +192,7 @@ def contents(dashboard=None):
         items['payload/target/ccc-build/debug/ccc-orchestrator'] = Path(engine).read_bytes(), 0o700
     import provider_overlay
     provider_overlay.apply(items)
+    light_workers.apply(items)
     import response_overlay
     response_overlay.apply(items)
     import phase_overlay

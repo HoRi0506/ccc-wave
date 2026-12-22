@@ -95,6 +95,12 @@ def estimate(role, usage):
     total = usage.get('input')
     if type(total) is not int or not all(isinstance(x, str) for x in identity):
         return None
+    if identity == ('codex', 'gpt-6.1-terra'):
+        from terra_rates import calculate
+        written = usage.get('cache_write')
+        return calculate(total, usage.get('cached'), usage.get('output'),
+                         0 if written is None else written,
+                         usage.get('cache_hour', 0))
     for minimum, rates in reversed(PRICES.get(identity, ())):
         if total >= minimum:
             written = usage.get('cache_write')

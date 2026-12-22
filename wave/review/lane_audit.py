@@ -1,6 +1,44 @@
 """Validate the ordered integration audit for one code lane."""
 
 
+# Assigned-only lightweight workers and the full-strength reviewers allowed for each.
+_LIGHT_REVIEWERS = {
+    ('codex', 'gpt-6.1-terra', 'high'): (
+        ('claude', 'claude-opus-5-6', 'high'),
+    ),
+    ('claude', 'claude-sonnet-5-6', 'medium'): (
+        ('codex', 'gpt-6.1-sol', 'xhigh'),
+        ('codex', 'gpt-6.2-sol', 'xhigh'),
+    ),
+}
+
+
+def _light_reviewer(expected, allowed):
+    """Return the first recorded reviewer if allowed, otherwise None."""
+    reviewer = next((r[2:5] for r in expected if r[0] == 'review'), None)
+    return reviewer if reviewer in allowed else None
+
+
+def _standard_reviewer(expected, assigned):
+    """Return the reviewer paired with a full-strength worker, otherwise None."""
+    model = next((r[3] for r in expected if r[2]=='codex'), None)
+    if model not in ('gpt-6.1-sol', 'gpt-6.2-sol'):
+        return None
+    claude_model = next((r[3] for r in expected if r[2]=='claude'), None)
+    if claude_model not in ('claude-opus-5-5', 'claude-opus-5-6'):
+        return None
+    profiles = {
+        ('codex', model, 'high'):
+            ('claude', claude_model, 'high'),
+        ('claude', claude_model, 'medium'):
+            ('codex', model, 'xhigh'),
+    }
+    if assigned:
+        profiles[('codex',model,'xhigh')] = ('claude',claude_model,'high')
+        profiles[('claude',claude_model,'high')] = ('codex',model,'xhigh')
+    return profiles.get(expected[0][2:5])
+
+
 def audit(expected, observed, *, assigned=False):
     """Return whether both lists exactly match an allowed canonical sequence."""
     for rows in (expected, observed):
@@ -17,23 +55,12 @@ def audit(expected, observed, *, assigned=False):
     if expected != observed or len(expected) not in (3, 4, 5):
         return False
 
-    model = next((r[3] for r in expected if r[2]=='codex'), None)
-    if model not in ('gpt-6.1-sol', 'gpt-6.2-sol'):
-        return False
-    claude_model = next((r[3] for r in expected if r[2]=='claude'), None)
-    if claude_model not in ('claude-opus-5-5', 'claude-opus-5-6'):
-        return False
-    profiles = {
-        ('codex', model, 'high'):
-            ('claude', claude_model, 'high'),
-        ('claude', claude_model, 'medium'):
-            ('codex', model, 'xhigh'),
-    }
-    if assigned:
-        profiles[('codex',model,'xhigh')] = ('claude',claude_model,'high')
-        profiles[('claude',claude_model,'high')] = ('codex',model,'xhigh')
     worker = expected[0][2:5]
-    reviewer = profiles.get(worker)
+    allowed = _LIGHT_REVIEWERS.get(worker) if assigned else None
+    if allowed is not None:
+        reviewer = _light_reviewer(expected, allowed)
+    else:
+        reviewer = _standard_reviewer(expected, assigned)
     if reviewer is None:
         return False
 

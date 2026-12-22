@@ -37,8 +37,11 @@ def _monitor(provider, raw):
 def invoke(bundle, role, prompt, stopped, cwd, parent=None):
     import cgo_peer
     model, effort = role['model'], role['effort']
-    cgo_peer.require(model == cgo_peer.REVIEWER and role['provider'] == 'claude',
-                     'unsupported provider')
+    cgo_peer.require(
+        (model == cgo_peer.REVIEWER
+         or (model == 'claude-sonnet-5-6' and role.get('role') == 'work'
+             and effort == 'medium')) and role['provider'] == 'claude',
+        'unsupported provider')
     cgo_peer.require(isinstance(cwd, str) and bool(cwd), 'cwd')
     cgo_peer.require(parent is None or _is_uuid4(parent), 'parent session')
     session = str(uuid.uuid4())
