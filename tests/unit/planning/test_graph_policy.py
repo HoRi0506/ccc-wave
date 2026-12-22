@@ -98,6 +98,27 @@ class GraphPolicyTests(unittest.TestCase):
             with self.subTest(source=source[:30]):
                 self._fallback(source, qualified=True)
 
+    def test_plain_tail_parses_only_import_line(self):
+        for head in ("import a\n", "import a.b as c, d.e\n", "from a.b import c as d, e\n",
+                     "from . import a\n", "import \u00e9\n", "import a b\n"):
+            for size, tail in ((1024, "A=1\n_b = 2\n#"), (81920, "_b = 2\nA=1\n#")):
+                source = (head + tail).ljust(size, "#")
+                self.exports.clear()
+                expected = python_edges.imports(source, qualified=True)
+                self.exports["ccc_py_plain"] = lambda data, size: 1
+                with mock.patch.object(python_edges.ast, "parse", wraps=ast.parse) as parse:
+                    self.assertEqual(python_edges.imports(source, qualified=True), expected)
+                    parse.assert_called_once_with(head)
+
+    def test_uncertain_import_line_or_tail_uses_full_ast(self):
+        for head in ("import\n", "import\ta\n", " import a\n", "import a;\n", "import a # x\n",
+                     "import a\r\n", "import a \\\n", "from a import (\n", "import a, '\n",
+                     "import a\n\n", "import a\n# x\n", "import a\nb=1\n",
+                     "import a\n_a=f()\n", "import a\n_a=1\nimport b\n"):
+            self._fallback((head + "_a=1\n#").ljust(1024, "#"), qualified=True)
+        for size in (1023, 81921):
+            self._fallback("import a\n_a=1\n#".ljust(size, "#"), qualified=True)
+
     def test_obvious_nonmatch_stops_at_first_line(self):
         with mock.patch.object(graph_policy, "_PLAIN_LINE",
                                wraps=graph_policy._PLAIN_LINE) as lines:

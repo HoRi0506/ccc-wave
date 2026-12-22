@@ -15,24 +15,19 @@ pub extern "C" fn ccc_settle_effects(done: i64, failed: i64, prior: i64) -> i64 
     if settled < 0 {
         return -1;
     }
-    let succeeded = (settled >> 8) & 0xff;
     let first_error = (settled >> 16) & 0xf;
-    let failures = done & !succeeded;
-    let mut effects = 0_i64;
-    for lane in 1..=8_i64 {
-        let bit = 1_i64 << (lane - 1);
-        let effect = if succeeded & bit != 0 {
-            1
-        } else if lane == first_error {
-            2
-        } else if failures & bit != 0 {
-            3
-        } else {
-            0
-        };
-        effects |= effect << (24 + 2 * (lane - 1));
+    // Spread completed and failed masks as two independent eight-bit planes.
+    // Completed lanes supply the low bit; failures also supply the high bit.
+    let mut planes = done | (failed << 16);
+    planes = (planes | (planes << 4)) & 0x0f0f_0f0f;
+    planes = (planes | (planes << 2)) & 0x3333_3333;
+    planes = (planes | (planes << 1)) & 0x5555_5555;
+    let mut effects = (planes & 0xffff) | ((planes >> 16) << 1);
+    if first_error != 0 {
+        // Adoption is 2 rather than discard's 3.
+        effects &= !(1_i64 << (2 * (first_error - 1)));
     }
-    settled | effects
+    settled | (effects << 24)
 }
 
 #[cfg(test)]

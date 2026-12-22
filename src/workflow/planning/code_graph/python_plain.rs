@@ -66,10 +66,12 @@ pub unsafe extern "C" fn ccc_py_plain(src: *const u8, n: i64) -> i64 {
     }
     // SAFETY: The caller guarantees readable storage for the validated length.
     let bytes = unsafe { std::slice::from_raw_parts(src, n as usize) };
-    if !bytes
-        .iter()
-        .all(|&byte| matches!(byte, b'\t' | b'\n' | b' '..=b'~'))
-    {
+    // Scan without an early exit so the compiler can vectorize the loop.
+    let mut allowed = true;
+    for &byte in bytes {
+        allowed &= matches!(byte, b'\t' | b'\n' | b' '..=b'~');
+    }
+    if !allowed {
         return 0;
     }
     i64::from(bytes.split(|&byte| byte == b'\n').all(plain_line))

@@ -55,23 +55,26 @@ def eviction_count(allowed_count, available_bytes, weights):
     if not 1 <= len(weights) <= 128:
         return None
     try:
-        data = struct.pack(
-            "<" + "Q" * (len(weights) + 2),
-            allowed_count, available_bytes, *weights,
-        )
+        data = struct.pack(f"<{len(weights) + 2}Q",
+                           allowed_count, available_bytes, *weights)
     except (OverflowError, TypeError, ValueError, struct.error):
         return None
     result = _native_call("ccc_graph_evict", data)
     if type(result) is not int or not 0 <= result <= len(weights):
         return None
 
-    remaining_bytes = sum(weights)
-    for index in range(result):
-        remaining_bytes -= weights[index]
+    # Tiny drops subtract removed terms; larger drops sum the retained suffix.
+    if result <= 2:
+        remaining_bytes = (sum(weights) - (weights[0] if result else 0)
+                           - (weights[1] if result == 2 else 0))
+    elif isinstance(weights, list):
+        remaining_bytes = sum(weights[result:])
+    else:
+        remaining_bytes = sum(weights[index] for index in range(result, len(weights)))
     remaining_count = len(weights) - result
-    if remaining_count > allowed_count or remaining_bytes > available_bytes:
-        return None
-    if (result and remaining_count + 1 <= allowed_count
-            and remaining_bytes + weights[result - 1] <= available_bytes):
+    # Reject a prefix that is too short, or longer than the minimum.
+    if (remaining_count > allowed_count or remaining_bytes > available_bytes
+            or (result and remaining_count < allowed_count
+                and remaining_bytes + weights[result - 1] <= available_bytes)):
         return None
     return result

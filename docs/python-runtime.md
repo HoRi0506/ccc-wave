@@ -300,7 +300,7 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 
 ### 검수 직후 중단과 대기열 복원
 
-- [다중 재사용](../wave/recovery/multi_reuse.py)은 선행 작업 집합을 한 번 모아 기존 Rust 판정과 Python 대조에 함께 쓴다. 순환이나 승인되지 않은 선행 작업은 계속 거부한다.
+- [다중 재사용](../wave/recovery/multi_reuse.py)은 선행 작업 집합을 한 번 모아 기존 Rust 판정과 Python 대조에 함께 쓴다. Rust가 돌려준 순서는 현재 의존성과 대조하고, 이후에는 검증한 승인 목록을 비트 마스크로 보존한다. 순환이나 승인되지 않은 선행 작업은 계속 거부한다.
 - [중단 확인](../wave/recovery/pending_carry.py)은 검수 직후 다음 작업이 이미 시작된 흔적이 없는지 확인한다. 첫 흔적에서 탐색을 멈추며 깨진 심볼릭 링크도 흔적으로 인정한다.
 - [대기열 복원](../wave/recovery/queue_handoff.py)은 등록 순서와 복원 대상이 일치할 때만 임시 폴더에 기록한다. 완료된 폴더를 공개한 뒤에도 실제 인계 전에 순서와 세대를 다시 검사한다.
 - [Rust 함수](../src/workflow/recovery/resume_checks.rs)는 숫자만 받는다. 라이브러리가 없거나 응답이 틀리면 기존 Python 판단을 사용한다.
@@ -380,7 +380,7 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 
 ### 실패와 부분 완료 처리
 
-[완료 판정](../src/workflow/completion/effects.rs)은 성공한 결과의 저장, 첫 오류의 보존, 후속 오류의 처리를 작업별로 결정한다. [실행기 연결](../wave/execution/scheduling/completion/batch_effects.py)은 모든 판정값을 확인한 뒤 작업을 회수한다. 실패와 취소가 겹치면 실패를 먼저 보고한다. 실행 중인 작업을 마저 회수하는 동안에는 취소 상태를 다시 읽지 않는다. 새 함수가 없거나 반환값이 맞지 않으면 기존 회수 경로를 사용한다.
+[완료 판정](../src/workflow/completion/effects.rs)은 성공한 결과의 저장, 첫 오류의 보존, 후속 오류의 처리를 작업별로 결정한다. [실행기 연결](../wave/execution/scheduling/completion/settle_batch.py)은 최대 256가지 입력 조합의 검증값만 보관한다. Rust 판정은 매번 호출하며 모든 필드를 확인한 뒤 결과를 회수한다. 실패와 취소가 겹치면 실패를 먼저 보고한다. 실행 중인 작업을 마저 회수하는 동안에는 취소 상태를 다시 읽지 않는다. 새 함수가 없거나 반환값이 맞지 않으면 기존 회수 경로를 사용한다.
 
 [자원 감시](../wave/execution/capacity/events/resource_watch.py)는 대기마다 별도 프로세스를 유지하며 사용자 환경의 Python 패키지를 불러오지 않는다. 한 감시를 끝내도 다른 대기에는 영향을 주지 않는다.
 
@@ -394,7 +394,7 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 
 - [Rust 재개 순서](../src/workflow/recovery/resume_order.rs)가 3~8개 작업의 선행 관계를 검사하고, [연결부](../wave/recovery/policy/resume_order.py)는 각 작업이 선행 작업 뒤에 한 번씩 나타나는지 확인한다. 확인할 수 없으면 기존 순환 검사를 적용한다. 독립적인 작업들의 실제 병렬 실행 순서는 바꾸지 않는다.
 - [경로 기준](../wave/planning/routing/sensitive_paths.py)에 걸리는 인증·결제·복구 등은 가벼운 작업으로 표시해도 일반 모델에 맡긴다. 파일 이름만으로 모든 위험을 잡을 수 없으므로 계획자는 변경 내용을 확인해야 한다.
-- [Claude 최종 검수](../wave/usage/final/prefix_order.py)는 별칭이 없는 큰 원본 묶음을 지시보다 앞에 배치한다. 검수 계약은 맨 앞에 유지하며, 원본은 계속 사용자 입력으로 취급한다. 입력 순서만으로 실제 캐시 적중이 보장되지는 않는다.
+- [최종 검수](../wave/usage/final/prefix_order.py)는 Claude 검수와 두 작업 이상을 다루는 Codex 검수에서 별칭이 없는 큰 원본 묶음을 지시보다 앞에 배치한다. 검수 계약은 맨 앞에 유지하며, 원본은 계속 사용자 입력으로 취급한다. 입력 순서만으로 실제 캐시 적중이 보장되지는 않는다.
 
 ## 코드 그래프 1단계
 
@@ -470,3 +470,7 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 1. 재계획 전후 작업 계약 비교와 승인된 결과의 재사용 조건을 함께 대조한다.
 2. 세션이 많아졌을 때 감시 비용과 재개 지연을 함께 측정한다.
 3. 경량 배정의 재작업률과 실제 캐시 사용량을 더 다양한 요청으로 비교한다.
+
+### Python 의존성 분석
+
+[연결부](../wave/planning/python_edges.py)는 첫 줄의 import 뒤에 단순 상수 선언이 이어지면 [Rust 검사기](../src/workflow/planning/code_graph/python_plain.rs)로 나머지 구문을 확인한다. 의존성을 추가하지 않는다고 확인된 부분만 생략한다. 판정할 수 없으면 원문 전체를 Python AST로 분석한다.

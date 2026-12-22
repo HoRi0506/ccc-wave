@@ -190,6 +190,47 @@ class ResumeOrderTests(unittest.TestCase):
                     self.assertEqual(self.order.acyclic(deps, lanes, fallback), expected)
                     self.assertEqual(fallback.call_count, int(not valid))
 
+    def test_certificate_is_checked_against_live_dependencies(self):
+        def insert_cycle(*_args):
+            self.deps[1] = (2,)
+            return 0x321
+
+        self.order._native_call = Mock(side_effect=insert_cycle)
+        self.reuse._native_call = Mock(return_value=1)
+        with patch.object(self.reuse, "_acyclic", wraps=self.reuse._acyclic) as fallback:
+            self.assertEqual(self.reuse.reusable(self.deps, {1}, {2}), ())
+        fallback.assert_called_once_with({1: (2,), 2: (1,), 3: ()}, frozenset({1, 2, 3}))
+        self.assertIs(fallback.call_args[0][0], self.deps)
+        self.reuse._native_call.assert_not_called()
+
+    def test_reuse_callback_cannot_change_validated_lane_sets(self):
+        self.order._native_call = Mock(return_value=0x321)
+        for value in (1, 4, None, RuntimeError("reuse")):
+            with self.subTest(value=value):
+                approved, failed = {1}, {2}
+
+                def mutate(*_args):
+                    approved.clear()
+                    approved.add(3)
+                    failed.clear()
+                    if isinstance(value, Exception):
+                        raise value
+                    return value
+
+                self.reuse._native_call = Mock(side_effect=mutate)
+                self.assertEqual(self.reuse.reusable(self.deps, approved, failed), (1,))
+                self.assertEqual((approved, failed), ({3}, set()))
+
+    def test_python_cycle_check_handles_chains_in_both_directions(self):
+        for n in range(3, 9):
+            for step, first, last in ((1, n, 1), (-1, 1, n)):
+                with self.subTest(n=n, step=step):
+                    deps = {lane: () if lane == first else (lane + step,)
+                            for lane in range(1, n + 1)}
+                    self.assertTrue(self.reuse._acyclic(deps, frozenset(deps)))
+                    deps[first] = (last,)
+                    self.assertFalse(self.reuse._acyclic(deps, frozenset(deps)))
+
 
 if __name__ == "__main__":
     unittest.main()

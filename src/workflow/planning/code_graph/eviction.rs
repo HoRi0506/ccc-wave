@@ -21,19 +21,18 @@ pub unsafe extern "C" fn ccc_graph_evict(src: *const u8, n: i64) -> i64 {
     }
     // SAFETY: The caller guarantees readable storage for the validated length.
     let bytes = unsafe { std::slice::from_raw_parts(src, n as usize) };
-    let entry_limit = read_word(&bytes[..8]);
-    let byte_limit = u128::from(read_word(&bytes[8..16]));
-    let weights = &bytes[16..];
-    let mut remaining = weights.len() / 8;
-    let mut total: u128 = weights.chunks_exact(8).map(read_word).map(u128::from).sum();
-    let mut dropped = 0;
-    for weight in weights.chunks_exact(8) {
-        if remaining as u64 <= entry_limit && total <= byte_limit {
+    let mut free_entries = read_word(&bytes[..8]);
+    let mut free_bytes = read_word(&bytes[8..16]);
+    let mut dropped = n / 8 - 2;
+    // Keep the longest newest suffix; spending budgets down cannot overflow.
+    for chunk in bytes[16..].chunks_exact(8).rev() {
+        let weight = read_word(chunk);
+        if free_entries == 0 || weight > free_bytes {
             break;
         }
-        total -= u128::from(read_word(weight));
-        remaining -= 1;
-        dropped += 1;
+        free_entries -= 1;
+        free_bytes -= weight;
+        dropped -= 1;
     }
     dropped
 }
@@ -49,6 +48,48 @@ mod tests {
         }
         // SAFETY: The vector supplies initialized storage throughout the call.
         unsafe { ccc_graph_evict(bytes.as_ptr(), bytes.len() as i64) }
+    }
+
+    /// Original oldest-first u128 algorithm, kept as an independent oracle.
+    fn forward_scan(entry_limit: u64, byte_limit: u64, weights: &[u64]) -> i64 {
+        let mut remaining = weights.len() as u64;
+        let mut total: u128 = weights.iter().copied().map(u128::from).sum();
+        let mut dropped = 0;
+        for weight in weights {
+            if remaining <= entry_limit && total <= u128::from(byte_limit) {
+                break;
+            }
+            total -= u128::from(*weight);
+            remaining -= 1;
+            dropped += 1;
+        }
+        dropped
+    }
+
+    #[test]
+    fn reverse_pass_matches_original_forward_scan() {
+        const MAX: u64 = u64::MAX;
+        let patterns = [
+            [0, 0, 0, 0],
+            [1, 1, 1, 1],
+            [MAX, MAX, MAX, MAX],
+            [0, 1, 0, MAX],
+            [5, 0, 3, 1],
+            [MAX, 1, 0, 2],
+            [1, MAX - 1, 1, 0],
+        ];
+        for pattern in patterns {
+            let full = pattern.repeat(32);
+            for count in [0, 1, 2, 3, 4, 5, 63, 64, 127, 128] {
+                let weights = &full[..count];
+                for entry_limit in [0, 1, 2, 3, 63, 126, 127, 128, 129, MAX] {
+                    for byte_limit in [0, 1, 2, 3, 9, 126, 127, 128, MAX - 1, MAX] {
+                        let expected = forward_scan(entry_limit, byte_limit, weights);
+                        assert_eq!(evict(entry_limit, byte_limit, weights), expected);
+                    }
+                }
+            }
+        }
     }
 
     #[test]

@@ -9,7 +9,7 @@ import resume_order as _resume_order
 
 try:
     from native_metrics import call as _native_call
-except Exception:  # optional accelerator; Python remains authoritative
+except Exception:  # optional accelerator; Python remains the safety check
     _native_call = None
 
 _MIN_LANES = 3
@@ -17,86 +17,87 @@ _MAX_LANES = 8
 _MISSING = object()
 
 
-def _is_int(value):
-    return type(value) is int
-
-
 def _valid_deps(deps):
-    """Return the frozenset of lane keys when deps is well formed, else None."""
+    """Return the frozenset of lane keys when deps is well formed, else None.
+
+    Every key and predecessor is proven an exact in-range int before anything
+    is hashed, so foreign __hash__ and __eq__ methods never run here.
+    """
     if type(deps) is not dict or not _MIN_LANES <= len(deps) <= _MAX_LANES:
         return None
-    if not all(_is_int(lane) for lane in deps):
-        return None
-    lanes = frozenset(deps)
-    if lanes != frozenset(range(1, len(deps) + 1)):
-        return None
+    n = len(deps)
+    # Distinct exact ints within 1..=n are necessarily all of 1..=n.
+    for lane in deps:
+        if type(lane) is not int or not 1 <= lane <= n:
+            return None
     for lane, preds in deps.items():
         if type(preds) is not tuple:
             return None
-        if not all(_is_int(p) and p in lanes and p != lane for p in preds):
-            return None
-        if len(set(preds)) != len(preds):
-            return None
-    return lanes
+        seen = 1 << lane  # rejects self-dependencies along with duplicates
+        for pred in preds:
+            if type(pred) is not int or not 1 <= pred <= n or seen >> pred & 1:
+                return None
+            seen |= 1 << pred
+    return frozenset(deps)
 
 
 def _acyclic(deps, lanes):
-    """Pure Python check: each pass completes every lane whose deps are done.
+    """Pure Python check: each pass must unblock a lane, so passes <= len(lanes)."""
+    pending = lanes
+    while pending:
+        done = lanes.difference(pending)
+        blocked = [lane for lane in pending if not done.issuperset(deps[lane])]
+        if len(blocked) == len(pending):
+            return False
+        pending = blocked
+    return True
 
-    A DAG completes at least one new lane per pass, so len(lanes) passes suffice.
+
+def _lane_mask(value, lanes):
+    """Snapshot an exact set of lane keys as a mask (lane i -> bit i-1).
+
+    Validation and copying share one pass; empty or invalid input yields 0.
     """
-    done = set()
-    for _ in lanes:
-        done |= {lane for lane in lanes if done.issuperset(deps[lane])}
-    return len(done) == len(lanes)
-
-
-def _valid_lane_set(value, lanes):
-    """Return a frozenset copy of an exact nonempty set of lane keys, else None."""
-    if type(value) is not set or not value:
-        return None
-    if not all(_is_int(item) and item in lanes for item in value):
-        return None
-    return frozenset(value)
-
-
-def _mask(lanes):
-    """Encode a set of validated lane numbers as a bit mask (lane i -> bit i-1)."""
-    return sum(1 << (lane - 1) for lane in lanes)
+    if type(value) is not set:
+        return 0
+    mask = 0
+    for lane in value:
+        if type(lane) is not int or lane not in lanes:
+            return 0
+        mask |= 1 << (lane - 1)
+    return mask
 
 
 def _native_mask(n, ok_mask, bad_mask, preds_mask):
-    """Ask the optional native helper using prepared masks."""
+    """Ask the native helper; any unusable answer becomes _MISSING."""
     if _native_call is None:
         return _MISSING
     try:
         result = _native_call("ccc_reuse", n, ok_mask, bad_mask, preds_mask)
     except Exception:  # optional helper failures use the independent Python result
         return _MISSING
-    if type(result) is not int or result < 0:
-        return _MISSING
-    return result
+    return result if type(result) is int and result >= 0 else _MISSING
 
 
 def _check(deps, approved, failed):
     lanes = _valid_deps(deps)
     if lanes is None or not _resume_order.acyclic(deps, lanes, _acyclic):
         return ()
-    ok = _valid_lane_set(approved, lanes)
-    bad = _valid_lane_set(failed, lanes)
-    if ok is None or bad is None or ok & bad:
+    # Only these immutable masks are used below, never the caller's sets.
+    ok = _lane_mask(approved, lanes)
+    bad = _lane_mask(failed, lanes)
+    if not ok or not bad or ok & bad:
         return ()
 
     from lane_policy import predecessors
-    ok_mask = _mask(ok)
-    bad_mask = _mask(bad)
-    preds_mask = predecessors(deps, ok_mask | bad_mask)
+    n = len(lanes)
+    preds = predecessors(deps, ok | bad)
     # Reuse is all or nothing: every selected predecessor must be approved.
-    expected = 0 if preds_mask & ~ok_mask else ok_mask
-    native = _native_mask(len(lanes), ok_mask, bad_mask, preds_mask)
+    expected = 0 if preds & ~ok else ok
+    native = _native_mask(n, ok, bad, preds)
     # Only exact agreement is accepted; missing or wrong answers use Python's.
     decision = native if native == expected else expected
-    return tuple(sorted(ok)) if decision else ()
+    return tuple([lane for lane in range(1, n + 1) if decision >> (lane - 1) & 1])
 
 
 def reusable(deps, approved, failed):

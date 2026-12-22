@@ -1,6 +1,7 @@
 """Conservative import hints for flat Python files."""
 
 import ast
+import re
 
 import graph_policy
 
@@ -9,6 +10,19 @@ _UNSAFE_CALLS = frozenset(("__import__", "import_module", "exec", "eval"))
 # Exact types that cannot lead to an import or call, plus common scalar fields.
 _TERMINAL = frozenset((ast.Name, ast.Constant, ast.Load, ast.Store, ast.Del,
                        str, int, type(None)))
+# One self-contained import line directly followed by a plain integer assignment.
+_IMPORT_HEAD = re.compile(
+    r"(?:import|from) [^\\\"'(\[{;#\r\n]*\n"
+    r"(?=(?:[A-Z][A-Z0-9_]*|_[A-Za-z0-9_]+)[ \t]*=[ \t]*[0-9])")
+
+
+def _relevant_source(source):
+    """Drop a certified plain tail; an invalid import line still fails to parse."""
+    if type(source) is str and 1024 <= len(source) <= 81920:
+        head = _IMPORT_HEAD.match(source)
+        if head and graph_policy.plain_python(source[head.end():]):
+            return head.group()
+    return source
 
 
 def imports(source, *, qualified=False):
@@ -16,7 +30,7 @@ def imports(source, *, qualified=False):
     if graph_policy.plain_python(source):
         return []
     try:
-        tree = ast.parse(source)
+        tree = ast.parse(_relevant_source(source))
     except (SyntaxError, ValueError, RecursionError, OverflowError):
         return None
 

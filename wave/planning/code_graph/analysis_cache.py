@@ -107,39 +107,31 @@ def analyze_cached(session_id, root, name, digest, analyzer, text):
     with _LOCK:
         if generation != _generation:
             return row
-        previous = _ROWS.pop(key, None)
-        if previous is not None:
-            _retained_bytes -= previous[1]
+        _retained_bytes -= _ROWS.pop(key, (None, 0))[1]
         use_policy = True
-        while _ROWS and (len(_ROWS) >= _MAX_ENTRIES
-                         or _retained_bytes + weight > _MAX_BYTES):
-            if len(_ROWS) == _MAX_ENTRIES and _retained_bytes + weight <= _MAX_BYTES:
-                # Capacity-only pressure: dropping the oldest row is always enough.
-                _, (_, evicted_weight) = _ROWS.popitem(last=False)
-                _retained_bytes -= evicted_weight
+        while _ROWS:
+            excess = _retained_bytes + weight - _MAX_BYTES
+            if excess <= 0 and len(_ROWS) < _MAX_ENTRIES:
                 break
             count = 1
             # Consult the policy only when dropping the oldest row is not enough.
-            if use_policy and (
-                    len(_ROWS) > _MAX_ENTRIES
-                    or _retained_bytes - next(iter(_ROWS.values()))[1] + weight > _MAX_BYTES):
+            # Capacity-only pressure pops once without inspecting any weights.
+            if use_policy and (len(_ROWS) > _MAX_ENTRIES or (
+                    excess > 0 and excess > next(iter(_ROWS.values()))[1])):
                 weights = [record[1] for record in islice(_ROWS.values(), 128)]
-                rest_count = len(_ROWS) - len(weights)
-                rest_bytes = _retained_bytes - sum(weights)
-                # Reserve the incoming row and all rows outside this oldest batch.
-                # A negative residual budget requires dropping the entire batch;
-                # positive entry weights make a zero byte budget equivalent here.
+                # Budgets reserve the incoming row and all rows outside this batch.
+                # A negative budget means dropping the entire batch; positive
+                # entry weights make a zero byte budget equivalent here.
                 count = graph_policy.eviction_count(
-                    max(0, _MAX_ENTRIES - 1 - rest_count),
-                    max(0, _MAX_BYTES - weight - rest_bytes),
+                    max(0, _MAX_ENTRIES - 1 - len(_ROWS) + len(weights)),
+                    max(0, sum(weights) - excess),
                     weights,
                 )
                 if count is None:
                     # No policy answer: evict one by one until the row fits.
                     use_policy, count = False, 1
             for _ in range(count):
-                _, (_, evicted_weight) = _ROWS.popitem(last=False)
-                _retained_bytes -= evicted_weight
+                _retained_bytes -= _ROWS.popitem(last=False)[1][1]
         _ROWS[key] = (row, weight)
         _retained_bytes += weight
     return row
