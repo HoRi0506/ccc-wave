@@ -1,3 +1,5 @@
+#[path = "code_graph/impact.rs"]
+mod impact;
 #[path = "queue_slot.rs"]
 mod queue_slot;
 #[path = "queue_transitions.rs"]

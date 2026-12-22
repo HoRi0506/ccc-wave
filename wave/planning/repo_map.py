@@ -48,6 +48,9 @@ def analyze(name, source):
 
 
 def command(args):
+    impact = bool(args and args[0] == '--impact')
+    if impact:
+        args = args[1:]
     require('--' in args and 3 <= args.index('--') and len(args) <= 131,
             'expected ROOT BYTES FILE... -- CANDIDATE...')
     root, budget = Path(args[0]), int(args[1])
@@ -58,6 +61,8 @@ def command(args):
     cut = args.index('--')
     roots, names = args[2:cut], args[2:cut]+args[cut+1:]
     require(len(set(names)) == len(names), 'duplicate path')
+    if impact:
+        require(1 <= len(names) <= 12, 'impact preview requires 1..12 files')
     hashes = snapshot(root, names)
     owners = defaultdict(set)
     refs, sizes, symbols, uncertain = {}, {}, {}, []
@@ -83,8 +88,17 @@ def command(args):
         hits = {p for key in keys for p in owners.get(key, ())}
         graph[name] = [p for p in names if p != name and p in hits]
     selected = rank(graph, roots, sizes, budget)
-    return dict(state='advisory', model_calls=0, method='lexical', source_sha256=hashes,
-                required=roots, selected=selected, selected_bytes=sum(sizes[p] for p in selected),
-                budget_bytes=budget, uncertain=uncertain,
-                review_before_omitting=[p for p in names if p not in selected],
-                edges=graph, symbols=symbols)
+    result = dict(state='advisory', model_calls=0, method='lexical', source_sha256=hashes,
+                  required=roots, selected=selected, selected_bytes=sum(sizes[p] for p in selected),
+                  budget_bytes=budget, uncertain=uncertain,
+                  review_before_omitting=[p for p in names if p not in selected],
+                  edges=graph, symbols=symbols)
+    if not impact:
+        return result
+    from impact_preview import preview
+    compact = {key: result[key] for key in (
+        'state', 'model_calls', 'method', 'source_sha256', 'required',
+        'uncertain', 'selected', 'review_before_omitting')}
+    compact['dispatchable'] = False
+    compact.update(preview(graph, roots))
+    return compact

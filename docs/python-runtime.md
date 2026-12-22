@@ -396,6 +396,14 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 - [경로 기준](../wave/planning/routing/sensitive_paths.py)에 걸리는 인증·결제·복구 등은 가벼운 작업으로 표시해도 일반 모델에 맡긴다. 파일 이름만으로 모든 위험을 잡을 수 없으므로 계획자는 변경 내용을 확인해야 한다.
 - [Claude 최종 검수](../wave/usage/final/prefix_order.py)는 별칭이 없는 큰 원본 묶음을 지시보다 앞에 배치한다. 검수 계약은 맨 앞에 유지하며, 원본은 계속 사용자 입력으로 취급한다. 입력 순서만으로 실제 캐시 적중이 보장되지는 않는다.
 
+## 코드 그래프 1단계
+
+계획자는 [code-graph](../wave/skills/agents/code-graph/SKILL.md)를 지정하기 전에 `W preview-map --impact ROOT BYTES 대상파일... -- 후보파일...`로 영향 후보를 확인한다. 기존 `preview-map`은 그대로 사용한다. 영향 조회는 대상 포함 1~12개 파일로 한정하며 별도 서버나 DB를 요구하지 않는다.
+
+[기존 지도](../wave/planning/repo_map.py)가 경로·크기·해시를 검사하고 파일별 관계를 추정한다. [Rust 탐색기](../src/workflow/planning/code_graph/impact.rs)는 파일 이름이나 내용 없이 번호와 관계만 받아 각 대상에서 양방향으로 탐색한다. [연결부](../wave/planning/code_graph/impact_preview.py)는 Rust 반환값을 대조하며 함수가 없거나 결과가 맞지 않으면 Python으로 판정한다. `engine`으로 실제 사용 경로를 확인한다.
+
+예를 들어 UI → Client → API → Store에서 API가 대상이면 Store는 직접 의존 파일, Client와 UI는 각각 직접·간접 영향 후보다. 대상은 결과에서 제외하며 가장 짧은 경로로 구분한다. 결과는 입력한 파일에 한정된 힌트다. 함수 호출의 증명이나 쓰기 권한으로 해석하지 않는다. 해시 변경 시 다시 조회하며 서버에 자료를 저장하지 않는다.
+
 ## 다음 전환 순서
 
 1. 재계획 전후 작업 계약 비교와 승인된 결과의 재사용 조건을 함께 대조한다.

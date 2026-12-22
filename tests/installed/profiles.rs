@@ -67,6 +67,7 @@ ccc_reuse\tiiii>i
 ccc_reuse_lane\tiiii>i
 ccc_setup_ready\tiiii>i
 ccc_turn\tiiii>i
+ccc_code_impact\tiiiii>i
 ccc_dispatch_pair\tiiiii>i
 ccc_history\tiiiii>i
 ccc_poll_event\tiiiii>i
@@ -105,7 +106,6 @@ ccc_sum_batch\tip>input,output,cached,written
 ccc_cost_pair\tiiiiii>actual,baseline
 ccc_fork_json\tib>input,cached,output
 ";
-
 #[cfg(test)]
 mod tests {
     use super::prior_abi::{ABI1_70, ABI1_71};
@@ -118,7 +118,7 @@ ccc_carry_gap ccc_queue_next ccc_restore_guard ccc_resume_order ccc_child_count 
 ccc_handoff_guard ccc_reuse_lane ccc_collect_actions ccc_collect_order ccc_queue_claim
 ccc_queue_recovery ccc_queue_slot ccc_ready_pick ccc_recovery_gate ccc_runner_status
 ccc_ticket_position ccc_reply_thread ccc_turn_positions ccc_review_mode ccc_registration
-ccc_cleanup_mask ccc_receipt_shape ccc_stage_plan ccc_dispatch_pair ccc_settle ccc_settle_effects ccc_dispatch_state ccc_dispatch_rules ccc_settle_next ccc_retry_lanes
+ccc_cleanup_mask ccc_receipt_shape ccc_stage_plan ccc_code_impact ccc_dispatch_pair ccc_settle ccc_settle_effects ccc_dispatch_state ccc_dispatch_rules ccc_settle_next ccc_retry_lanes
 ";
 
     fn fixture(commit: &str) -> String {
@@ -169,7 +169,7 @@ ccc_cleanup_mask ccc_receipt_shape ccc_stage_plan ccc_dispatch_pair ccc_settle c
         }
         assert!(validate_prior(&fixture(ABI1_70), ABI1_71).is_err());
         assert!(validate_prior(&fixture(ABI1_71), ABI1_70).is_err());
-        assert_eq!(validate(FIXTURE).unwrap().lines().count(), 102);
+        assert_eq!(validate(FIXTURE).unwrap().lines().count(), 103);
     }
 
     #[test]
