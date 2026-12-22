@@ -112,6 +112,13 @@ def analyze_cached(session_id, root, name, digest, analyzer, text):
             _retained_bytes -= previous[1]
         while _ROWS and (len(_ROWS) >= _MAX_ENTRIES
                          or _retained_bytes + weight > _MAX_BYTES):
+            if (len(_ROWS) <= _MAX_ENTRIES
+                    and _retained_bytes + weight <= _MAX_BYTES):
+                # Only the entry limit is hit, so any one eviction suffices.
+                _, (_, evicted_weight) = _ROWS.popitem(last=False)
+                _retained_bytes -= evicted_weight
+                break
+
             oldest_weight = next(iter(_ROWS.values()))[1]
             if (len(_ROWS) <= _MAX_ENTRIES
                     and _retained_bytes - oldest_weight + weight <= _MAX_BYTES):

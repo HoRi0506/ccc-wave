@@ -1,41 +1,44 @@
+fn plain_name(name: &[u8]) -> bool {
+    name.len() > 1
+        && name[0] == b'_'
+        && name[1..]
+            .iter()
+            .all(|&byte| byte.is_ascii_alphanumeric() || byte == b'_')
+}
+
+fn plain_integer(value: &[u8]) -> bool {
+    !value.is_empty()
+        && value.len() <= 9
+        && value.iter().all(u8::is_ascii_digit)
+        && (value.len() == 1 || value[0] != b'0')
+}
+
 fn plain_line(line: &[u8]) -> bool {
     let line = match line.iter().position(|&byte| byte == b'#') {
         Some(index) => &line[..index],
         None => line,
     };
-    let mut end = line.len();
-    while end > 0 && matches!(line[end - 1], b' ' | b'\t') {
-        end -= 1;
-    }
-    let line = &line[..end];
+    let line = line.trim_ascii_end();
     if line.is_empty() || line == b"pass" {
         return true;
     }
-    if line.first() != Some(&b'_') {
+    if let Some(definition) = line.strip_prefix(b"def ") {
+        let Some(index) = definition.iter().position(|&byte| byte == b'(') else {
+            return false;
+        };
+        return plain_name(&definition[..index])
+            && definition[index..]
+                .strip_prefix(b"(): return ")
+                .is_some_and(plain_integer);
+    }
+    if let Some(definition) = line.strip_prefix(b"class ") {
+        return definition.strip_suffix(b": pass").is_some_and(plain_name);
+    }
+    let Some(index) = line.iter().position(|&byte| byte == b'=') else {
         return false;
-    }
-    let mut index = 1;
-    while index < line.len() && (line[index].is_ascii_alphanumeric() || line[index] == b'_') {
-        index += 1;
-    }
-    if index == 1 {
-        return false;
-    }
-    while index < line.len() && matches!(line[index], b' ' | b'\t') {
-        index += 1;
-    }
-    if line.get(index) != Some(&b'=') {
-        return false;
-    }
-    index += 1;
-    while index < line.len() && matches!(line[index], b' ' | b'\t') {
-        index += 1;
-    }
-    let value = &line[index..];
-    !value.is_empty()
-        && value.len() <= 9
-        && value.iter().all(u8::is_ascii_digit)
-        && (value.len() == 1 || value[0] != b'0')
+    };
+    plain_name(line[..index].trim_ascii_end())
+        && plain_integer(line[index + 1..].trim_ascii_start())
 }
 
 /// Recognizes a conservative ASCII subset of Python, not a full Python parser.
@@ -90,6 +93,65 @@ mod tests {
             "pass\n_a = 10\n\n# done\n",
         ] {
             assert_eq!(recognize(source.as_bytes()), 1, "{source:?}");
+        }
+    }
+
+    #[test]
+    fn recognizes_single_line_definitions() {
+        for source in [
+            "def _a(): return 0",
+            "def _1(): return 999999999",
+            "def _Ab9_(): return 42 \t# ok",
+            "class _a: pass",
+            "class _1: pass\t",
+            "class __: pass# import os",
+            "def _a(): return 1\nclass _B9_: pass\n_a=2\npass\n",
+        ] {
+            assert_eq!(recognize(source.as_bytes()), 1, "{source:?}");
+        }
+    }
+
+    #[test]
+    fn rejects_near_miss_definitions() {
+        for source in [
+            " def _a(): return 1",
+            "\tclass _a: pass",
+            "def a(): return 1",
+            "def _(): return 1",
+            "def  _a(): return 1",
+            "def\t_a(): return 1",
+            "def _a (): return 1",
+            "def _a( ): return 1",
+            "def _a(x): return 1",
+            "def _a():return 1",
+            "def _a():  return 1",
+            "def _a(): return\t1",
+            "def _a(): return  1",
+            "def _a(): return 01",
+            "def _a(): return 1000000000",
+            "def _a(): return -1",
+            "def _a(): return +1",
+            "def _a(): return 1.0",
+            "def _a(): return 1_0",
+            "def _a(): return 0x10",
+            "def _a(): return f()",
+            "def _a(): return",
+            "def _a(): return 1; import os",
+            "def _a(): return 1\r",
+            "def _é(): return 1",
+            "class a: pass",
+            "class _: pass",
+            "class  _a: pass",
+            "class\t_a: pass",
+            "class _a : pass",
+            "class _a:pass",
+            "class _a:  pass",
+            "class _a:\tpass",
+            "class _a(): pass",
+            "class _a: pass; import os",
+            "class _a: pass\0",
+        ] {
+            assert_eq!(recognize(source.as_bytes()), 0, "{source:?}");
         }
     }
 

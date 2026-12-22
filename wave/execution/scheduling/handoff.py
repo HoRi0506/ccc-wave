@@ -69,25 +69,26 @@ def pack_rows(rows):
     return lo, hi
 
 
-def _stage_levels(ids, rows):
-    """Accept an optional native plan only after checking every lane's depth."""
-    lo, hi = pack_rows(rows)
+def _native(name, *args):
+    """Return an exact native int, or None for an unavailable accelerator."""
     try:
         from native_metrics import call
-        plan = call('ccc_stage_plan', len(rows), lo, hi)
+        result = call(name, *args)
+        return result if type(result) is int else None
     except Exception:
-        # Optional acceleration: retain the existing readiness/Python fallback.
+        # Optional acceleration: callers retain their Python fallback.
         return None
-    if type(plan) is not int or not 0 <= plan < (1 << (4 * len(rows))):
+
+
+def _stage_levels(ids, rows, packed=None):
+    """Accept a native plan only after checking depths against original rows."""
+    lo, hi = pack_rows(rows) if packed is None else packed
+    plan = _native('ccc_stage_plan', len(rows), lo, hi)
+    if plan is None or not 0 <= plan < (1 << (4 * len(rows))):
         return None
-    if lo == 0 and hi == 0:
-        # Without dependencies the only valid plan has depth 1 in every nibble.
-        independent = 0x11111111 & ((1 << (4 * len(rows))) - 1)
-        return [ids.copy()] if plan == independent else None
     depths = [(plan >> (4 * i)) & 0xf for i in range(len(rows))]
-    if any(not 1 <= depth <= len(rows) for depth in depths):
-        return None
     for depth, row in zip(depths, rows):
+        # The recurrence also excludes zero depths, cycles and depths above n.
         expected = 1 + max(
             (depths[i] for i in range(len(rows)) if row & (1 << i)),
             default=0,
@@ -100,26 +101,23 @@ def _stage_levels(ids, rows):
     ]
 
 
-def _ready_mask(rows, done):
-    lo, hi = pack_rows(rows)
-    try:
-        from native_metrics import call
-        mask = call('ccc_ready', len(rows), lo, hi, done, 0)
-        if type(mask) is not int or not 0 <= mask < (1 << len(rows)):
-            return None
-        for i, row in enumerate(rows):
-            eligible = not (done & (1 << i)) and (row & done) == row
-            if bool(mask & (1 << i)) != eligible:
-                return None
-        return mask
-    except Exception:
+def _ready_mask(rows, done, packed=None):
+    lo, hi = pack_rows(rows) if packed is None else packed
+    mask = _native('ccc_ready', len(rows), lo, hi, done, 0)
+    if mask is None:
         return None
+    expected = sum(
+        1 << i for i, row in enumerate(rows)
+        if not done & (1 << i) and row & done == row
+    )
+    return mask if mask == expected else None
 
 
 def _levels(ids, deps):
     rows = _ready_rows(ids, deps)
+    packed = pack_rows(rows) if rows is not None else None
     if rows is not None:
-        planned = _stage_levels(ids, rows)
+        planned = _stage_levels(ids, rows, packed)
         if planned is not None:
             return planned
     done = set()
@@ -128,7 +126,7 @@ def _levels(ids, deps):
         mask = None
         if rows is not None:
             completed = sum(1 << i for i, node_id in enumerate(ids) if node_id in done)
-            mask = _ready_mask(rows, completed)
+            mask = _ready_mask(rows, completed, packed)
         if mask is None:
             ready = [
                 node_id

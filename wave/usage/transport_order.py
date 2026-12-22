@@ -5,7 +5,7 @@ Only top-level key order changes. Fields, values and arrays stay as given.
 
 MIN_ORIGINALS_BYTES = 4096
 STABLE_FIRST = ('verification', 'roles', 'originals', 'task')
-VOLATILE_LAST = ('format_retry', 'retry', 'candidate', 'files', 'previous',
+VOLATILE_LAST = ('format_retry', 'retry', 'candidate', 'candidate_copy_of', 'files', 'previous',
                  'findings', 'test_report', 'plan_digest')
 
 

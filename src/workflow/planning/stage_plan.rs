@@ -1,20 +1,18 @@
+use super::lane_graph::LaneGraph;
+
 /// Packs each lane's 1-based topological stage into 4 bits, lane 1 lowest.
 /// Returns -1 for input rejected by `ccc_ready` and -2 for a dependency cycle.
 #[unsafe(no_mangle)]
 pub extern "C" fn ccc_stage_plan(n: i64, lo: i64, hi: i64) -> i64 {
-    if !(1..=8).contains(&n) {
+    let Some(graph) = LaneGraph::decode(n, lo, hi) else {
         return -1;
-    }
-    let lanes = (1_i64 << n) - 1;
-    let mut done = 0_i64;
+    };
+    let mut done = 0_u8;
     let mut stage = 0_i64;
     let mut plan = 0_i64;
     // Every pass completes at least one lane or returns, so at most n passes run.
-    while done != lanes {
-        let ready = super::ccc_ready(n, lo, hi, done, 0);
-        if ready < 0 {
-            return -1;
-        }
+    while done != graph.lanes() {
+        let ready = graph.ready(done, 0);
         if ready == 0 {
             return -2;
         }

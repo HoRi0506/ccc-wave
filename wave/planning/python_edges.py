@@ -5,6 +5,9 @@ import ast
 import graph_policy
 
 
+_UNSAFE_CALLS = frozenset(("__import__", "import_module", "exec", "eval"))
+
+
 def imports(source, *, qualified=False):
     """Return sorted root modules, or None for uncertain imports."""
     if graph_policy.plain_python(source):
@@ -15,14 +18,25 @@ def imports(source, *, qualified=False):
         return None
 
     modules = set()
-    unsafe_calls = {"__import__", "import_module", "exec", "eval"}
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
+    # ast.parse builds exact node types, so identity checks are sufficient.
+    base, name, constant = ast.AST, ast.Name, ast.Constant
+    attribute, call = ast.Attribute, ast.Call
+    import_node, import_from = ast.Import, ast.ImportFrom
+    # Appending while iterating visits nodes in the breadth-first ast.walk order.
+    nodes = [tree]
+    push = nodes.append
+    for node in nodes:
+        kind = type(node)
+        # Names hold only a context child and constants hold no nodes at all.
+        if kind is name or kind is constant:
+            continue
+        if kind is import_node:
             for alias in node.names:
                 modules.add(alias.name.split(".", 1)[0])
                 if qualified:
                     modules.add(alias.name)
-        elif isinstance(node, ast.ImportFrom):
+            continue
+        if kind is import_from:
             if node.level or any(alias.name == "*" for alias in node.names):
                 return None
             if node.module is None:
@@ -31,11 +45,23 @@ def imports(source, *, qualified=False):
             if qualified:
                 modules.add(node.module)
                 modules.update(node.module+'.'+a.name for a in node.names)
-        elif isinstance(node, ast.Call):
+            continue
+        if kind is call:
             function = node.func
-            if isinstance(function, ast.Name) and function.id in unsafe_calls:
+            function_kind = type(function)
+            if function_kind is name:
+                if function.id in _UNSAFE_CALLS:
+                    return None
+            elif function_kind is attribute and function.attr in _UNSAFE_CALLS:
                 return None
-            if isinstance(function, ast.Attribute) and function.attr in unsafe_calls:
-                return None
+
+        for field in node._fields:
+            value = getattr(node, field, None)
+            if isinstance(value, list):
+                for child in value:
+                    if isinstance(child, base):
+                        push(child)
+            elif isinstance(value, base):
+                push(value)
 
     return sorted(modules)

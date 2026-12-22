@@ -1,3 +1,5 @@
+use crate::planning::lane_graph::LaneGraph;
+
 /// Orders lanes 1..=n topologically, always taking the lowest ready lane next.
 ///
 /// `lo` and `hi` hold one predecessor mask per lane as little-endian bytes.
@@ -5,33 +7,16 @@
 /// cycle yields -1.
 #[unsafe(no_mangle)]
 pub extern "C" fn ccc_resume_order(n: i64, lo: i64, hi: i64) -> i64 {
-    let Ok(count @ 3..=8) = usize::try_from(n) else {
+    if n < 3 {
         return -1;
-    };
-    let (Ok(lo), Ok(hi)) = (u32::try_from(lo), u32::try_from(hi)) else {
-        return -1;
-    };
-    let mut preds = [0_u8; 8];
-    preds[..4].copy_from_slice(&lo.to_le_bytes());
-    preds[4..].copy_from_slice(&hi.to_le_bytes());
-
-    let limit = u8::MAX >> (8 - count);
-    for (lane, &mask) in preds.iter().enumerate() {
-        let allowed = if lane < count {
-            limit & !(1_u8 << lane)
-        } else {
-            0
-        };
-        if mask & !allowed != 0 {
-            return -1;
-        }
     }
-
+    let Some(graph) = LaneGraph::decode(n, lo, hi) else {
+        return -1;
+    };
     let mut done = 0_u8;
     let mut order = 0_i64;
-    for step in 0..count {
-        let is_ready = |lane: &usize| done & (1_u8 << *lane) == 0 && preds[*lane] & !done == 0;
-        let Some(lane) = (0..count).find(is_ready) else {
+    for step in 0..n {
+        let Some(lane) = graph.lowest_ready(done) else {
             return -1;
         };
         done |= 1_u8 << lane;
@@ -117,6 +102,57 @@ mod tests {
             (8, 0x10, 0x01),
         ] {
             assert_eq!(ccc_resume_order(n, lo, hi), -1);
+        }
+    }
+
+    // Enumerating permutations independently selects the lexicographically first
+    // topological order, including the requirement to reconsider lanes each step.
+    fn oracle_order(count: usize, predecessors: &[u8; 3]) -> i64 {
+        if count < 3 {
+            return -1;
+        }
+        for order in [
+            [0_usize, 1, 2],
+            [0, 2, 1],
+            [1, 0, 2],
+            [1, 2, 0],
+            [2, 0, 1],
+            [2, 1, 0],
+        ] {
+            let mut positions = [0; 3];
+            for (step, &lane) in order.iter().enumerate() {
+                positions[lane] = step;
+            }
+            let valid = predecessors.iter().enumerate().all(|(lane, &mask)| {
+                (0..3).all(|dependency| {
+                    mask & (1_u8 << dependency) == 0 || positions[dependency] < positions[lane]
+                })
+            });
+            if valid {
+                return order.iter().enumerate().fold(0, |packed, (step, &lane)| {
+                    packed | ((lane as i64 + 1) << (4 * step))
+                });
+            }
+        }
+        -1
+    }
+
+    #[test]
+    fn exhaustive_small_matrices_match_permutation_oracle() {
+        for count in 1..=3_usize {
+            let limit = (1_u32 << count) - 1;
+            for matrix in 0..(1_u32 << (count * count)) {
+                let mut predecessors = [0_u8; 3];
+                let mut lo = 0_i64;
+                for (lane, mask) in predecessors.iter_mut().enumerate().take(count) {
+                    *mask = ((matrix >> (lane * count)) & limit) as u8;
+                    lo |= i64::from(*mask) << (lane * 8);
+                }
+                assert_eq!(
+                    ccc_resume_order(count as i64, lo, 0),
+                    oracle_order(count, &predecessors)
+                );
+            }
         }
     }
 }

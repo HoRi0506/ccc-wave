@@ -2,6 +2,8 @@
 mod eviction;
 #[path = "code_graph/impact.rs"]
 mod impact;
+#[path = "lane_graph.rs"]
+pub(crate) mod lane_graph;
 #[path = "lane_policy.rs"]
 mod lane_policy;
 #[path = "code_graph/lex.rs"]
@@ -69,31 +71,13 @@ pub extern "C" fn ccc_effort(provider: i64, review: i64) -> i64 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn ccc_ready(n: i64, lo: i64, hi: i64, done: i64, busy: i64) -> i64 {
-    if !(1..=8).contains(&n) {
-        return -1;
-    }
-    let (Ok(lo), Ok(hi)) = (u32::try_from(lo), u32::try_from(hi)) else {
+    let Some(graph) = lane_graph::LaneGraph::decode(n, lo, hi) else {
         return -1;
     };
-    let lanes = (1_u32 << n as u32) - 1;
-    if !(0..=i64::from(lanes)).contains(&done) || !(0..=i64::from(lanes)).contains(&busy) {
+    let (Some(done), Some(busy)) = (graph.checked_mask(done), graph.checked_mask(busy)) else {
         return -1;
-    }
-    let done = done as u32;
-    let busy = busy as u32;
-    let mut ready = 0_u32;
-    for lane in 0..8_u32 {
-        let word = if lane < 4 { lo } else { hi };
-        let dependencies = (word >> ((lane % 4) * 8)) & 0xff;
-        if dependencies & !lanes != 0 || (lane >= n as u32 && dependencies != 0) {
-            return -1;
-        }
-        let bit = 1_u32 << lane;
-        if lane < n as u32 && (done | busy) & bit == 0 && dependencies & !done == 0 {
-            ready |= bit;
-        }
-    }
-    i64::from(ready)
+    };
+    i64::from(graph.ready(done, busy))
 }
 
 #[cfg(test)]

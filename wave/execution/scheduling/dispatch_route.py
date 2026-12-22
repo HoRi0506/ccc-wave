@@ -1,30 +1,13 @@
 """CCC orchestrator decision support."""
 
+from native_decision import exact_int
+
 try:
     from native_metrics import call as _native_call
 except Exception:
     _native_call = None
 
 _ROUTE_CODES = {1: "go", 2: "watch-go"}
-
-
-def _python_route(revision, lanes, workbench):
-    if revision == 1 and lanes >= 2 and not workbench:
-        return "watch-go"
-    return "go"
-
-
-def _native_route(revision, lanes, workbench):
-    """Return the decoded native answer, or None when unusable."""
-    if _native_call is None:
-        return None
-    try:
-        code = _native_call("ccc_route", revision, lanes, int(workbench))
-    except Exception:
-        return None
-    if type(code) is not int:
-        return None
-    return _ROUTE_CODES.get(code)
 
 
 def next_command(revision, lanes, workbench):
@@ -37,8 +20,8 @@ def next_command(revision, lanes, workbench):
         return None
     if not (1 <= revision <= 255 and 1 <= lanes <= 8):
         return None
-    expected = _python_route(revision, lanes, workbench)
-    native = _native_route(revision, lanes, workbench)
-    if native is not None and native == expected:
-        return native
-    return expected
+    code = exact_int(_native_call, "ccc_route", revision, lanes, int(workbench))
+    native = _ROUTE_CODES.get(code)
+    watch = revision == 1 and lanes >= 2 and not workbench
+    expected = "watch-go" if watch else "go"
+    return native if native == expected else expected

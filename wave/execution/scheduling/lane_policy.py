@@ -1,22 +1,11 @@
-"""Shared lane policies with optional native acceleration.
-
-Each policy derives its own answer first. A native result counts only when it is
-an exact int equal to that answer, so a missing, failing, malformed or wrong
-helper can never change the outcome.
-"""
+"""Shared lane policies accepting only exact, independently checked native ints."""
 
 
 def _confirmed(expected, name, *args):
     """Return the native result when it agrees with expected, else expected."""
-    try:
-        from native_metrics import call
-        result = call(name, *args)
-    except Exception:
-        # Optional acceleration: the derived answer is already authoritative.
-        return expected
-    if type(result) is int and result == expected:
-        return result
-    return expected
+    from handoff import _native
+    result = _native(name, *args)
+    return result if type(result) is int and result == expected else expected
 
 
 def shape(n, first_mask):
@@ -48,5 +37,4 @@ def predecessors(deps, selected_mask):
     for index, row in enumerate(rows):
         if selected_mask & (1 << index):
             expected |= row
-    lo, hi = pack_rows(rows)
-    return _confirmed(expected, "ccc_lane_predecessors", lo, hi, selected_mask)
+    return _confirmed(expected, "ccc_lane_predecessors", *pack_rows(rows), selected_mask)

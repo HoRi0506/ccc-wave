@@ -13,20 +13,16 @@ except Exception:  # independently optional, including adapter import failures
 
 def _valid_order(order, deps, lanes):
     """Verify a complete positive certificate against the original dependencies."""
-    if type(order) is not int or order <= 0:
-        return False
-    if order >> (4 * len(lanes)):
+    width = 4 * len(lanes)
+    if type(order) is not int or order <= 0 or order >> width:
         return False
     seen = set()
-    for _ in range(len(lanes)):
-        lane = order & 15
-        order >>= 4
-        if lane not in lanes or lane in seen:
-            return False
-        if any(pred not in seen for pred in deps[lane]):
+    for shift in range(0, width, 4):
+        lane = (order >> shift) & 15
+        if lane not in lanes or lane in seen or not seen.issuperset(deps[lane]):
             return False
         seen.add(lane)
-    return order == 0 and seen == lanes
+    return True  # len(lanes) distinct known lanes, each after its predecessors
 
 
 def acyclic(deps, lanes, fallback):
@@ -36,23 +32,21 @@ def acyclic(deps, lanes, fallback):
     implementation chooses the lowest ready lane each step; any independently
     verified topological order suffices to establish acyclicity here.
     """
-    if _native_call is None:
-        return fallback(deps, lanes)
-    try:
-        lo = 0
-        hi = 0
-        for lane in lanes:
-            mask = 0
-            for pred in deps[lane]:
-                mask |= 1 << (pred - 1)
-            if lane <= 4:
-                lo |= mask << (8 * (lane - 1))
-            else:
-                hi |= mask << (8 * (lane - 5))
-        order = _native_call("ccc_resume_order", len(lanes), lo, hi)
-        if _valid_order(order, deps, lanes):
-            return True
-    except Exception:
-        # Import, adapter, packing and certificate errors cannot reject a DAG.
-        return fallback(deps, lanes)
+    if _native_call is not None:
+        try:
+            # Validated predecessors are distinct, so summing sets each bit once.
+            rows = sum(
+                1 << (8 * (lane - 1) + pred - 1)
+                for lane in lanes
+                for pred in deps[lane]
+            )
+            order = _native_call(
+                "ccc_resume_order", len(lanes), rows & 0xFFFFFFFF, rows >> 32
+            )
+            if _valid_order(order, deps, lanes):
+                return True
+        except Exception:
+            # Adapter, packing and certificate errors cannot reject a DAG;
+            # the Python check below decides.
+            pass
     return fallback(deps, lanes)

@@ -447,11 +447,19 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 
 ### Python 구문과 메모리
 
-[단순 Python 구문](../src/workflow/planning/code_graph/python_plain.rs)은 빈 줄, 주석, 단독 `pass`, 밑줄로 시작하는 일부 정수 대입만 다룬다. 이 범위를 벗어나거나 확인 결과가 다르면 기존 Python AST 분석을 사용한다. 그래프 캐시에서 한 건만 빼면 되는 경우는 즉시 처리한다. 여러 건은 [일괄 회수](../src/workflow/planning/code_graph/eviction.rs)로 가장 오래된 항목부터 최대 128개씩 확인한다.
+[단순 Python 구문](../src/workflow/planning/code_graph/python_plain.rs)은 빈 줄, 주석, 단독 `pass`, 밑줄로 시작하는 일부 정수 대입과 한 줄짜리 함수·클래스 선언을 다룬다. 예를 들어 `def _size(): return 3`과 `class _Tag: pass`가 해당한다. 이 범위를 벗어나거나 확인 결과가 다르면 기존 Python AST 분석을 사용한다. 그래프 캐시에서 한 건만 빼면 되는 경우는 즉시 처리한다. 여러 건은 [일괄 회수](../src/workflow/planning/code_graph/eviction.rs)로 가장 오래된 항목부터 최대 128개씩 확인한다.
 
 ### 역할별 캐시
 
 `wave resources RUN`의 `role_cache`는 플랫폼별로 작업, 검수, 최종 검수, 계획 검수의 입력과 캐시 읽기를 집계한다. `complete`가 거짓이면 관측한 부분만 보여 준다. 기존 기록을 0으로 채우지 않는다. 작은 재검수 요청은 공통 원문과 작업 지시를 먼저 보내며 매번 달라질 수 있는 배정 해시와 수정안은 뒤쪽에 둔다. 실제 캐시 적중은 모델과 실행 조건에 따라 달라진다.
+
+재검수에서 동일한 수정 내용이 여러 파일에 있으면 두 플랫폼 모두 입력을 줄일 수 있을 때 수정안 쪽에 중복 경로를 기록한다. 원본과 수정안의 중복 여부는 각각 판정한다. 파일마다 독립적으로 검토하며, 수정안 변경으로 공통 지시가 달라지지 않도록 한다. CLI 대화 보관은 기본적으로 꺼져 있다.
+
+### 배정·대기열·복구
+
+[LaneGraph](../src/workflow/planning/lane_graph.rs)는 한 번의 호출에서 최대 8개 작업의 의존성을 한 번 풀어 검사한다. 실행 계획에서는 같은 단계의 작업을 모두 선택한다. 복구 순서를 정할 때는 실행할 수 있는 가장 낮은 번호 하나를 먼저 선택한다. 작업 하나를 완료할 때마다 새로 실행할 수 있는 작업을 확인한다.
+
+[연결 코드](../wave/execution/scheduling/policy/native_decision.py)는 역할 배정과 복구에 사용하는 Rust 함수의 반환 형식을 검사한다. Python은 실행 기록과 승인 범위, 의존 조건을 대조하며 Rust 함수를 사용할 수 없거나 판정이 유효하지 않으면 호환 경로를 사용한다. 실제 프로세스 시작과 결과 회수는 여전히 Python이 담당한다.
 
 ## 다음 전환 순서
 
