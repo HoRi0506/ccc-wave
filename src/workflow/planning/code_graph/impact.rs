@@ -1,3 +1,6 @@
+#[path = "split.rs"]
+mod split;
+
 const NODES: usize = 12;
 const ROWS_PER_WORD: usize = 4;
 const ROW_MASK: i64 = (1 << NODES) - 1;

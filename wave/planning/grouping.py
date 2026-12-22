@@ -44,7 +44,11 @@ def preview(plan):
     pairs = [[nodes[i]['id'], nodes[j]['id']] for i, j in sorted(indices)]
 
     from flow import budget
-    return dict(state='consider_grouping' if pairs else 'keep_split', pairs=pairs,
-                max_calls=table['max_calls'], hypothetical_max_calls=budget(
-                    clean, roles[:len(roles) - len(pairs)]) - 1,
-                model_calls=0, dispatchable=False)
+    result = dict(state='consider_grouping' if pairs else 'keep_split', pairs=pairs,
+                  max_calls=table['max_calls'], hypothetical_max_calls=budget(
+                      clean, roles[:len(roles) - len(pairs)]) - 1,
+                  model_calls=0, dispatchable=False)
+    if any('code-graph' in node.get('skills', []) for node in nodes):
+        from graph_advice import advise
+        result['graph'] = advise(plan, nodes)
+    return result

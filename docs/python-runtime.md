@@ -415,6 +415,14 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 
 예를 들어 가격과 제목 모듈이 공통 상수를 읽고 테스트가 분리돼 있으면 두 작업을 제안한다. 두 모듈을 함께 사용하는 테스트가 후보에 있으면 한 그룹으로 묶는다. 누락된 호출자나 동적 접근이 있을 수 있어 계획 검수와 통합 시험을 유지한다.
 
+### 병렬 분할과 증분 분석
+
+[분할 엔진](../src/workflow/planning/code_graph/split.rs)이 수정 대상별 역방향 영향 범위와 충돌 쌍, 연결된 그룹을 한 번에 계산한다. [연결부](../wave/planning/code_graph/parallel_preview.py)는 기존 판정으로 결과를 대조한다. 새 함수가 없거나 판정이 다르면 기존 결과를 쓴다. engine 값은 기존 Rust 영향 분석만 성공해도 rust일 수 있다.
+
+계획에 내부 code-graph 스킬을 선택하면 `preview-grouping`이 [분할 권고](../wave/planning/code_graph/graph_advice.py)를 덧붙인다. 각 작업의 단일 수정 대상과 선언된 tests, context만 분석한다. 지시문에 인용된 파일과 목록 밖 호출자는 자동으로 포함되지 않는다. 배정표, 승인, 호출 상한, 실행 순서는 바꾸지 않는다.
+
+[증분 저장](../wave/planning/code_graph/graph_cache.py)은 프로젝트와 세션별로 파일 내용과 경로를 대조한다. 변경된 파일을 다시 분석하고 전체 연결을 다시 계산한다. 원문 대신 해시를 저장하며 저장 실패 시 기존 분석을 계속한다. cache_hits는 재사용한 파일 수다. 모델 입력 캐시 적중량과 구분한다.
+
 ## 다음 전환 순서
 
 1. 재계획 전후 작업 계약 비교와 승인된 결과의 재사용 조건을 함께 대조한다.
