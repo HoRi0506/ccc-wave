@@ -8,7 +8,6 @@ from unittest.mock import Mock, patch
 import sys
 
 import dispatch_rules
-import dispatch_state
 import ready_queue
 
 _SUBMIT = (0, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3)
@@ -31,7 +30,7 @@ class DispatchRulesTests(TestCase):
         for phase, table in ((0, _SUBMIT), (1, _CHECKPOINT)):
             for flags, retry in product(range(len(table)), (0, 1)):
                 expected = 4 if (phase, flags, retry) == (0, 8, 1) else table[flags]
-                self.assertEqual(dispatch_state.decision(phase, flags, retry), expected)
+                self.assertEqual(dispatch_rules.decision(phase, flags, retry), expected)
 
     def test_all_fields_active_and_scalar_parity(self):
         native = Mock(return_value=_WORD)
@@ -55,7 +54,7 @@ class DispatchRulesTests(TestCase):
                          and phase in (0, 1) and retry in (0, 1)
                          and 0 <= flags <= (15 if phase == 0 else 3))
                 if not valid:
-                    self.assertEqual(dispatch_state.decision(phase, flags, retry), -1)
+                    self.assertEqual(dispatch_rules.decision(phase, flags, retry), -1)
         self.scalar.assert_not_called()
 
     def test_entire_word_and_exact_type_are_validated(self):
@@ -71,7 +70,7 @@ class DispatchRulesTests(TestCase):
                 with dispatch_rules.scope(native):
                     self.assertIsNone(dispatch_rules.state(0, 8, 1))
                     self.assertIsNone(dispatch_rules.terminal(1, 1, 1))
-                    self.assertEqual(dispatch_state.decision(0, 8, 1), 4)
+                    self.assertEqual(dispatch_rules.decision(0, 8, 1), 4)
                 native.assert_called_once_with('ccc_dispatch_rules')
         self.assertEqual(self.scalar.call_count, len(malformed))
 
@@ -91,10 +90,10 @@ class DispatchRulesTests(TestCase):
         self.scalar.assert_called_once_with('ccc_dispatch_rules')
         self.scalar.reset_mock()
         self.scalar.return_value = 3
-        self.assertEqual(dispatch_state.decision(0, 0, 0), 3)
+        self.assertEqual(dispatch_rules.decision(0, 0, 0), 3)
         self.scalar.assert_called_once_with('ccc_dispatch_state', 0, 0, 0)
         self.scalar.return_value = True
-        self.assertEqual(dispatch_state.decision(0, 0, 0), 0)
+        self.assertEqual(dispatch_rules.decision(0, 0, 0), 0)
 
     def test_run_uses_one_table_for_dispatch_and_terminal(self):
         calls, decoded = [], []
@@ -106,7 +105,7 @@ class DispatchRulesTests(TestCase):
 
         def gate(*args):
             self.assertEqual(dispatch_rules.state(0, 8, 1), 4)
-            self.assertEqual(dispatch_state.decision(0, 8, 1), 4)
+            self.assertEqual(dispatch_rules.decision(0, 8, 1), 4)
             return original_gate(*args)
 
         def terminal(*args):

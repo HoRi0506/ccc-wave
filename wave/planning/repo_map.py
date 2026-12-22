@@ -7,6 +7,7 @@ file selection: besides ``selected`` it includes the advisory fields (such as
 """
 from collections import defaultdict
 import hashlib
+from itertools import islice
 from pathlib import Path
 
 from analysis_cache import analyze_cached
@@ -40,7 +41,7 @@ def command(args):
                 'split preview requires 1..8 targets and 1..12 files')
     hashes = snapshot(root, names)
     cache_session = session() if not (impact or splitting) and len(names) > 12 else None
-    owners = defaultdict(set)
+    owners = defaultdict(list)
     refs, sizes, symbols, uncertain = {}, {}, {}, []
     for name in names:
         with (root/name).open('rb') as stream:
@@ -48,23 +49,31 @@ def command(args):
         require(hashlib.sha256(data).hexdigest() == hashes[name], 'source changed')
         sizes[name] = len(data)
         text = data.decode('utf-8-sig')
+        del data  # the raw bytes are not needed during analysis
         found, refs[name], unknown = analyze_cached(
             cache_session, root, name, hashes[name], analyze, text)
+        del text
         if unknown:
             uncertain.append(name)
-        symbols[name] = list(dict.fromkeys(found))[:12]
+        found = dict.fromkeys(found)
+        symbols[name] = list(islice(found, 12))
+        # Symbols are recorded; the same dict now dedups every key this file owns.
+        path = Path(name)
+        found[path.name] = found[path.stem] = None
         if name.endswith('.py'):
-            parts = Path(name).with_suffix('').parts
+            parts = path.with_suffix('').parts
             if parts[-1] == '__init__':
                 parts = parts[:-1]
             if parts:
-                owners['.'.join(parts)].add(name)
-        for key in [Path(name).name, Path(name).stem, *found]:
-            owners[key].add(name)
+                found['.'.join(parts)] = None
+        for key in found:
+            owners[key].append(name)
     graph = {}
-    for name, keys in refs.items():
-        hits = {p for key in keys for p in owners.get(key, ())}
-        graph[name] = [p for p in names if p != name and p in hits]
+    for name in names:
+        # Popping frees each word set early; only keys with an owner are looked up.
+        hits = set().union(*map(owners.get, owners.keys() & refs.pop(name)))
+        hits.discard(name)
+        graph[name] = [p for p in names if p in hits]
     selected = rank(graph, roots, sizes, budget)
     result = dict(state='advisory', model_calls=0, method='lexical', source_sha256=hashes,
                   required=roots, selected=selected, selected_bytes=sum(sizes[p] for p in selected),

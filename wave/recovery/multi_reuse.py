@@ -27,11 +27,8 @@ def _valid_deps(deps):
         return None
     n = len(deps)
     # Distinct exact ints within 1..=n are necessarily all of 1..=n.
-    for lane in deps:
-        if type(lane) is not int or not 1 <= lane <= n:
-            return None
     for lane, preds in deps.items():
-        if type(preds) is not tuple:
+        if type(lane) is not int or not 1 <= lane <= n or type(preds) is not tuple:
             return None
         seen = 1 << lane  # rejects self-dependencies along with duplicates
         for pred in preds:
@@ -42,15 +39,11 @@ def _valid_deps(deps):
 
 
 def _acyclic(deps, lanes):
-    """Pure Python check: each pass must unblock a lane, so passes <= len(lanes)."""
-    pending = lanes
-    while pending:
-        done = lanes.difference(pending)
-        blocked = [lane for lane in pending if not done.issuperset(deps[lane])]
-        if len(blocked) == len(pending):
-            return False
-        pending = blocked
-    return True
+    """Fallback check; unlike graphlib, a predecessor outside lanes also fails."""
+    done = frozenset()
+    while ready := {lane for lane in lanes - done if done.issuperset(deps[lane])}:
+        done |= ready
+    return done == lanes
 
 
 def _lane_mask(value, lanes):

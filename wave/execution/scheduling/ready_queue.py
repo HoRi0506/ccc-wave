@@ -16,6 +16,8 @@ except ImportError:
 
 MAX_CONCURRENT = 2
 _COLLECT_ACTIONS = 1 | (1 << 2) | (2 << 4)  # 2-bit actions at index 2 * failed + prior
+_QUEUE_CYCLE = 0xD9C0  # Finish, wait, blocked wait, or stop, indexed by gate and running.
+_QUEUE_GATES = (Gate.OPEN, Gate.BLOCKED, Gate.COLLECT, Gate.STOP)
 _FALLBACK = object()
 
 def _mask_is_consistent(mask, n, rows, done, busy, pick=None):
@@ -145,6 +147,7 @@ def _run_ready(deps, accepted, worker, cancel, capacity, slot):
     from next_batch import NextBatch
     results = dict(accepted)
     running = {}
+    cycle = _native_action("ccc_queue_cycle", _QUEUE_CYCLE)
     native = None if _native_call is None else _try_native_call
     if native is not None and dispatch_rules.state(0, 0, 0) == 0:
         native = NextBatch(native, _encode, _mask_is_consistent, deps, results, running)
@@ -165,10 +168,12 @@ def _run_ready(deps, accepted, worker, cancel, capacity, slot):
                         break
                     inputs = {p: results[p] for p in deps[lane]}
                     running[signal.submit(pool, worker, lane, inputs)] = lane
-                stopped = state is Gate.STOP
-                if stopped or not running:
+                index = _QUEUE_GATES.index(state) + 4 * bool(running)
+                action = (cycle >> (2 * index)) & 3
+                stopped = action == 3
+                if action in (0, 3):
                     break
-                done = signal.wait_for(wait, running, state is Gate.BLOCKED)
+                done = signal.wait_for(wait, running, action == 2)
             if done is None:  # Review started: re-check the gate, nothing to collect.
                 continue
             error, action = settle_batch(
@@ -189,20 +194,17 @@ def _run_ready(deps, accepted, worker, cancel, capacity, slot):
     terminal_stopped = not has_error and (stopped or bool(cancel.is_set()))
     unresolved = (not has_error and not terminal_stopped
                   and any(lane not in results for lane in deps))
-    action = dispatch_rules.terminal(int(has_error), int(terminal_stopped), int(unresolved))
+    flags = (int(has_error), int(terminal_stopped), int(unresolved))
+    action = dispatch_rules.terminal(*flags)
     if action is None:
-        expected = dispatch_rules.decode_terminal(
-            dispatch_rules._EXPECTED, int(has_error), int(terminal_stopped), int(unresolved))
-        action = _native_action("ccc_end", expected, int(has_error),
-                                int(terminal_stopped), int(unresolved))
+        expected = dispatch_rules.decode_terminal(dispatch_rules._EXPECTED, *flags)
+        action = _native_action("ccc_end", expected, *flags)
     if action == 3:
         cancel.set()
         assert cancel.is_set()
         raise error
-    if action == 2:
-        raise RuntimeError("cancelled")
     if action == 1:
         raise RuntimeError("stalled graph: unresolved lanes with no ready work")
-    if cancel.is_set():
+    if action == 2 or cancel.is_set():
         raise RuntimeError("cancelled")
     return [results[i] for i in sorted(deps)]

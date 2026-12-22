@@ -1,5 +1,7 @@
 #[path = "dispatch_pair.rs"]
 pub(crate) mod dispatch_pair;
+#[path = "../scheduling/queue_engine.rs"]
+pub(crate) mod queue_engine;
 
 #[unsafe(no_mangle)]
 pub extern "C" fn ccc_ticket_position(

@@ -238,6 +238,8 @@ class BatchReuseTest(unittest.TestCase):
             self.assertEqual(run.bridge("ccc_dispatch_pair", *args),
                              FakeNative.pair(*args))
             self.assertEqual(len(run.native.calls), calls)
+        run.bridge._cached = (args, -1, None, None)  # Equal but inexact integers must miss.
+        self.assertNotEqual(run.bridge("ccc_dispatch_pair", n, lo, hi, done == 1, busy), -1)
 
     def test_missing_native_falls_back(self):
         run = Run({"a": []})

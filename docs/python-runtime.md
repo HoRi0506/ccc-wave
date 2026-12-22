@@ -362,7 +362,7 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 
 ### 제출과 회수
 
-[상태 판정](../src/workflow/scheduling/dispatch_state.rs)은 제출 전후의 취소·실패, 메모리와 슬롯 거부, 재시도, 대기 중 완료와 취소가 겹치는 경우를 처리한다. [Python 어댑터](../wave/execution/scheduling/policy/dispatch_state.py)는 선택 함수가 없는 설치본에서도 같은 규칙을 적용한다. 잠금과 작업 객체 수명은 기존 실행기가 관리한다.
+[상태 판정](../src/workflow/scheduling/dispatch_state.rs)은 제출 전후의 취소·실패, 메모리와 슬롯 거부, 재시도, 대기 중 완료와 취소가 겹치는 경우를 처리한다. [Python 어댑터](../wave/execution/scheduling/policy/dispatch_rules.py)는 선택 함수가 없는 설치본에서도 같은 규칙을 적용한다. 잠금과 작업 객체 수명은 기존 실행기가 관리한다.
 
 [Linux 메모리 감시](../wave/execution/capacity/events/linux_memory_wake.py)는 cgroup v2의 제한·이벤트 파일이 바뀌면 여유를 다시 확인한다. 메모리 사용량 감소만으로는 알림이 오지 않을 수 있어 검수와 완료 신호도 유지한다. macOS에서는 설치 시 상황판 서버 디렉토리 권한을 0700으로 맞춘다.
 
@@ -474,3 +474,11 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 ### Python 의존성 분석
 
 [연결부](../wave/planning/python_edges.py)는 첫 줄의 import 뒤에 단순 상수 선언이 이어지면 [Rust 검사기](../src/workflow/planning/code_graph/python_plain.rs)로 나머지 구문을 확인한다. 의존성을 추가하지 않는다고 확인된 부분만 생략한다. 판정할 수 없으면 원문 전체를 Python AST로 분석한다.
+
+### 대기열과 복구 상태의 소유 범위
+
+- [Rust 대기열](../src/workflow/scheduling/queue_engine.rs)은 작업 의존성, 완료·실행 중인 작업을 한 번의 호출 안에서 관리한다. 완료를 반영해 최대 두 작업을 고른다. Python은 호출 사이에 실행 중인 작업과 결과를 보관하고 실제 제출·회수, 취소 알림, 슬롯 해제를 맡는다.
+- [실행 규칙](../src/workflow/scheduling/dispatch_rules.rs)의 선택 함수 `ccc_queue_cycle`은 제출 이후의 대기·알림·중단·종료 조합을 제공한다. 이전 설치본에서 함수가 없거나 반환값이 잘못되면 호환표를 쓴다. 상태 판정용 Python 연결부는 [dispatch_rules](../wave/execution/scheduling/policy/dispatch_rules.py)에 통합했다.
+- [복구 이력 분류](../src/workflow/recovery/retry_lanes.rs)는 정규 이력을 판정한다. 이전 설치본과 비정형 입력에는 Python 호환 경로가 남는다.
+- 최종 검수에서는 변경 앞뒤의 동일 행을 원본에서 복원할 수 있고 전체 전송 크기가 줄어들 때만 중복을 제거한다. 새 검수 호출이 이전 검수 세션을 자동으로 이어받지는 않는다.
+- 상황판은 실행 요청에서 확인한 모델과 리즈닝을 표시한다. 계획과 다르면 세부 정보에서 비교할 수 있다. 공급자 내부 라우팅은 확인할 수 없으며 버전이 없는 과거 기록은 그대로 둔다.

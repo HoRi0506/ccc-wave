@@ -1,3 +1,4 @@
+from copy import deepcopy
 from pathlib import Path
 import tempfile
 import unittest
@@ -31,6 +32,33 @@ class MapTests(unittest.TestCase):
             self.assertEqual(command(args)['selected'], [target])
             (self.root/dep).write_text('changed')
             self.assertNotEqual(report['source_sha256'], command(args)['source_sha256'])
+
+    def test_edges_and_symbols_from_analysis(self):
+        many = [f's{index}' for index in range(14)]
+        facts = {
+            'main.rs': (['run', 'run'], {'Dup', 'pkg', 'run', 'missing'}, False),
+            'b.rs': (['Dup', 'Dup', *many], {'main'}, True),
+            'a.rs': (['Dup'], {'pkg.mod'}, False),
+            'pkg/__init__.py': ([], set(), False),
+            'pkg/mod.py': ([], {'mod.py', 'b.rs'}, False)}
+        original, names = deepcopy(facts), list(facts)
+        (self.root/'pkg').mkdir()
+        for name in names:
+            (self.root/name).write_text('x')
+        with patch('repo_map.analyze_cached', side_effect=lambda *args: facts[args[2]]):
+            report = command([str(self.root), '0', names[0], '--', *names[1:]])
+        self.assertEqual(list(report['edges'].items()), [
+            ('main.rs', ['b.rs', 'a.rs', 'pkg/__init__.py']),
+            ('b.rs', ['main.rs']),
+            ('a.rs', ['pkg/mod.py']),
+            ('pkg/__init__.py', []),
+            ('pkg/mod.py', ['b.rs'])])
+        self.assertEqual(report['symbols'], {
+            'main.rs': ['run'], 'b.rs': ['Dup', *many[:11]], 'a.rs': ['Dup'],
+            'pkg/__init__.py': [], 'pkg/mod.py': []})
+        self.assertEqual(report['uncertain'], ['b.rs'])
+        # Analysis results may be shared with a cache and must stay untouched.
+        self.assertEqual(facts, original)
 
     def test_unsafe(self):
         (self.root/'a.py').write_text('from . import b')

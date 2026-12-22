@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 from threading import Lock, local
 
-import dispatch_state
+import dispatch_rules
 
 _active = local()
 _scheduler = local()
@@ -69,7 +69,7 @@ def _blocked(running, cancel, reason):
 
 def _checkpoint(future, cancel):
     flags = 2 if future.done() else 1 if cancel.is_set() else 0
-    return dispatch_state.decision(1, flags, 0)
+    return dispatch_rules.decision(1, flags, 0)
 
 
 class ReviewSignal:
@@ -132,34 +132,26 @@ class ReviewSignal:
         key = (future, reason)
         try:
             with ExitStack() as contexts:
-                action = _checkpoint(future, cancel)
-                if action == 2:
-                    return {future}
-                if action == 3:
-                    return None
-                peers = state['peers']
-                lock_type = type(getattr(peers, 'lock', None))
-                if hasattr(lock_type, '__enter__') and hasattr(lock_type, '__exit__'):
-                    import wait_display
-                    contexts.enter_context(wait_display.show(peers, running[future], reason))
-                action = _checkpoint(future, cancel)
-                if action == 2:
-                    return {future}
-                if action == 3:
-                    return None
-                with self._lock:
-                    watch = eligible and key not in self._spent
-                    if watch:
-                        self._watch_key = key
-                if watch:
-                    import resource_watch
-                    # Use the refusal snapshot: release during show must wake us.
-                    contexts.enter_context(resource_watch.watch(reason, self.notify))
-                action = _checkpoint(future, cancel)
-                if action == 2:
-                    return {future}
-                if action == 3:
-                    return None
+                # Check before display, before the watch, and before waiting.
+                for stage in range(3):
+                    action = _checkpoint(future, cancel)
+                    if action in (2, 3):
+                        return {future} if action == 2 else None
+                    if stage == 0:
+                        peers = state['peers']
+                        lock_type = type(getattr(peers, 'lock', None))
+                        if hasattr(lock_type, '__enter__') and hasattr(lock_type, '__exit__'):
+                            import wait_display
+                            contexts.enter_context(wait_display.show(peers, running[future], reason))
+                    elif stage == 1:
+                        with self._lock:
+                            watch = eligible and key not in self._spent
+                            if watch:
+                                self._watch_key = key
+                        if watch:
+                            import resource_watch
+                            # Use the refusal snapshot: release during show must wake us.
+                            contexts.enter_context(resource_watch.watch(reason, self.notify))
                 return self._wait(wait, running)
         finally:
             # ExitStack first joins the listener, preventing late notifications.
@@ -185,12 +177,12 @@ def gate(running, cancel, capacity, slot, stack):
     if state is not None:
         state['blocked'] = None
     flags = 1 if cancel.is_set() else 2 if _has_failure(running) else 0
-    action = dispatch_state.decision(0, flags, 0)
+    action = dispatch_rules.decision(0, flags, 0)
     if action:
         return _GATES[action]
     if running and capacity is not None and capacity() == 1:
         _blocked(running, cancel, 'memory')
-        return _GATES[dispatch_state.decision(0, 4, 0)]
+        return _GATES[dispatch_rules.decision(0, 4, 0)]
     if running and slot and not stack.enter_context(slot()):
         observed = _blocked(running, cancel, 'slot')
         retry = 0
@@ -198,11 +190,11 @@ def gate(running, cancel, capacity, slot, stack):
             import session_capacity
             future = next(iter(running))
             retry = int(slot is session_capacity.extra_slot and future not in state['retried'])
-        action = dispatch_state.decision(0, 8, retry)
+        action = dispatch_rules.decision(0, 8, retry)
         if retry and action == 4:
             # A release between refusal and busy() needs one immediate retry.
             state['retried'].add(future)
             return gate(running, cancel, capacity, slot, stack)
         return _GATES[action]
     flags = 1 if cancel.is_set() else 2 if _has_failure(running) else 0
-    return _GATES[dispatch_state.decision(0, flags, 0)]
+    return _GATES[dispatch_rules.decision(0, flags, 0)]

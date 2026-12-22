@@ -154,6 +154,18 @@ class SelectorTests(NativeCase):
         encode.assert_not_called()
         fallback.assert_called_once_with({1: []}, {}, set())
 
+    def test_lying_equality_and_foreign_plan_are_not_trusted(self):
+        self.install(fake_native)
+        lying = type("Lying", (tuple,), {"__eq__": lambda *_: True, "__ne__": lambda *_: False})
+        for wrap in (lying, lambda e: (e[0], lying(e[1])) + e[2:]):
+            batch, deps = self.batch(), {1: [], 2: [], 3: []}
+            batch._encode = lambda *state, wrap=wrap: wrap(rq._encode(*state))
+            batch._native = mock.Mock(side_effect=fake_native)  # Also exposes a bogus plan.
+            self.assertEqual(batch.next_lane(deps, {}, set()), 1)
+            deps[2].append(3)
+            self.assertEqual(batch.next_lane(deps, {}, {1}), 3)
+            self.assertEqual(batch._native.mock_calls, [mock.call(PAIR, 3, 0, 0, 0, 0)])
+
 
 class RunReadyTests(NativeCase):
     def test_one_pair_call_covers_both_submissions(self):

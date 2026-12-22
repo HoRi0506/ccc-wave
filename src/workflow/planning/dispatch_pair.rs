@@ -1,27 +1,14 @@
+use super::queue_engine::QueueState;
+
 /// Packs `ready mask << 8 | second << 4 | first`, or returns -1 for invalid input.
 ///
 /// Picks are 1-based, lowest ready lane first, and limited to the free slots out of two.
 #[unsafe(no_mangle)]
 pub extern "C" fn ccc_dispatch_pair(n: i64, lo: i64, hi: i64, done: i64, busy: i64) -> i64 {
-    let picked = super::ccc_ready_pick(n, lo, hi, done, busy);
-    if picked < 0 {
+    let Some(state) = QueueState::new(n, lo, hi, done, busy) else {
         return -1;
-    }
-    let mask = picked >> 4;
-    let first = picked & 15;
-    match busy.count_ones() {
-        0 => (mask << 8) | (second_lane(mask) << 4) | first,
-        1 => (mask << 8) | first,
-        _ => mask << 8,
-    }
-}
-
-fn second_lane(mask: i64) -> i64 {
-    let rest = mask & (mask - 1);
-    if rest == 0 {
-        return 0;
-    }
-    i64::from(rest.trailing_zeros()) + 1
+    };
+    state.dispatch_pair()
 }
 
 #[cfg(test)]

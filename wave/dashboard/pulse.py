@@ -44,6 +44,7 @@ def supported(endpoint, live=None):
                         live.supports_carried = reply.getheader('X-CCC-Carried') == '1'
                         live.supports_skills = reply.getheader('X-CCC-Skills') == '1'
                         live.supports_briefs = reply.getheader('X-CCC-Briefs') == '1'
+                        live.supports_profiles = reply.getheader('X-CCC-Profiles') == '1'
                     return 6
                 return 5 if reply.getheader('X-CCC-Orchestrator') == '1' else 4
             return 2 if reply.getheader('X-CCC-Targets') == '1' else 1
@@ -67,12 +68,14 @@ def _project(live):
     # Old viewers reject unknown keys. Preserve the full local record either way.
     from cgo_live import MAX_BYTES
     pulse = live.data.get('pulse')
+    profiles = None
     if pulse:
         pulse = dict(pulse)
         pulse.pop('measured_cost_calls',None)
         pulse.pop('provider_writes', None)
         pulse.pop('role_cache', None)
         sample = pulse.pop('rss_sample', None)
+        profiles = pulse.pop('profiles', None)
         pulse.pop('memory', None)
         live.data['pulse'] = pulse
         if not getattr(live, 'supports_handoff', False):
@@ -108,6 +111,14 @@ def _project(live):
             public = {k:v for k,v in pulse.items()
                       if k not in fields or getattr(live,fields[k],False)}
             live.data['pulse'] = public
+            if getattr(live, 'supports_profiles', False):
+                from agent_profiles import visible
+                shown = visible(profiles, live.data.get('rows'))
+                if shown:
+                    public['profiles'] = shown
+            # Profiles are the first optional field to give up space.
+            if 'profiles' in public and len(live._encode()) > 8192:
+                del public['profiles']
             if 'structure' in public and len(live._encode()) > 8192:
                 del public['structure']
             if getattr(live, 'supports_memory', False):
@@ -115,6 +126,8 @@ def _project(live):
                 memory = summarize(sample)
                 if memory:
                     public['memory'] = memory
+                    if 'profiles' in public and len(live._encode()) > 8192:
+                        del public['profiles']
                     if 'structure' in public and len(live._encode()) > 8192:
                         del public['structure']
                     if len(live._encode()) > 8192:

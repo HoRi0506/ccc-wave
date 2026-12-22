@@ -9,8 +9,8 @@ from unittest import TestCase
 from unittest.mock import Mock, call, patch
 import sys
 
+import dispatch_rules
 import dispatch_signal
-import dispatch_state
 
 _TABLES = (
     ((0, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3),
@@ -47,7 +47,7 @@ class DispatchStateTests(TestCase):
         for reply in (_NATIVE, None, RuntimeError('unavailable')):
             with metrics(reply) as native_call:
                 for args in _VALID:
-                    self.assertEqual(dispatch_state.decision(*args), expected(*args), args)
+                    self.assertEqual(dispatch_rules.decision(*args), expected(*args), args)
                 self.assertEqual(native_call.call_args_list,
                                  [call('ccc_dispatch_state', *args) for args in _VALID])
 
@@ -57,7 +57,7 @@ class DispatchStateTests(TestCase):
         with metrics(0) as native_call:
             for args in product(values, repeat=3):
                 if expected(*args) == -1:
-                    self.assertEqual(dispatch_state.decision(*args), -1, args)
+                    self.assertEqual(dispatch_rules.decision(*args), -1, args)
             native_call.assert_not_called()
 
     def test_invalid_native_replies_fall_back(self):
@@ -68,20 +68,20 @@ class DispatchStateTests(TestCase):
         for args in _VALID:
             for reply in invalid + ((1, 4) if args[0] == 1 else ()):
                 with metrics(reply):
-                    self.assertEqual(dispatch_state.decision(*args), expected(*args))
+                    self.assertEqual(dispatch_rules.decision(*args), expected(*args))
 
     def test_exact_in_domain_native_actions_are_trusted(self):
         for phase, domain in ((0, range(5)), (1, (0, 2, 3))):
             for reply in domain:
                 with metrics(reply) as native_call:
-                    self.assertEqual(dispatch_state.decision(phase, 0, 0), reply)
+                    self.assertEqual(dispatch_rules.decision(phase, 0, 0), reply)
                     native_call.assert_called_once_with('ccc_dispatch_state', phase, 0, 0)
 
     def test_native_import_is_lazy_and_optional(self):
         with patch.dict(sys.modules, {'native_metrics': None}):
-            reload(dispatch_state)
+            reload(dispatch_rules)
             for args in _VALID:
-                self.assertEqual(dispatch_state.decision(*args), expected(*args))
+                self.assertEqual(dispatch_rules.decision(*args), expected(*args))
 
     def test_gate_probe_order_and_native_calls(self):
         G = dispatch_signal.Gate

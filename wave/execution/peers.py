@@ -110,8 +110,8 @@ class Peers:
                 if order:
                     self.live.data['pulse']['precedence'] = order
         self.reason = None
-        self.measured = self.live.data['calls']
-        self.calls = self.live.data['calls']
+        self.measured = self.calls = self.live.data['calls']
+        self.planned_roles = snapshot['roles']
         self.sessions = folder / 'sessions'
         self.sessions.mkdir(exist_ok=True)
 
@@ -146,13 +146,14 @@ class Peers:
             if status == 'running' and role:
                 self.calls += 1
                 require(self.calls <= self.live.data['limit'], 'budget exhausted')
-            print(stage, lane, status, role.get('model',''), role.get('effort',''),
-                  file=sys.stderr, flush=True)
+            print(stage, lane, status, role.get('model',''), role.get('effort',''), file=sys.stderr, flush=True)
             event(stage, status, self.live.data['id'], self.live.data['revision'])
             model = {'codex':'sol','claude':'opus'}.get(role.get('provider'),'none')
             from plan_feedback import project
             project(self, stage, status)
             self.live._update(stage, lane, self.turn(stage,lane), status, model, role.get('effort','none'))
+            from agent_profiles import record
+            record(self, stage, lane, status, role)
             self.live.data['calls'] = self.calls
             if stage in ('checks','final'):
                 self.live.data['integrate'] = True

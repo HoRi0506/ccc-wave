@@ -19,29 +19,26 @@ _EVENTS = {
     ('work', 0, 'anchor'): 9,
     ('work', 1, 'anchor'): 10,
 }
-_PENDING = [['work', 0, 'pending']]
-_APPROVED = (
-    [['work', 0, 'verified'], ['review', 0, 'verified']],
-    [['work', 0, 'verified'], ['review', 0, 'revise'],
-     ['work', 1, 'verified'], ['review', 1, 'verified']],
-    [['work', 0, 'failed'], ['work', 1, 'verified'],
-     ['review', 1, 'verified']],
-)
+
+
+def failed_history(steps):
+    """Whether nonempty steps ended in failure without any verified review."""
+    return (steps[0][0] == 'work' and steps[-1][-1] in ('revise', 'anchor', 'failed')
+            and not any(stage == 'review' and status == 'verified'
+                        for stage, _, status in steps))
 
 
 def classify(states, count):
     """Return checked (approved, failed) sets, or None without changing inputs.
 
-    Only plain observations enter the encoder. The expected complete result is
-    independently derived from the original steps, not from encoded events.
+    Only plain observations enter the encoder. Exact packed histories certify
+    approvals, and the complete expected result is checked before native calls.
     """
-    if type(count) is not int or not 3 <= count <= 8:
+    if call is None or type(count) is not int or not 3 <= count <= 8:
         return None
     if type(states) is not dict or len(states) != count:
         return None
-    if not all(type(lane) is int for lane in states):
-        return None
-    if not all(lane in states for lane in range(1, count + 1)):
+    if not all(type(lane) is int and 1 <= lane <= count for lane in states):
         return None
     words = [0, 0, 0, 0]
     approved = failed = 0
@@ -61,19 +58,14 @@ def classify(states, count):
                 return None
             packed |= code << (4 * position)
         bit = 1 << (lane - 1)
-        if steps in _APPROVED:
+        if packed in (0x21, 0x5431, 0x546):
             approved |= bit
-        elif (steps[0][0] == 'work'
-              and steps[-1][2] in ('revise', 'anchor', 'failed')
-              and not any(stage == 'review' and status == 'verified'
-                          for stage, _, status in steps)):
+        elif packed != 0x7:
+            if not failed_history(steps):
+                return None
             failed |= bit
-        elif steps != _PENDING:
-            return None
         words[(lane - 1) // 2] |= packed << (16 * ((lane - 1) % 2))
     expected = approved | (failed << 8)
-    if call is None:
-        return None
     try:
         result = call('ccc_retry_lanes', count, *words)
     except Exception:

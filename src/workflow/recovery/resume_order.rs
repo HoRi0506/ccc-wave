@@ -13,6 +13,10 @@ pub extern "C" fn ccc_resume_order(n: i64, lo: i64, hi: i64) -> i64 {
     let Some(graph) = LaneGraph::decode(n, lo, hi) else {
         return -1;
     };
+    // Independent lanes keep numeric order; decode has already bounded n to 8.
+    if lo == 0 && hi == 0 {
+        return 0x8765_4321_i64 & ((1_i64 << (4 * n)) - 1);
+    }
     let mut done = 0_u8;
     let mut order = 0_i64;
     for step in 0..n {

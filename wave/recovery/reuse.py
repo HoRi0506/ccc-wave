@@ -30,23 +30,21 @@ def selection(record, rows, count):
         if lane not in deps:
             return (), set()
         states[lane].append([stage,turn,status])
-    if plain_lanes:
-        from retry_lanes import classify
-        result = classify(states,count)
-        if result is not None:
-            approved,failed = result
-            return reusable(deps,approved,failed), failed
-    approved,failed = set(),set()
-    for lane,steps in states.items():
-        if steps == [['work',0,'pending']]:
-            continue
-        if approved_turn(steps) is not None:
-            approved.add(lane)
-        elif (steps and steps[0][0]=='work' and steps[-1][-1] in ('revise','anchor','failed')
-              and not any(s=='review' and state=='verified' for s,_,state in steps)):
-            failed.add(lane)
-        else:
-            return (), set()
+    from retry_lanes import classify, failed_history
+    result = classify(states,count) if plain_lanes else None
+    if result is None:
+        approved,failed = set(),set()
+        for lane,steps in states.items():
+            if steps == [['work',0,'pending']]:
+                continue
+            if approved_turn(steps) is not None:
+                approved.add(lane)
+            elif steps and failed_history(steps):
+                failed.add(lane)
+            else:
+                return (), set()
+    else:
+        approved,failed = result
     return reusable(deps,approved,failed), failed
 
 

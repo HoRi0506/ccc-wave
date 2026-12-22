@@ -17,6 +17,7 @@ def canonical_fields(value):
 
 
 def prompt_bytes(contract, data, *, final_lane=None, review_provider=None, worker_provider=None):
+    source_data = data
     data = canonical_fields(data)
     # Keep role text and source context stable across changes to correction evidence.
     body = ordered(data, ('assignment', 'verification', 'roles', 'sources', 'originals',
@@ -147,6 +148,10 @@ def prompt_bytes(contract, data, *, final_lane=None, review_provider=None, worke
     envelope = dict(envelope, input=small_review_order(
         envelope['input'], size, originals=data.get('originals'),
         final_lane=final_lane, review_provider=review_provider))
+    if final_lane is not None and review_provider in ('codex', 'claude'):
+        from unchanged_files import compact as compact_unchanged
+        envelope = compact_unchanged(
+            envelope, source_data, final_lane=final_lane, review_provider=review_provider)
     return json.dumps(envelope, separators=(',', ':'), ensure_ascii=False,
                       allow_nan=False).encode()
 

@@ -35,10 +35,8 @@ def acyclic(deps, lanes, fallback):
         try:
             rows = 0
             for lane in lanes:
-                row = 0
                 for pred in deps[lane]:
-                    row |= 1 << (pred - 1)
-                rows |= row << (8 * (lane - 1))
+                    rows |= 1 << (8 * (lane - 1) + pred - 1)
             order = _native_call(
                 "ccc_resume_order", len(lanes), rows & 0xFFFFFFFF, rows >> 32
             )

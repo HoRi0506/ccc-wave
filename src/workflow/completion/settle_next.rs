@@ -1,4 +1,4 @@
-use crate::planning::queue_transitions::dispatch_pair::ccc_dispatch_pair;
+use crate::planning::queue_transitions::queue_engine::QueueState;
 
 /// Settle a successful batch and pick the next lanes to dispatch.
 ///
@@ -6,30 +6,20 @@ use crate::planning::queue_transitions::dispatch_pair::ccc_dispatch_pair;
 /// The low 24 bits hold the settlement and the next 16 bits hold the dispatch pair.
 #[unsafe(no_mangle)]
 pub extern "C" fn ccc_settle_next(n: i64, lo: i64, hi: i64, done: i64, word: i64) -> i64 {
-    if !(1..=8).contains(&n) || !(0..=0xffff).contains(&word) {
+    if !(0..=0xffff).contains(&word) {
         return -1;
     }
-    let lanes = (1_i64 << n) - 1;
-    if !(0..=lanes).contains(&done) {
-        return -1;
-    }
-    let busy = word & 0xff;
     let finished = word >> 8;
-    if busy & !lanes != 0
-        || busy & done != 0
-        || !(1..=2).contains(&busy.count_ones())
-        || finished == 0
-        || finished & !busy != 0
-    {
+    let Some(state) =
+        QueueState::new(n, lo, hi, done, word & 0xff).and_then(|state| state.complete(finished))
+    else {
         return -1;
-    }
-    // The pair call also validates the dependency rows.
-    let pair = ccc_dispatch_pair(n, lo, hi, done | finished, busy ^ finished);
+    };
     let settled = super::settle::ccc_settle(finished, 0, 0);
-    if pair < 0 || settled < 0 {
+    if settled < 0 {
         return -1;
     }
-    settled | (pair << 24)
+    settled | (state.dispatch_pair() << 24)
 }
 
 #[cfg(test)]

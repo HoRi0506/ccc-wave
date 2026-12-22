@@ -50,9 +50,65 @@ fn end_rule(index: i64) -> i64 {
     super::super::super::ccc_end(index & 1, (index >> 1) & 1, (index >> 2) & 1)
 }
 
+const GATE_BLOCKED: i64 = 1;
+const GATE_STOP: i64 = 3;
+const CYCLE_FINISH: i64 = 0;
+const CYCLE_WAIT: i64 = 1;
+const CYCLE_WAIT_NOTIFIED: i64 = 2;
+const CYCLE_DRAIN: i64 = 3;
+const QUEUE_CYCLE: i64 = queue_cycle();
+
+/// Return the ready queue transition table applied after submissions.
+///
+/// Bits 0..=15 hold eight two-bit actions, indexed by `gate + 4 * has_running`.
+/// Gates: 0 open, 1 blocked, 2 collect, 3 stop.
+/// Actions: 0 finish, 1 wait for completion, 2 wait with notifications,
+/// 3 drain and stop. Higher bits are zero. The table packs to 0xD9C0.
+#[unsafe(no_mangle)]
+pub extern "C" fn ccc_queue_cycle() -> i64 {
+    QUEUE_CYCLE
+}
+
+const fn queue_cycle() -> i64 {
+    let mut bits = 0;
+    let mut index = 0;
+    while index < 8 {
+        bits |= cycle_action(index & 3, index >> 2) << (2 * index);
+        index += 1;
+    }
+    bits
+}
+
+const fn cycle_action(gate: i64, has_running: i64) -> i64 {
+    match (gate, has_running) {
+        (GATE_STOP, _) => CYCLE_DRAIN,
+        (_, 0) => CYCLE_FINISH,
+        (GATE_BLOCKED, _) => CYCLE_WAIT_NOTIFIED,
+        _ => CYCLE_WAIT,
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{ccc_dispatch_rules, ccc_dispatch_state};
+    use super::{ccc_dispatch_rules, ccc_dispatch_state, ccc_queue_cycle};
+
+    #[test]
+    fn queue_cycle_matches_literal_table() {
+        // Rows are has_running, columns are open, blocked, collect, stop.
+        let expected: [[i64; 4]; 2] = [[0, 0, 0, 3], [1, 2, 1, 3]];
+        for (running, row) in (0_i64..).zip(expected) {
+            for (gate, action) in (0_i64..).zip(row) {
+                let actual = (ccc_queue_cycle() >> (2 * (gate + 4 * running))) & 3;
+                assert_eq!(actual, action, "gate {gate}, running {running}");
+            }
+        }
+    }
+
+    #[test]
+    fn queue_cycle_word_is_pinned() {
+        // Whole-word equality also proves that no higher bits are set.
+        assert_eq!(ccc_queue_cycle(), 0xD9C0);
+    }
 
     // Literal expectations, independent of the scalar functions.
     const SUBMIT: [i64; 16] = [0, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3];

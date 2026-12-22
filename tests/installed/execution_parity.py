@@ -167,6 +167,8 @@ def oracle(key, args):
         if bad and not prior:
             value += bad[0] << 16
         return value + (0xA00000 if bad or prior else 0x400000)
+    if key == 'ccc_queue_cycle':
+        return 0xD9C0 if args == () else None
     raise AssertionError(key)
 
 
@@ -216,7 +218,6 @@ def compare(new, old, name, mode):
     with patch.object(native_metrics, 'call', traced), patch.dict(sys.modules):
         sys.modules.pop('provider_gate', None)
         stream = cases(load(new, name), name)
-        # For ready_queue the first eight cases are the direct _collect batches.
         after = list(islice(stream, 8))
         batched = Counter(calls)
         after.extend(stream)
@@ -225,10 +226,11 @@ def compare(new, old, name, mode):
         assert a == b, (name, mode, i, a, b)
     assert not errors and calls, (name, errors[:3], calls)
     if name == 'ready_queue':
-        # After the eight batches, each run() records one worker call per completion.
+        # Eight two-lane _collect batches, then run() cases with one worker call per completion.
         completed = sum(len(item[1]) for item in after[8:])
         assert completed and calls['ccc_settle'] == completed, (completed, calls)
         assert calls['ccc_end'], calls
+        assert calls['ccc_queue_cycle'] == 6, calls  # Once per run() except preset cancellation.
         if mode == 'native':
             # A hidden fallback would still match the baseline, so reject it here.
             assert calls['ccc_collect'] == batched['ccc_collect'], (batched, calls)
@@ -236,7 +238,6 @@ def compare(new, old, name, mode):
             check_native(raw)
         else:
             assert all(calls[k] for k in ('ccc_collect', 'ccc_after')), calls
-        # Eight two-lane batches; every run() scenario completes one lane at a time.
         assert calls['ccc_collect_actions'] == calls['ccc_collect_order'] == 8, calls
     print('PASS', name, mode, len(after), dict(calls))
 
