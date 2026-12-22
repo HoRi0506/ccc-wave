@@ -25,8 +25,9 @@ def arrange(sources, files):
 def review_input(body, size):
     """Put read-only originals before writable ones in a single-task peer review.
 
-    Only key order changes. Unsupported shapes, aliased originals and short
-    originals return the same body object. Inputs are never mutated.
+    Only key order changes. Unsupported shapes, aliased originals, short
+    originals and unchanged ordering return the same body object.
+    Inputs are never mutated.
     """
     if (not isinstance(body, dict) or 'candidate' not in body
             or 'tasks' in body or 'original_copy_of' in body):
@@ -43,7 +44,10 @@ def review_input(body, size):
         return body
     if size(originals) < REVIEW_MIN_BYTES:
         return body
-    return dict(body, originals=arrange(originals, files))
+    arranged = arrange(originals, files)
+    if list(arranged) == list(originals):
+        return body
+    return dict(body, originals=arranged)
 
 
 def worker_input(body, provider):

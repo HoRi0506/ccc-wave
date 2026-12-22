@@ -6,6 +6,13 @@ fn plain_name(name: &[u8]) -> bool {
             .all(|&byte| byte.is_ascii_alphanumeric() || byte == b'_')
 }
 
+fn plain_constant(name: &[u8]) -> bool {
+    name.first().is_some_and(u8::is_ascii_uppercase)
+        && name
+            .iter()
+            .all(|&byte| byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_')
+}
+
 fn plain_integer(value: &[u8]) -> bool {
     !value.is_empty()
         && value.len() <= 9
@@ -26,10 +33,10 @@ fn plain_line(line: &[u8]) -> bool {
         let Some(index) = definition.iter().position(|&byte| byte == b'(') else {
             return false;
         };
+        let body = &definition[index..];
         return plain_name(&definition[..index])
-            && definition[index..]
-                .strip_prefix(b"(): return ")
-                .is_some_and(plain_integer);
+            && (body == b"(): pass"
+                || body.strip_prefix(b"(): return ").is_some_and(plain_integer));
     }
     if let Some(definition) = line.strip_prefix(b"class ") {
         return definition.strip_suffix(b": pass").is_some_and(plain_name);
@@ -37,7 +44,8 @@ fn plain_line(line: &[u8]) -> bool {
     let Some(index) = line.iter().position(|&byte| byte == b'=') else {
         return false;
     };
-    plain_name(line[..index].trim_ascii_end())
+    let name = line[..index].trim_ascii_end();
+    (plain_name(name) || plain_constant(name))
         && plain_integer(line[index + 1..].trim_ascii_start())
 }
 
@@ -77,7 +85,7 @@ mod tests {
     }
 
     #[test]
-    fn recognizes_blank_lines_comments_pass_and_assignments() {
+    fn recognizes_plain_statements_and_definitions() {
         for source in [
             " ",
             "\t",
@@ -91,14 +99,6 @@ mod tests {
             "__=123456789",
             "_Ab9_\t= \t42\t",
             "pass\n_a = 10\n\n# done\n",
-        ] {
-            assert_eq!(recognize(source.as_bytes()), 1, "{source:?}");
-        }
-    }
-
-    #[test]
-    fn recognizes_single_line_definitions() {
-        for source in [
             "def _a(): return 0",
             "def _1(): return 999999999",
             "def _Ab9_(): return 42 \t# ok",
@@ -106,13 +106,15 @@ mod tests {
             "class _1: pass\t",
             "class __: pass# import os",
             "def _a(): return 1\nclass _B9_: pass\n_a=2\npass\n",
+            "A=0\nZ9_=999999999\nA_9\t= \t42 \t# ok",
+            "def _a(): pass\ndef _1(): pass# ok\ndef __(): pass\t",
         ] {
             assert_eq!(recognize(source.as_bytes()), 1, "{source:?}");
         }
     }
 
     #[test]
-    fn rejects_near_miss_definitions() {
+    fn rejects_other_statements_and_near_misses() {
         for source in [
             " def _a(): return 1",
             "\tclass _a: pass",
@@ -150,14 +152,6 @@ mod tests {
             "class _a(): pass",
             "class _a: pass; import os",
             "class _a: pass\0",
-        ] {
-            assert_eq!(recognize(source.as_bytes()), 0, "{source:?}");
-        }
-    }
-
-    #[test]
-    fn rejects_indentation_imports_and_other_statements() {
-        for source in [
             " pass",
             "\tpass",
             " _a=0",
@@ -168,14 +162,6 @@ mod tests {
             "print(1)",
             "_a=1\nimport os",
             "_a=1\n import os",
-        ] {
-            assert_eq!(recognize(source.as_bytes()), 0, "{source:?}");
-        }
-    }
-
-    #[test]
-    fn rejects_malformed_identifiers_operators_and_values() {
-        for source in [
             "_",
             "_ = 0",
             "a=1",
@@ -195,22 +181,32 @@ mod tests {
             "_a=1; pass",
             "_a='1'",
             "_a=0x10",
+            "A_a=1",
+            "A=01",
+            "A=1000000000",
+            " A=1",
+            "A=1; import os",
+            "A=other()",
+            "1A=1",
+            "def a(): pass",
+            "def _(): pass",
+            "def _a(x): pass",
+            "def _a():pass",
+            "def _a():  pass",
+            "def _a(): pass; import os",
+            "def _a(): pass extra",
         ] {
             assert_eq!(recognize(source.as_bytes()), 0, "{source:?}");
         }
     }
 
     #[test]
-    fn enforces_decimal_boundaries_and_comment_removal() {
+    fn enforces_boundaries_comments_and_byte_validation() {
         assert_eq!(recognize(b"_a=999999999"), 1);
         assert_eq!(recognize(b"_a=1000000000"), 0);
         assert_eq!(recognize(b"_a=0# anything = import os"), 1);
         assert_eq!(recognize(b"_a=# missing value"), 0);
         assert_eq!(recognize(b"pa#ss"), 0);
-    }
-
-    #[test]
-    fn validates_every_byte_even_inside_comments() {
         for byte in 0_u8..=255 {
             let bytes = [b'#', byte];
             let allowed = matches!(byte, 9 | 10 | 32..=126);
@@ -218,10 +214,6 @@ mod tests {
         }
         assert_eq!(recognize(b"pass\r\n"), 0);
         assert_eq!(recognize("_é=1".as_bytes()), 0);
-    }
-
-    #[test]
-    fn handles_minimum_and_maximum_lengths() {
         assert_eq!(recognize(b""), -1);
         assert_eq!(recognize(b" "), 1);
         assert_eq!(recognize(b"_"), 0);
@@ -232,10 +224,6 @@ mod tests {
         bytes[81919] = b'#';
         bytes.push(b'#');
         assert_eq!(recognize(&bytes), -1);
-    }
-
-    #[test]
-    fn rejects_invalid_lengths_and_null() {
         for n in [i64::MIN, -1, 0, 81921, i64::MAX] {
             // SAFETY: Invalid lengths are rejected before accessing storage.
             let result = unsafe { ccc_py_plain(b"pass".as_ptr(), n) };

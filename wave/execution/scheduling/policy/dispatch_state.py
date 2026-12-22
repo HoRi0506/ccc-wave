@@ -27,14 +27,4 @@ def decision(phase, flags, retry):
             return result
         if result is not None:
             _LOG.debug('native dispatch state returned an invalid action')
-    if phase == 1:
-        return 2 if flags & 2 else 3 if flags & 1 else 0
-    if flags & 1:
-        return 3
-    if flags & 2:
-        return 2
-    if flags & 4:
-        return 1
-    if flags & 8:
-        return 4 if retry else 1
-    return 0
+    return dispatch_rules.decode_state(dispatch_rules._EXPECTED, phase, flags, retry)

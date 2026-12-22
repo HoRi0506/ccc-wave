@@ -6,6 +6,9 @@ import graph_policy
 
 
 _UNSAFE_CALLS = frozenset(("__import__", "import_module", "exec", "eval"))
+# Exact types that cannot lead to an import or call, plus common scalar fields.
+_TERMINAL = frozenset((ast.Name, ast.Constant, ast.Load, ast.Store, ast.Del,
+                       str, int, type(None)))
 
 
 def imports(source, *, qualified=False):
@@ -18,50 +21,38 @@ def imports(source, *, qualified=False):
         return None
 
     modules = set()
-    # ast.parse builds exact node types, so identity checks are sufficient.
-    base, name, constant = ast.AST, ast.Name, ast.Constant
-    attribute, call = ast.Attribute, ast.Call
+    base, call, terminal = ast.AST, ast.Call, _TERMINAL
     import_node, import_from = ast.Import, ast.ImportFrom
-    # Appending while iterating visits nodes in the breadth-first ast.walk order.
+    # Appending while iterating visits the remaining nodes breadth-first.
     nodes = [tree]
     push = nodes.append
     for node in nodes:
         kind = type(node)
-        # Names hold only a context child and constants hold no nodes at all.
-        if kind is name or kind is constant:
-            continue
-        if kind is import_node:
-            for alias in node.names:
-                modules.add(alias.name.split(".", 1)[0])
-                if qualified:
-                    modules.add(alias.name)
-            continue
-        if kind is import_from:
-            if node.level or any(alias.name == "*" for alias in node.names):
-                return None
-            if node.module is None:
-                return None
-            modules.add(node.module.split(".", 1)[0])
+        if kind is import_node or kind is import_from:
+            names = [alias.name for alias in node.names]
+            if kind is import_from:
+                module = node.module
+                if node.level or module is None or "*" in names:
+                    return None
+                names = [module, *(f"{module}.{name}" for name in names)] if qualified else [module]
+            modules.update(name.split(".", 1)[0] for name in names)
             if qualified:
-                modules.add(node.module)
-                modules.update(node.module+'.'+a.name for a in node.names)
+                modules.update(names)
             continue
         if kind is call:
             function = node.func
-            function_kind = type(function)
-            if function_kind is name:
-                if function.id in _UNSAFE_CALLS:
-                    return None
-            elif function_kind is attribute and function.attr in _UNSAFE_CALLS:
+            called = function.id if type(function) is ast.Name else getattr(function, "attr", None)
+            if called in _UNSAFE_CALLS:
                 return None
 
         for field in node._fields:
             value = getattr(node, field, None)
-            if isinstance(value, list):
+            value_kind = type(value)
+            if value_kind is list:
                 for child in value:
-                    if isinstance(child, base):
+                    if type(child) not in terminal and isinstance(child, base):
                         push(child)
-            elif isinstance(value, base):
+            elif value_kind not in terminal and isinstance(value, base):
                 push(value)
 
     return sorted(modules)

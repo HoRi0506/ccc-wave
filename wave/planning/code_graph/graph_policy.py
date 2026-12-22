@@ -7,14 +7,12 @@ import struct
 # Alternatives have distinct tokens and no nested unbounded repetitions.
 # Matching one LF-delimited line at a time stops at the first nonmatch without
 # splitting, encoding or checking ASCII across an obviously ineligible file.
+_PLAIN_INTEGER = r"(?:0|[1-9][0-9]{0,8})"
 _PLAIN_LINE = re.compile(
-    r"(?:[ \t]*(?:#[\t -~]*)?"
-    r"|pass[ \t]*(?:#[\t -~]*)?"
-    r"|_[a-zA-Z0-9_]+[ \t]*=[ \t]*(?:0|[1-9][0-9]{0,8})"
-    r"[ \t]*(?:#[\t -~]*)?"
-    r"|def _[a-zA-Z0-9_]+\(\): return (?:0|[1-9][0-9]{0,8})"
-    r"[ \t]*(?:#[\t -~]*)?"
-    r"|class _[a-zA-Z0-9_]+: pass[ \t]*(?:#[\t -~]*)?)(?:\n|\Z)"
+    r"(?:pass"
+    rf"|(?:_[a-zA-Z0-9_]+|[A-Z][A-Z0-9_]*)[ \t]*=[ \t]*{_PLAIN_INTEGER}"
+    rf"|def _[a-zA-Z0-9_]+\(\): (?:pass|return {_PLAIN_INTEGER})"
+    r"|class _[a-zA-Z0-9_]+: pass)?[ \t]*(?:#[\t -~]*)?(?:\n|\Z)"
 )
 
 

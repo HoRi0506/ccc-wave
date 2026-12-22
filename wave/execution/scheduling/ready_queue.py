@@ -189,9 +189,10 @@ def _run_ready(deps, accepted, worker, cancel, capacity, slot):
     terminal_stopped = not has_error and (stopped or bool(cancel.is_set()))
     unresolved = (not has_error and not terminal_stopped
                   and any(lane not in results for lane in deps))
-    expected = 3 if has_error else 2 if terminal_stopped else 1 if unresolved else 0
     action = dispatch_rules.terminal(int(has_error), int(terminal_stopped), int(unresolved))
     if action is None:
+        expected = dispatch_rules.decode_terminal(
+            dispatch_rules._EXPECTED, int(has_error), int(terminal_stopped), int(unresolved))
         action = _native_action("ccc_end", expected, int(has_error),
                                 int(terminal_stopped), int(unresolved))
     if action == 3:

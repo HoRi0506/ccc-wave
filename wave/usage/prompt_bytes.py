@@ -35,13 +35,32 @@ def prompt_bytes(contract, data, *, final_lane=None, review_provider=None, worke
         body['assignment'] = assignment
     if isinstance(body.get('task'), dict):
         body['task'] = ordered(body['task'], (), ('reviewed_inputs',))
+    size = _size
+    if (final_lane is None and review_provider in ('codex', 'claude')
+            and 'tasks' not in body
+            and all(isinstance(body.get(key), dict)
+                    for key in ('task', 'originals', 'candidate', 'assignment'))
+            and 'sha256' in body['assignment']):
+        # These private mappings are not mutated by the remaining transforms.
+        # Compaction and reordering can replace them; distinct dicts size afresh.
+        reusable = (body['task'], body['originals'])
+        cached_sizes = {}
+
+        def size(value):
+            if value is reusable[0] or value is reusable[1]:
+                key = id(value)
+                if key not in cached_sizes:
+                    cached_sizes[key] = _size(value)
+                return cached_sizes[key]
+            return _size(value)
+
     # A sibling lane can change the plan hash even when this task is unchanged.
     # For substantial task packets, put that moving boundary after the reusable
     # task and sources. The trusted contract still precedes all input.
     if (isinstance(body.get('assignment'), dict) and 'sha256' in body['assignment']
             and isinstance(body.get('task'), dict) and 'tasks' not in body
             and ('sources' in body or 'originals' in body)
-            and _size(body['task']) + _size(body.get('sources', body.get('originals'))) >= 4096):
+            and size(body['task']) + size(body.get('sources', body.get('originals'))) >= 4096):
         body = ordered(body, ('verification', 'roles', 'sources', 'originals', 'task',
                               'assignment'), ('candidate', 'files', 'previous', 'findings',
                                               'test_report', 'plan_digest'))
@@ -66,7 +85,7 @@ def prompt_bytes(contract, data, *, final_lane=None, review_provider=None, worke
     if (review_provider == 'claude' and final_lane is None and
             {'task', 'candidate', 'originals'} <= body.keys()):
         from peer_context import reduce_review
-        body, contract = reduce_review(body, contract, _size)
+        body, contract = reduce_review(body, contract, size)
     # All final reviewers see the same merged tree. Keep lane-specific
     # metadata after that tree; each still receives their own assignment.
     if {'originals', 'tasks', 'files', 'checks'} <= body.keys():
@@ -113,18 +132,18 @@ def prompt_bytes(contract, data, *, final_lane=None, review_provider=None, worke
     if (review_provider in ('codex', 'claude') and final_lane is None and
             {'task', 'candidate', 'originals'} <= body.keys()):
         from peer_context import reduce_candidate
-        envelope = reduce_candidate(envelope, _size)
+        envelope = reduce_candidate(envelope, size)
     # Order last so compaction decisions and their references stay unchanged.
     if review_provider in ('codex', 'claude') and final_lane is None:
         from stable_context import review_input
-        envelope = dict(envelope, input=review_input(envelope['input'], _size))
+        envelope = dict(envelope, input=review_input(envelope['input'], size))
     # Assignment hashes and scope keys vary per call. Keep them behind reusable input.
     from transport_order import assignment_last, small_review_order
     envelope = dict(envelope, input=assignment_last(
-        envelope['input'], _size, final_lane=final_lane, review_provider=review_provider))
+        envelope['input'], size, final_lane=final_lane, review_provider=review_provider))
     # Small reviews also keep the assignment ahead of retry evidence.
     envelope = dict(envelope, input=small_review_order(
-        envelope['input'], _size, originals=data.get('originals'),
+        envelope['input'], size, originals=data.get('originals'),
         final_lane=final_lane, review_provider=review_provider))
     return json.dumps(envelope, separators=(',', ':'), ensure_ascii=False,
                       allow_nan=False).encode()

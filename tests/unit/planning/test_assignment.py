@@ -63,6 +63,35 @@ class AssignmentTests(unittest.TestCase):
                 draft(self.plan)
             self.assertEqual(public_briefs({'source':self.plan}),[None,None])
 
+    def test_order_dependency_errors_keep_exact_evidence_error(self):
+        from assignment import order
+        from research import EvidenceError
+        graphs = [
+            [dict(id='a',depends_on=['b']),dict(id='b',depends_on=['a'])],
+            [dict(id='a',depends_on=['missing'])],
+            [dict(id='a'),dict(id='b',depends_on=['a','missing'])],
+            [dict(id='a',depends_on=['b','missing']),
+             dict(id='b',depends_on=['a'])],
+        ]
+        with patch('native_metrics.call',return_value=None):
+            for tasks in graphs:
+                with self.subTest(tasks=tasks):
+                    with self.assertRaises(EvidenceError) as error:
+                        order(tasks)
+                    self.assertIs(type(error.exception),EvidenceError)
+                    self.assertEqual(str(error.exception),'cycle or unknown dependency')
+
+    def test_order_eight_lane_chain_uses_one_native_stage_plan(self):
+        from assignment import order
+        tasks = [
+            dict(id='lane'+str(i),
+                 depends_on=['lane'+str(i-1)] if i else [])
+            for i in range(8)
+        ]
+        with patch('native_metrics.call',return_value=0x87654321) as native:
+            self.assertEqual(order(tasks),[[task['id']] for task in tasks])
+        native.assert_called_once_with('ccc_stage_plan',8,0x04020100,0x40201008)
+
     def test_graph(self):
         self.left['depends_on'] = ['cases']
         self.assertEqual(draft(self.plan)['table']['groups'],[['cases'],['logic']])

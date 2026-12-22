@@ -14,19 +14,13 @@ ALLOWED_GROUPS = ([[1, 2]], [[1], [2]], [[2], [1]])
 ROW_TYPES = (str, int, int, str, str, str)
 
 
-def _exact_int(value):
-    return type(value) is int
-
-
 def _valid_groups(groups):
     if type(groups) is not list:
         return False
     for level in groups:
-        if type(level) is not list:
+        if type(level) is not list or any(type(item) is not int for item in level):
             return False
-        if not all(_exact_int(item) for item in level):
-            return False
-    return any(groups == allowed for allowed in ALLOWED_GROUPS)
+    return groups in ALLOWED_GROUPS
 
 
 def _valid_row(row):
@@ -35,21 +29,21 @@ def _valid_row(row):
     return all(type(value) is kind for value, kind in zip(row, ROW_TYPES))
 
 
-def _verified_review(row):
-    return row[0] == "review" and row[3] == "verified"
+def _has_verified_review(lane_rows):
+    return any(row[0] == "review" and row[3] == "verified" for row in lane_rows)
 
 
 def _approved_attempt(lane_rows):
     from approved_attempt import approved_turn
-    return approved_turn([[r[0],r[2],r[3]] for r in lane_rows])
+    return approved_turn([[row[0], row[2], row[3]] for row in lane_rows])
 
 
 def _denied(lane_rows):
-    if not any(row[0] == "work" for row in lane_rows):
-        return False
-    if any(_verified_review(row) for row in lane_rows):
-        return False
-    return lane_rows[-1][3] in FAILED_STATUSES
+    return (
+        any(row[0] == "work" for row in lane_rows)
+        and not _has_verified_review(lane_rows)
+        and lane_rows[-1][3] in FAILED_STATUSES
+    )
 
 
 def _partition(rows):
@@ -58,14 +52,12 @@ def _partition(rows):
     for row in rows:
         if not _valid_row(row):
             return None
-        stage = row[0]
+        stage, lane, turn = row[:3]
         if stage not in TRACKED:
             continue
-        if stage in BLOCKING:
+        if stage in BLOCKING or lane not in LANES or turn not in TURNS:
             return None
-        if row[1] not in LANES or row[2] not in TURNS:
-            return None
-        by_lane[row[1]].append(row)
+        by_lane[lane].append(row)
     return by_lane
 
 
@@ -78,12 +70,10 @@ def _native_choice(lane, first_mask, pending, denied, expected):
     try:
         import native_metrics
         result = native_metrics.call(
-            "ccc_reuse_lane", lane, first_mask, int(bool(pending)), int(denied))
+            "ccc_reuse_lane", lane, first_mask, int(pending), int(denied))
     except Exception:
         return expected
-    if type(result) is int and result == expected:
-        return result
-    return expected
+    return result if type(result) is int and result == expected else expected
 
 
 def select_lane(rows, groups, *, interrupted=False):
@@ -92,18 +82,19 @@ def select_lane(rows, groups, *, interrupted=False):
     by_lane = _partition(rows)
     if by_lane is None:
         return None
-    approved = [
-        lane for lane in LANES
-        if any(_verified_review(row) for row in by_lane[lane])
-    ]
+    approved = [lane for lane in LANES if _has_verified_review(by_lane[lane])]
     if len(approved) != 1:
         return None
     lane = approved[0]
-    other = LANES[1] if lane == LANES[0] else LANES[0]
     if _approved_attempt(by_lane[lane]) is None:
         return None
+    other = sum(LANES) - lane
     waiting = by_lane[other]
-    pending = (interrupted and len(waiting)==1 and waiting[0][:4]==['work',other,0,'pending'])
+    pending = (
+        interrupted
+        and len(waiting) == 1
+        and waiting[0][:4] == ["work", other, 0, "pending"]
+    )
     if type(interrupted) is not bool:
         # Truth tests may have side effects: keep the short-circuit order as is.
         if not pending and not _denied(waiting):
@@ -111,7 +102,8 @@ def select_lane(rows, groups, *, interrupted=False):
         if len(groups) > 1 and lane not in groups[0]:
             return None
         return lane
-    denied = False if pending else _denied(waiting)
+    denied = not pending and _denied(waiting)
+    # Derive membership from the mask so Python and native judge the same value.
     first_mask = sum(1 << (item - 1) for item in groups[0])
     in_first = first_mask & (1 << (lane - 1)) != 0
     expected = lane if (pending or denied) and in_first else 0

@@ -8,6 +8,13 @@ enum LaneState {
 
 /// Classifies one 16-bit lane of low-nibble-first events, or `None` if malformed.
 fn classify_lane(lane: u32) -> Option<LaneState> {
+    // Exact common words; pending and approved histories exist only here.
+    match lane {
+        0x7 => return Some(LaneState::Pending),
+        0x21 | 0x5431 | 0x546 => return Some(LaneState::Approved),
+        0x6 | 0x8..=0xA => return Some(LaneState::Failed),
+        _ => {}
+    }
     let events = [0, 4, 8, 12].map(|shift| (lane >> shift) & 0xF);
     let len = events.iter().position(|&event| event == 0).unwrap_or(4);
     let (used, padding) = events.split_at(len);
@@ -15,16 +22,10 @@ fn classify_lane(lane: u32) -> Option<LaneState> {
         return None;
     }
     let (&first, &last) = (used.first()?, used.last()?);
-    match used {
-        [7] => Some(LaneState::Pending),
-        [1, 2] | [1, 3, 4, 5] | [6, 4, 5] => Some(LaneState::Approved),
-        _ => {
-            let starts_with_work = matches!(first, 1 | 4 | 6..=10);
-            let ends_in_failure = matches!(last, 3 | 6 | 8..=10);
-            let verified_review = used.iter().any(|&event| event == 2 || event == 5);
-            (starts_with_work && ends_in_failure && !verified_review).then_some(LaneState::Failed)
-        }
-    }
+    let starts_with_work = matches!(first, 1 | 4 | 6..=10);
+    let ends_in_failure = matches!(last, 3 | 6 | 8..=10);
+    let verified_review = used.iter().any(|&event| event == 2 || event == 5);
+    (starts_with_work && ends_in_failure && !verified_review).then_some(LaneState::Failed)
 }
 
 /// Returns `approved | (failed << 8)` for `n` lanes, or -1 for any invalid input.

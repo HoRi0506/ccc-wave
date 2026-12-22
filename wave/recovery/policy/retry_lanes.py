@@ -19,12 +19,13 @@ _EVENTS = {
     ('work', 0, 'anchor'): 9,
     ('work', 1, 'anchor'): 10,
 }
+_PENDING = [['work', 0, 'pending']]
 _APPROVED = (
-    (('work', 0, 'verified'), ('review', 0, 'verified')),
-    (('work', 0, 'verified'), ('review', 0, 'revise'),
-     ('work', 1, 'verified'), ('review', 1, 'verified')),
-    (('work', 0, 'failed'), ('work', 1, 'verified'),
-     ('review', 1, 'verified')),
+    [['work', 0, 'verified'], ['review', 0, 'verified']],
+    [['work', 0, 'verified'], ['review', 0, 'revise'],
+     ['work', 1, 'verified'], ['review', 1, 'verified']],
+    [['work', 0, 'failed'], ['work', 1, 'verified'],
+     ['review', 1, 'verified']],
 )
 
 
@@ -32,7 +33,7 @@ def classify(states, count):
     """Return checked (approved, failed) sets, or None without changing inputs.
 
     Only plain observations enter the encoder. The expected complete result is
-    independently derived from history comparisons, not from encoded events.
+    independently derived from the original steps, not from encoded events.
     """
     if type(count) is not int or not 3 <= count <= 8:
         return None
@@ -48,7 +49,6 @@ def classify(states, count):
         steps = states[lane]
         if type(steps) is not list or not 1 <= len(steps) <= 4:
             return None
-        history = []
         packed = 0
         for position, step in enumerate(steps):
             if type(step) is not list or len(step) != 3:
@@ -56,23 +56,19 @@ def classify(states, count):
             stage, turn, status = step
             if type(stage) is not str or type(turn) is not int or type(status) is not str:
                 return None
-            observation = (stage, turn, status)
-            code = _EVENTS.get(observation)
+            code = _EVENTS.get((stage, turn, status))
             if code is None:
                 return None
-            history.append(observation)
             packed |= code << (4 * position)
         bit = 1 << (lane - 1)
-        if history == [('work', 0, 'pending')]:
-            pass
-        elif tuple(history) in _APPROVED:
+        if steps in _APPROVED:
             approved |= bit
-        elif (history[0][0] == 'work'
-              and history[-1][2] in ('revise', 'anchor', 'failed')
+        elif (steps[0][0] == 'work'
+              and steps[-1][2] in ('revise', 'anchor', 'failed')
               and not any(stage == 'review' and status == 'verified'
-                          for stage, _, status in history)):
+                          for stage, _, status in steps)):
             failed |= bit
-        else:
+        elif steps != _PENDING:
             return None
         words[(lane - 1) // 2] |= packed << (16 * ((lane - 1) % 2))
     expected = approved | (failed << 8)

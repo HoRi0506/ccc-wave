@@ -86,6 +86,9 @@ def _stage_levels(ids, rows, packed=None):
     plan = _native('ccc_stage_plan', len(rows), lo, hi)
     if plan is None or not 0 <= plan < (1 << (4 * len(rows))):
         return None
+    if rows and not any(rows):
+        expected = ((1 << (4 * len(rows))) - 1) // 15
+        return [list(ids)] if plan == expected else None
     depths = [(plan >> (4 * i)) & 0xf for i in range(len(rows))]
     for depth, row in zip(depths, rows):
         # The recurrence also excludes zero depths, cycles and depths above n.
@@ -113,13 +116,8 @@ def _ready_mask(rows, done, packed=None):
     return mask if mask == expected else None
 
 
-def _levels(ids, deps):
-    rows = _ready_rows(ids, deps)
-    packed = pack_rows(rows) if rows is not None else None
-    if rows is not None:
-        planned = _stage_levels(ids, rows, packed)
-        if planned is not None:
-            return planned
+def _fallback_levels(ids, deps, rows=None, packed=None):
+    """Group validated IDs and dependencies without repeating input validation."""
     done = set()
     levels = []
     while len(done) < len(ids):
@@ -139,6 +137,16 @@ def _levels(ids, deps):
         levels.append(ready)
         done.update(ready)
     return levels
+
+
+def _levels(ids, deps):
+    rows = _ready_rows(ids, deps)
+    packed = pack_rows(rows) if rows is not None else None
+    if rows is not None:
+        planned = _stage_levels(ids, rows, packed)
+        if planned is not None:
+            return planned
+    return _fallback_levels(ids, deps, rows, packed)
 
 
 def _validate_groups(groups, levels):

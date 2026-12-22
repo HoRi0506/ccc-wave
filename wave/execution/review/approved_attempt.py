@@ -5,26 +5,6 @@ try:
 except Exception:  # optional accelerator; Python remains authoritative
     _native_call = None
 
-_PATTERNS = (
-    (
-        (("work", 0, "verified"), ("review", 0, "verified")),
-        0,
-    ),
-    (
-        (
-            ("work", 0, "verified"),
-            ("review", 0, "revise"),
-            ("work", 1, "verified"),
-            ("review", 1, "verified"),
-        ),
-        1,
-    ),
-    (
-        (("work", 0, "failed"), ("work", 1, "verified"), ("review", 1, "verified")),
-        1,
-    ),
-)
-
 _EVENT_CODES = {
     ("work", 0, "verified"): 1,
     ("review", 0, "verified"): 2,
@@ -33,66 +13,47 @@ _EVENT_CODES = {
     ("review", 1, "verified"): 5,
     ("work", 0, "failed"): 6,
 }
-_NATIVE_SLOTS = 4
-_NATIVE_TURNS = {0: None, 1: 0, 2: 1}
-_MISSING = object()
+_SLOTS = 4
+# Zero-padded event codes of every approved history -> ccc_turn result.
+# The result is the approved turn + 1; 0 means the history is not approved.
+_CERTIFICATES = {
+    (1, 2, 0, 0): 1,
+    (1, 3, 4, 5): 2,
+    (6, 4, 5, 0): 2,
+}
 
 
-def _normalize(rows):
-    """Return rows as a tuple of tuples, or None if any type is not exact."""
-    if type(rows) is not list:
-        return None
-    out = []
-    for row in rows:
-        if type(row) is not list or len(row) != 3:
-            return None
-        stage, turn, status = row[0], row[1], row[2]
-        if type(stage) is not str or type(turn) is not int or type(status) is not str:
-            return None
-        out.append((stage, turn, status))
-    return tuple(out)
-
-
-def _encode(normalized):
-    """Return right-zero-padded event codes, or None when not encodable.
+def _encode(rows):
+    """Return zero-padded event codes, or None for any inexact or unknown row.
 
     Unknown events and extra rows are never encoded, so they can never alias
     padding (0) or be truncated before reaching the native code.
     """
-    if not 1 <= len(normalized) <= _NATIVE_SLOTS:
+    if type(rows) is not list or not 1 <= len(rows) <= _SLOTS:
         return None
     codes = []
-    for row in normalized:
-        code = _EVENT_CODES.get(row)
+    for row in rows:
+        if type(row) is not list or len(row) != 3:
+            return None
+        if type(row[0]) is not str or type(row[1]) is not int or type(row[2]) is not str:
+            return None
+        code = _EVENT_CODES.get(tuple(row))
         if code is None:
             return None
         codes.append(code)
-    codes.extend([0] * (_NATIVE_SLOTS - len(codes)))
-    return codes
+    return tuple(codes + [0] * (_SLOTS - len(codes)))
 
 
-def _native_turn(normalized):
-    """Ask the optional native helper; return _MISSING on any doubt."""
+def _decide(codes):
+    """Return the native result if it matches the certificate, else the latter."""
+    expected = _CERTIFICATES.get(codes, 0)
     if _native_call is None:
-        return _MISSING
-    codes = _encode(normalized)
-    if codes is None:
-        return _MISSING
+        return expected
     try:
         result = _native_call("ccc_turn", *codes)
-    except Exception:
-        return _MISSING
-    if type(result) is not int or result not in _NATIVE_TURNS:
-        return _MISSING
-    return _NATIVE_TURNS[result]
-
-
-def _python_turn(normalized):
-    """Original exact pattern match over normalized rows."""
-    for pattern, turn in _PATTERNS:
-        if normalized == pattern:
-            return turn
-    return None
+    except Exception:  # the helper is optional; the certificate decides
+        return expected
+    return result if type(result) is int and result == expected else expected
 
 
 def approved_turn(rows):
@@ -100,14 +61,10 @@ def approved_turn(rows):
 
     rows must be a built-in list of built-in lists [stage, turn, status] with
     exact str, int (not bool) and str types. The input is never mutated.
-    A native answer is only used when it matches the original Python rules;
-    otherwise the original Python result is returned (fail closed).
+    A native answer can never change the certificate decision (fail closed).
     """
-    normalized = _normalize(rows)
-    if normalized is None:
+    codes = _encode(rows)
+    if codes is None:
         return None
-    native = _native_turn(normalized)
-    expected = _python_turn(normalized)
-    if native is not _MISSING and native == expected:
-        return native
-    return expected
+    decision = _decide(codes)
+    return decision - 1 if decision else None

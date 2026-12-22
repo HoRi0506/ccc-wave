@@ -34,7 +34,7 @@ pub extern "C" fn ccc_dispatch_state(phase: i64, flags: i64, retry: i64) -> i64 
     }
 }
 
-fn submit_gate(flags: i64, retry: i64) -> i64 {
+const fn submit_gate(flags: i64, retry: i64) -> i64 {
     if flags & CANCEL != 0 {
         STOP
     } else if flags & FAILED != 0 {
@@ -48,7 +48,7 @@ fn submit_gate(flags: i64, retry: i64) -> i64 {
     }
 }
 
-fn blocked_checkpoint(flags: i64) -> i64 {
+const fn blocked_checkpoint(flags: i64) -> i64 {
     if flags & DONE != 0 {
         COLLECT
     } else if flags & CANCEL != 0 {

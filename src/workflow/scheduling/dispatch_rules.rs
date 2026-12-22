@@ -1,8 +1,10 @@
+#[cfg(test)]
 use super::ccc_dispatch_state;
 
 const RETRY_SHIFT: i64 = 32;
 const CHECKPOINT_SHIFT: i64 = 35;
 const END_SHIFT: i64 = 43;
+const DISPATCH_FIELDS: i64 = dispatch_fields();
 
 /// Return every dispatch and end decision packed into one non-negative integer.
 ///
@@ -12,13 +14,27 @@ const END_SHIFT: i64 = 43;
 /// Bits 35..=42 hold four two-bit blocked checkpoint results, by flags.
 /// Bits 43..=58 hold eight two-bit `ccc_end` results, indexed by
 /// `error + 2 * stopped + 4 * unresolved`. Higher bits are zero.
+/// ABI 111 packs to 0x076F6564EDEDEDEC, with end field 0xEDEC.
 #[unsafe(no_mangle)]
 pub extern "C" fn ccc_dispatch_rules() -> i64 {
-    let submit = pack_pairs(16, |flags| ccc_dispatch_state(0, flags, 0));
-    let retry = ccc_dispatch_state(0, 8, 1);
-    let checkpoint = pack_pairs(4, |flags| ccc_dispatch_state(1, flags, 0));
     let end = pack_pairs(8, end_rule);
-    submit | (retry << RETRY_SHIFT) | (checkpoint << CHECKPOINT_SHIFT) | (end << END_SHIFT)
+    DISPATCH_FIELDS | (end << END_SHIFT)
+}
+
+const fn dispatch_fields() -> i64 {
+    let mut bits = 0;
+    let mut flags = 0;
+    while flags < 16 {
+        bits |= super::submit_gate(flags, 0) << (2 * flags);
+        flags += 1;
+    }
+    bits |= super::submit_gate(8, 1) << RETRY_SHIFT;
+    flags = 0;
+    while flags < 4 {
+        bits |= super::blocked_checkpoint(flags) << (CHECKPOINT_SHIFT + 2 * flags);
+        flags += 1;
+    }
+    bits
 }
 
 /// Pack `count` results low first; `rule` must return 0..=3 for every index.
