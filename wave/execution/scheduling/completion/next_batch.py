@@ -1,5 +1,6 @@
 """Validate fused successful settlement and cache one subsequent dispatch pair."""
 from dispatch_batch import _decode_pair, _native_pair, _plain
+from lane_encoding import _MAX_NATIVE_LANES, _lane_mask
 
 
 class NextBatch:
@@ -61,14 +62,15 @@ class NextBatch:
                for state in (self._running, self._deps, self._results)):
             return None
         lanes = list(self._running.values())
-        limit = 8 if prior is None else prior[0]
-        if (not 1 <= len(lanes) <= 2
-                or any(type(lane) is not int or not 1 <= lane <= limit for lane in lanes)
-                or len(set(lanes)) != len(lanes)):
+        if not 1 <= len(lanes) <= 2:
+            return None
+        busy = _lane_mask(lanes, _MAX_NATIVE_LANES if prior is None else prior[0])
+        # One bit per running future proves the lanes distinct.
+        if busy is None or bin(busy).count("1") != len(lanes):
             return None
         if prior is None:
             return self._encode(self._deps, self._results, set(lanes))
-        return prior + (sum(1 << (lane - 1) for lane in lanes),)
+        return prior + (busy,)
 
     def _settle(self, finished):
         # Consume the prior: its done mask is outdated once this call returns.

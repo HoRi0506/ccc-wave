@@ -171,13 +171,18 @@ def _has_failure(running):
                for future in running)
 
 
+def _interruption(running, cancel):
+    """Probe cancellation, then failure only if not cancelled; 0 means open."""
+    flags = 1 if cancel.is_set() else 2 if _has_failure(running) else 0
+    return dispatch_rules.decision(0, flags, 0)
+
+
 def gate(running, cancel, capacity, slot, stack):
     """Decide whether one ready lane may start; stack owns granted slots."""
     state = getattr(_scheduler, 'state', None)
     if state is not None:
         state['blocked'] = None
-    flags = 1 if cancel.is_set() else 2 if _has_failure(running) else 0
-    action = dispatch_rules.decision(0, flags, 0)
+    action = _interruption(running, cancel)
     if action:
         return _GATES[action]
     if running and capacity is not None and capacity() == 1:
@@ -196,5 +201,5 @@ def gate(running, cancel, capacity, slot, stack):
             state['retried'].add(future)
             return gate(running, cancel, capacity, slot, stack)
         return _GATES[action]
-    flags = 1 if cancel.is_set() else 2 if _has_failure(running) else 0
-    return _GATES[dispatch_rules.decision(0, flags, 0)]
+    # The resource probes may take time: check again before granting the start.
+    return _GATES[_interruption(running, cancel)]

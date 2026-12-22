@@ -3,6 +3,9 @@
 import sys
 from uuid import UUID
 
+_REVIEW_ROLE = {'provider': 'codex', 'model': 'gpt-6.1-sol',
+                'role': 'review', 'effort': 'xhigh'}
+
 
 def _canonical_uuid(value):
     if not isinstance(value, str):
@@ -33,6 +36,21 @@ def invoke(bundle, role, prompt, stopped, cwd, parent=None):
         raise ValueError('Role must be work')
     if not isinstance(effort, str) or effort not in ('medium', 'high', 'xhigh'):
         raise ValueError('Effort must be medium, high, or xhigh')
+    return _run(api, bundle, role, prompt, stopped, cwd, parent)
+
+
+def invoke_review(bundle, role, prompt, stopped, cwd, parent=None):
+    """Narrow review entry: only the exact Codex reviewer role."""
+    import cgo_peer as api
+
+    if any(role.get(name) != value for name, value in _REVIEW_ROLE.items()):
+        raise ValueError('Unsupported Codex review role')
+    return _run(api, bundle, role, prompt, stopped, cwd, parent)
+
+
+def _run(api, bundle, role, prompt, stopped, cwd, parent):
+    """Execute an already authorized role."""
+    model, effort = role['model'], role['effort']
     if not isinstance(cwd, str) or not cwd.strip():
         raise ValueError('cwd must be a nonempty string')
     if parent is not None and not _canonical_uuid(parent):

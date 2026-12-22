@@ -1,14 +1,14 @@
-use super::queue_engine::QueueState;
+use super::queue_engine::resident;
 
 /// Packs `ready mask << 8 | second << 4 | first`, or returns -1 for invalid input.
 ///
 /// Picks are 1-based, lowest ready lane first, and limited to the free slots out of two.
 #[unsafe(no_mangle)]
 pub extern "C" fn ccc_dispatch_pair(n: i64, lo: i64, hi: i64, done: i64, busy: i64) -> i64 {
-    let Some(state) = QueueState::new(n, lo, hi, done, busy) else {
+    let Some(state) = resident::resume(n, lo, hi, done, busy) else {
         return -1;
     };
-    state.dispatch_pair()
+    resident::dispatch(state)
 }
 
 #[cfg(test)]

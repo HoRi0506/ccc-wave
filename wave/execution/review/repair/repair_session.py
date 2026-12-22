@@ -9,11 +9,15 @@ import tempfile
 import threading
 import time
 import weakref
+from contextlib import suppress
 
 _LIMIT = 131072
 _TTL = 900
 _FLAGS = {"claude": "CCC_CLAUDE_REPAIR_FORK", "codex": "CCC_CODEX_REPAIR_FORK"}
+_REVIEW_FLAGS = {"claude": "CCC_CLAUDE_REVIEW_FORK",
+                 "codex": "CCC_CODEX_REVIEW_FORK"}
 _MODULES = {"claude": "repair_transport", "codex": "codex_fork"}
+_NAME = "_ccc_repair_sessions"
 _KEY = re.compile(r"[0-9a-fA-F]{64}")
 _MIN_FLAG = "CCC_CODEX_REPAIR_MIN_BYTES"
 _DECIMAL = re.compile(r"0|[1-9][0-9]{0,5}")
@@ -39,11 +43,7 @@ def _digest(value):
 
 def _minimum(provider):
     """Return the Codex minimum prompt size, 0 if unset, None if invalid."""
-    if provider != "codex":
-        return 0
-    raw = os.environ.get(_MIN_FLAG)
-    if raw is None:
-        return 0
+    raw = os.environ.get(_MIN_FLAG, "0") if provider == "codex" else "0"
     if not _DECIMAL.fullmatch(raw):
         return None
     value = int(raw)
@@ -57,19 +57,15 @@ def _valid_findings(findings):
 
 
 def _cancel(timer):
-    try:
+    with suppress(Exception):
         if timer is not None:
             timer.cancel()
-    except Exception:
-        pass
 
 
 def _cleanup(directory, timer=None):
     _cancel(timer)
-    try:
+    with suppress(Exception):
         directory.cleanup()
-    except Exception:
-        pass
 
 
 def _reference(peers):
@@ -79,13 +75,14 @@ def _reference(peers):
         return lambda: peers
 
 
-def _expire(reference, lane, state):
+def _expire(reference, lane, state, states=None):
     peers = reference()
     if peers is None:
         _cleanup(state["directory"])
         return
     with peers.lock:
-        states = getattr(peers, "_ccc_repair_sessions", None)
+        if states is None:
+            states = getattr(peers, _NAME, None)
         won = isinstance(states, dict) and states.get(lane) is state
         if won:
             states.pop(lane)
@@ -93,11 +90,11 @@ def _expire(reference, lane, state):
         _cleanup(state["directory"])
 
 
-def _states(peers):
-    states = getattr(peers, "_ccc_repair_sessions", None)
-    if states is None:
+def _states(peers, name=_NAME):
+    states = getattr(peers, name, None)
+    if not isinstance(states, dict):
         states = {}
-        peers._ccc_repair_sessions = states
+        setattr(peers, name, states)
     return states
 
 
@@ -110,12 +107,10 @@ def _delta():
 
 
 def _selected(peers, stage, role, data):
-    if peers is None or stage != "work" or not isinstance(role, dict):
-        return None
-    provider = role.get("provider")
-    if not isinstance(provider, str) or provider not in _FLAGS:
-        return None
-    if (os.environ.get(_FLAGS[provider]) != "1"
+    provider = role.get("provider") if isinstance(role, dict) else None
+    if (peers is None or stage != "work" or not isinstance(provider, str)
+            or provider not in _FLAGS
+            or os.environ.get(_FLAGS[provider]) != "1"
             or role.get("role", "work") != "work"
             or getattr(peers, "repair_answers", False) is not True
             or not getattr(peers, "assignment", None)
@@ -131,8 +126,8 @@ def _publish(peers, lane, states, pending, state):
     timer = None
     try:
         if state["reply"] is not None:
-            timer = threading.Timer(_TTL, _expire,
-                                    args=(_reference(peers), lane, state))
+            timer = threading.Timer(_TTL, _expire, args=(
+                _reference(peers), lane, state, states))
             timer.daemon = True
             state["timer"] = timer
         with peers.lock:
@@ -152,18 +147,17 @@ def _publish(peers, lane, states, pending, state):
     _cleanup(state["directory"], timer)
 
 
-def _first(peers, lane, provider, call, normal, encoded, fits, fingerprint):
-    key = _delta().initial(encoded) if fits else None
-    if not (isinstance(key, str) and _KEY.fullmatch(key)):
-        key = None
-    pending = object() if key is not None else None
+def _first(peers, lane, call, normal, encoded, key, fingerprint, invoker,
+           digest=_digest, name=_NAME):
+    valid = isinstance(key, str) and _KEY.fullmatch(key)
+    pending = object() if valid else None
     with peers.lock:
-        states = _states(peers)
+        states = _states(peers, name)
         candidate = states.pop(lane, None)
         if pending is not None:
             states[lane] = pending
     if isinstance(candidate, dict):
-        _cleanup(candidate["directory"], candidate.get("timer"))
+        _cleanup(candidate.get("directory"), candidate.get("timer"))
     if pending is None:
         return normal(*call)
 
@@ -171,8 +165,7 @@ def _first(peers, lane, provider, call, normal, encoded, fits, fingerprint):
     try:
         directory = tempfile.TemporaryDirectory()
         bundle, role, _, stopped = call
-        result = _invoker(provider)(bundle, role, encoded, stopped,
-                                    cwd=directory.name)
+        result = invoker()(bundle, role, encoded, stopped, cwd=directory.name)
         session, reply = result
     except BaseException:
         with peers.lock:
@@ -183,7 +176,7 @@ def _first(peers, lane, provider, call, normal, encoded, fits, fingerprint):
         raise
 
     _publish(peers, lane, states, pending,
-             dict(directory=directory, session=session, reply=_digest(reply),
+             dict(directory=directory, session=session, reply=digest(reply),
                   fingerprint=fingerprint, key=key,
                   created=time.monotonic()))
     return result
@@ -199,24 +192,21 @@ def _eligible(state, data, fits, fingerprint):
             and _valid_findings(data.get("findings")))
 
 
-def _repair(peers, lane, provider, call, normal, data, encoded, fits,
-            fingerprint):
+def _repair(peers, lane, call, normal, encoded, reduce, invoker, name=_NAME):
     with peers.lock:
-        state = _states(peers).pop(lane, None)
+        state = _states(peers, name).pop(lane, None)
     if not isinstance(state, dict):
         return normal(*call)
     _cancel(state.get("timer"))
     try:
-        reduced = None
-        if _eligible(state, data, fits, fingerprint):
-            reduced = _delta().reduce(encoded, state["key"], data["findings"])
+        reduced = reduce(state)
         if isinstance(reduced, bytes) and 0 < len(reduced) < len(encoded):
             bundle, role, _, stopped = call
-            return _invoker(provider)(bundle, role, reduced, stopped,
-                                      cwd=state["directory"].name,
-                                      parent=state["session"])
+            return invoker()(bundle, role, reduced, stopped,
+                             cwd=state["directory"].name,
+                             parent=state["session"])
     finally:
-        _cleanup(state["directory"])
+        _cleanup(state.get("directory"))
     return normal(*call)
 
 
@@ -225,7 +215,12 @@ def dispatch(peers, stage, lane, role, data, prompt, stopped, normal):
     call = (bundle, role, prompt, stopped)
     provider = _selected(peers, stage, role, data)
     if provider is None:
-        return importlib.import_module("worker_delta").dispatch(
+        review = stage == "review" and (
+            bool(getattr(peers, "_ccc_review_sessions", None))
+            or any(os.environ.get(flag) == "1"
+                   for flag in _REVIEW_FLAGS.values()))
+        module = "review_session" if review else "worker_delta"
+        return importlib.import_module(module).dispatch(
             peers, stage, lane, role, data, call, normal)
 
     try:
@@ -237,11 +232,17 @@ def dispatch(peers, stage, lane, role, data, prompt, stopped, normal):
     minimum = _minimum(provider)
     fits = fits and minimum is not None and len(encoded) >= minimum
 
+    def reduce(state):
+        if _eligible(state, data, fits, fingerprint):
+            return _delta().reduce(encoded, state["key"], data["findings"])
+        return None
+
     turn = peers.turn(stage, lane)
     if turn == 0:
-        return _first(peers, lane, provider, call, normal, encoded, fits,
-                      fingerprint)
+        key = _delta().initial(encoded) if fits else None
+        return _first(peers, lane, call, normal, encoded, key, fingerprint,
+                      lambda: _invoker(provider))
     if turn == 1:
-        return _repair(peers, lane, provider, call, normal, data, encoded,
-                       fits, fingerprint)
+        return _repair(peers, lane, call, normal, encoded, reduce,
+                       lambda: _invoker(provider))
     return normal(*call)

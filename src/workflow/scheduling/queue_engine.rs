@@ -1,9 +1,13 @@
 use crate::planning::queue_transitions::ccc_ready_pick;
 
+#[path = "resident.rs"]
+pub(crate) mod resident;
+
 /// Validated graph and lane masks with a dispatch capacity of two.
 ///
 /// Completion overlap and larger running masks remain valid for dispatch queries.
 /// Completion transitions enforce the stricter successful-batch invariants.
+#[derive(Clone, Copy)]
 pub(crate) struct QueueState {
     n: i64,
     lo: i64,

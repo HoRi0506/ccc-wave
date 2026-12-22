@@ -69,29 +69,22 @@ def _native_action(name, expected, *flags):
     action = _try_native_call(name, *flags)
     return action if type(action) is int and action == expected else expected
 
-def _pair_order(done, running):
-    first, second = done
-    low, high = running.get(first), running.get(second)
-    if not _is_lane(low, _MAX_NATIVE_LANES) or not _is_lane(high, _MAX_NATIVE_LANES) or low == high:
-        return None
-    if low > high:
-        first, second, low, high = second, first, high, low
-    packed = _try_native_call("ccc_collect_order", 1 << (low - 1) | 1 << (high - 1))
-    return [first, second] if type(packed) is int and packed == (high << 4 | low) else None
-
 def _native_order(done, running):
     """Order a batch of 2..8 distinct lanes natively, or None to fall back."""
     if (_native_call is None or type(done) is not set or type(running) is not dict
             or not 2 <= len(done) <= _MAX_NATIVE_LANES):
         return None
-    if len(done) == 2:
-        return _pair_order(done, running)
-    lanes = [running.get(fut) for fut in done]
+    # Lookups may hash foreign objects that mutate done. A pair is unpacked before
+    # any lookup; larger batches iterate live, so a size change still raises.
+    futures = tuple(done) if len(done) == 2 else done
+    lanes = [running.get(fut) for fut in futures]
     mask = _lane_mask(lanes, _MAX_NATIVE_LANES)
-    if mask is None:
+    # A same-size mutation can make live iteration yield more lanes than futures,
+    # so prove the lanes distinct and then complete before the native call.
+    if mask is None or bin(mask).count("1") != len(lanes):
         return None
-    by_lane = dict(zip(lanes, done))
-    if len(by_lane) != len(done):
+    by_lane = dict(zip(lanes, futures))
+    if len(by_lane) != len(futures):
         return None
     packed = _try_native_call("ccc_collect_order", mask)
     if type(packed) is not int or packed <= 0:

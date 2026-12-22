@@ -42,6 +42,10 @@ pub extern "C" fn ccc_retry_lanes(n: i64, a: i64, b: i64, c: i64, d: i64) -> i64
         let Ok(word) = u32::try_from(value) else {
             return -1;
         };
+        if word == 0x0021_0021 && first_lane + 1 < n {
+            result |= 3_i64 << first_lane;
+            continue;
+        }
         for (index, lane) in [(first_lane, word & 0xFFFF), (first_lane + 1, word >> 16)] {
             if index >= n {
                 if lane != 0 {
@@ -77,6 +81,64 @@ mod tests {
 
     fn run_first(lane: i64) -> i64 {
         run(3, [lane, 7, 7, 0, 0, 0, 0, 0])
+    }
+
+    // Scalar oracle for supported counts and 16-bit test lanes.
+    fn scalar(n: i64, lanes: [i64; 8]) -> i64 {
+        let mut result = 0;
+        for (index, lane) in lanes.into_iter().enumerate() {
+            if index >= n as usize {
+                if lane != 0 {
+                    return -1;
+                }
+                continue;
+            }
+            match classify_lane(lane as u32) {
+                Some(LaneState::Approved) => result |= 1_i64 << index,
+                Some(LaneState::Failed) => result |= 1_i64 << (index + 8),
+                Some(LaneState::Pending) => {}
+                None => return -1,
+            }
+        }
+        result
+    }
+
+    #[test]
+    fn approved_pairs_match_scalar() {
+        for count in 3..=8 {
+            for first in (0..count - 1).step_by(2) {
+                let mut lanes = pending(count);
+                lanes[first..first + 2].fill(0x21);
+                assert_eq!(run(count as i64, lanes), scalar(count as i64, lanes));
+            }
+        }
+    }
+
+    #[test]
+    fn approved_pair_preserves_malformed_next_lane() {
+        for malformed in [0, 0xB, 0x201, 0x621] {
+            let lanes = [0x21, 0x21, malformed, 7, 7, 7, 7, 7];
+            assert_eq!(run(8, lanes), scalar(8, lanes));
+        }
+    }
+
+    #[test]
+    fn approved_pair_rejects_odd_tail() {
+        for count in [3, 5, 7] {
+            let mut lanes = pending(count);
+            lanes[count - 1..=count].fill(0x21);
+            assert_eq!(run(count as i64, lanes), scalar(count as i64, lanes));
+        }
+    }
+
+    #[test]
+    fn approved_pairs_preserve_other_masks() {
+        for lanes in [
+            [0x21, 0x21, 6, 7, 0x21, 0x21, 6, 6],
+            [6, 7, 0x21, 0x21, 6, 7, 0x21, 0x21],
+        ] {
+            assert_eq!(run(8, lanes), scalar(8, lanes));
+        }
     }
 
     #[test]

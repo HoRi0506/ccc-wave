@@ -1,4 +1,4 @@
-use crate::planning::queue_transitions::queue_engine::QueueState;
+use crate::planning::queue_transitions::queue_engine::resident;
 
 /// Settle a successful batch and pick the next lanes to dispatch.
 ///
@@ -7,11 +7,12 @@ use crate::planning::queue_transitions::queue_engine::QueueState;
 #[unsafe(no_mangle)]
 pub extern "C" fn ccc_settle_next(n: i64, lo: i64, hi: i64, done: i64, word: i64) -> i64 {
     if !(0..=0xffff).contains(&word) {
+        resident::invalidate();
         return -1;
     }
     let finished = word >> 8;
     let Some(state) =
-        QueueState::new(n, lo, hi, done, word & 0xff).and_then(|state| state.complete(finished))
+        resident::resume(n, lo, hi, done, word & 0xff).and_then(|state| state.complete(finished))
     else {
         return -1;
     };
@@ -19,7 +20,43 @@ pub extern "C" fn ccc_settle_next(n: i64, lo: i64, hi: i64, done: i64, word: i64
     if settled < 0 {
         return -1;
     }
-    settled | (state.dispatch_pair() << 24)
+    settled | (resident::dispatch(state) << 24)
+}
+
+#[cfg(test)]
+mod resident_tests {
+    use super::{ccc_settle_next, resident};
+
+    #[test]
+    fn malformed_and_failed_settlements_invalidate_resident_state() {
+        for (done, word) in [
+            (0, -1),
+            (0, 0x1_0000),
+            (0, 0),
+            (0, 0x0100),
+            (0, 0x0403),
+            (1, 0x0101),
+            (0, 0x0107),
+        ] {
+            let state = resident::resume(4, 0, 0, 0, 0).expect("valid dispatch input");
+            resident::dispatch(state);
+            assert!(resident::has_cached_state());
+            assert_eq!(ccc_settle_next(4, 0, 0, done, word), -1);
+            assert!(!resident::has_cached_state());
+        }
+    }
+
+    #[test]
+    fn terminal_settlement_clears_resident_state() {
+        let state = resident::resume(1, 0, 0, 0, 0).expect("valid dispatch input");
+        resident::dispatch(state);
+        assert!(resident::has_cached_state());
+        assert_eq!(
+            ccc_settle_next(1, 0, 0, 0, 0x0101),
+            super::super::settle::ccc_settle(1, 0, 0)
+        );
+        assert!(!resident::has_cached_state());
+    }
 }
 
 #[cfg(test)]
