@@ -15,7 +15,12 @@ from lsp_memory import rss
 def exercise(server, shared):
     import language
     import lsp_client
-    from ready_queue import run_ready
+    try:
+        from queue_host import run_ready
+    except ModuleNotFoundError as error:
+        if error.name != 'queue_host':
+            raise
+        from ready_queue import run_ready
     from session_capacity import extra_slot
 
     project = Path(__file__).resolve().parents[2]/'wave/usage'

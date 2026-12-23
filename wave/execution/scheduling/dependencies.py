@@ -1,7 +1,7 @@
 """Dispatch ready lanes only. A predecessor completes after its passing review."""
 from memory_pressure import live_capacity
 from session_capacity import extra_slot, parallel_limit
-from ready_queue import run_ready
+from queue_host import run_ready
 from handoff import stages, predecessors
 from plan import digest, require
 from dispatch_signal import scheduler_context

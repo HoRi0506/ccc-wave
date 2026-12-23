@@ -17,3 +17,5 @@ for source in modules(ROOT / 'wave'):
 shutil.copytree(ROOT / 'wave/planning/roles', RUNTIME / 'roles')
 shutil.copytree(ROOT / 'wave/skills/agents', RUNTIME / 'skills')
 sys.path[:0] = [str(RUNTIME), str(ROOT / 'tests/installed')]
+# Reference-only legacy modules: searched last and never copied into RUNTIME.
+sys.path.append(str(ROOT / 'tests' / 'oracle'))

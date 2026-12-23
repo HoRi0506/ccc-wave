@@ -21,6 +21,7 @@ const ABI1: &[(&str, &str)] = &[
     ),
     ("iiiiii>i", "cost"),
     ("iiiiiii>i", "fork_delta"),
+    ("iiiiiiii>i", "queue_replay"),
     ("iiiiiiiii>i", "exit_many"),
     ("iip>i", "cost_sum storage_groups sum"),
     (
@@ -111,21 +112,21 @@ mod tests {
     }
 
     #[test]
-    fn abi1_fixture_has_exactly_112_bindings() {
-        assert_eq!(expected().len(), 112);
+    fn abi1_fixture_has_exactly_113_bindings() {
+        assert_eq!(expected().len(), 113);
         assert_eq!(
             ABI1.iter()
                 .map(|(_, names)| names.split_whitespace().count())
                 .sum::<usize>(),
-            112
+            113
         );
         let names = validate(FIXTURE).unwrap();
-        assert_eq!(names.lines().count(), 112);
+        assert_eq!(names.lines().count(), 113);
         for (wire, name) in FIXTURE.lines().zip(names.lines()) {
             assert_eq!(wire.split_once('\t').unwrap().0, name);
         }
         let reversed = FIXTURE.lines().rev().collect::<Vec<_>>().join("\n");
-        assert_eq!(validate(&reversed).unwrap().lines().count(), 112);
+        assert_eq!(validate(&reversed).unwrap().lines().count(), 113);
     }
 
     #[test]

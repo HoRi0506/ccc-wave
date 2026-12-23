@@ -22,7 +22,12 @@ def exercise(project, server, pressure):
     import language
     import lsp_client
     from memory_pressure import live_capacity
-    from ready_queue import run_ready
+    try:
+        from queue_host import run_ready
+    except ModuleNotFoundError as error:
+        if error.name != 'queue_host':
+            raise
+        from ready_queue import run_ready
     snapshots, children = [], []
     barrier = Barrier(1 if pressure == 2 else 2, action=lambda: snapshots.append(rss()))
 

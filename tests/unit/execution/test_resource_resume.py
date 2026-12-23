@@ -19,7 +19,7 @@ def load():
             if not source.name.startswith('__'):
                 shutil.copyfile(source, Path(temporary.name) / source.name)
         with mock.patch.dict(sys.modules), mock.patch.object(sys, 'path', [temporary.name, *sys.path]):
-            for name in ('dependencies', 'dispatch_signal', 'ready_queue'):
+            for name in ('dependencies', 'dispatch_signal', 'ready_queue', 'queue_host'):
                 sys.modules.pop(name, None)
             deps = importlib.import_module('dependencies')
             signal = importlib.import_module('dispatch_signal')
