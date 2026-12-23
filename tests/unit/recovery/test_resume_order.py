@@ -29,7 +29,7 @@ class _Int(int):
 
 class ResumeOrderTests(unittest.TestCase):
     def setUp(self):
-        self.order = _load("_test_resume_order", "wave/recovery/policy/resume_order.py")
+        self.order = _load("_test_resume_order", "tests/oracle/resume_order.py")
         with patch.dict(sys.modules, {"resume_order": self.order}):
             self.reuse = _load("_test_multi_reuse", "tests/oracle/multi_reuse.py")
         self.reuse._native_call = None
@@ -90,7 +90,7 @@ class ResumeOrderTests(unittest.TestCase):
 
     def test_missing_adapter_import_is_optional(self):
         with patch.dict(sys.modules, {"native_metrics": None}):
-            order = _load("_test_resume_order_missing", "wave/recovery/policy/resume_order.py")
+            order = _load("_test_resume_order_missing", "tests/oracle/resume_order.py")
         self.assertIsNone(order._native_call)
         fallback = Mock(return_value=True)
         self.assertTrue(order.acyclic(self.deps, frozenset(self.deps), fallback))
