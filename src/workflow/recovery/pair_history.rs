@@ -1,21 +1,32 @@
-/// Handles only the explicitly tagged pair encoding.
+/// Handles the explicitly tagged pair encodings.
 pub(super) fn plan(lo: i64, hi: i64, a: i64, b: i64, c: i64, d: i64) -> i64 {
-    if !(1..=3).contains(&lo)
-        || hi != 0
-        || b != 0
-        || c != 0
-        || d != 659
-        || !(0..=i64::from(u32::MAX)).contains(&a)
-    {
+    if !(1..=3).contains(&lo) || c != 0 || !(0..=i64::from(u32::MAX)).contains(&a) {
         return -1;
     }
+    match d {
+        659 if hi == 0 && b == 0 => {}
+        661 if (0..=15).contains(&hi) && (0..=15).contains(&b) => {}
+        _ => return -1,
+    }
 
-    let Some(left) = status((a & 0xFFFF) as u16) else {
+    let left_word = (a & 0xFFFF) as u16;
+    let right_word = (a >> 16) as u16;
+    let Some(left) = status(left_word) else {
         return -1;
     };
-    let Some(right) = status((a >> 16) as u16) else {
+    let Some(right) = status(right_word) else {
         return -1;
     };
+
+    if d == 661 {
+        return if lo & 1 != 0 && left.0 && (right_word == 7 || right.1) && b == 0 {
+            1
+        } else if lo & 2 != 0 && right.0 && (left_word == 7 || left.1) && hi == 0 {
+            2
+        } else {
+            0
+        };
+    }
 
     if lo & 1 != 0 && left.0 && right.1 {
         1 | (2 << 8)
@@ -59,6 +70,67 @@ mod tests {
 
     fn pair(group: i64, histories: i64) -> i64 {
         ccc_retry_plan(2, group, 0, histories, 0, 0, 659)
+    }
+
+    fn interrupted(group: i64, a: i64, hi: i64, b: i64) -> i64 {
+        ccc_retry_plan(2, group, hi, a, b, 0, 661)
+    }
+
+    #[test]
+    fn interrupted_approvals_carry_pending_or_denied_in_either_position() {
+        for approved in [0x21, 0x5431, 0x546] {
+            for other in [7, 0x31, 0x34, 6, 8, 9, 10, 0x371, 0xAAA1] {
+                let left = pack(approved, other);
+                let right = pack(other, approved);
+                for group in [1, 3] {
+                    assert_eq!(interrupted(group, left, 15, 0), 1);
+                }
+                for group in [2, 3] {
+                    assert_eq!(interrupted(group, right, 0, 15), 2);
+                }
+                assert_eq!(interrupted(2, left, 0, 0), 0);
+                assert_eq!(interrupted(1, right, 0, 0), 0);
+            }
+        }
+    }
+
+    #[test]
+    fn interrupted_reuse_requires_exact_pending_or_denied_and_absent_files() {
+        for word in [0, 1, 2, 3, 4, 5, 0x71, 0x17, 0x77, 0x21, 0x5431, 0x546] {
+            assert_eq!(interrupted(3, pack(0x21, word), 0, 0), 0);
+            assert_eq!(interrupted(3, pack(word, 0x21), 0, 0), 0);
+        }
+        for other in [7, 6] {
+            for mask in 1..=15 {
+                assert_eq!(interrupted(3, pack(0x21, other), 0, mask), 0);
+                assert_eq!(interrupted(3, pack(other, 0x21), mask, 0), 0);
+            }
+        }
+    }
+
+    #[test]
+    fn interrupted_inputs_are_validated_without_truncation() {
+        let a = pack(0x21, 7);
+        for invalid in [i64::MIN, -1, 16, 1_i64 << 32, i64::MAX] {
+            assert_eq!(interrupted(1, a, invalid, 0), -1);
+            assert_eq!(interrupted(1, a, 0, invalid), -1);
+        }
+        for invalid in [i64::MIN, -1, 1_i64 << 32, i64::MAX] {
+            assert_eq!(interrupted(1, invalid, 0, 0), -1);
+        }
+        for group in [i64::MIN, -1, 0, 4, i64::MAX] {
+            assert_eq!(interrupted(group, a, 0, 0), -1);
+        }
+        for word in [0x10, 0x101, 0x1001, 0xA001, 0xFFFF, 0xB] {
+            assert_eq!(interrupted(3, pack(0x21, word), 0, 0), -1);
+            assert_eq!(interrupted(3, pack(word, 0x21), 0, 0), -1);
+        }
+        for tag in [i64::MIN, -1, 0, 658, 660, 662, i64::MAX] {
+            assert_eq!(ccc_retry_plan(2, 1, 0, a, 0, 0, tag), -1);
+        }
+        for reserved in [i64::MIN, -1, 1, i64::MAX] {
+            assert_eq!(ccc_retry_plan(2, 1, 0, a, 0, reserved, 661), -1);
+        }
     }
 
     #[test]

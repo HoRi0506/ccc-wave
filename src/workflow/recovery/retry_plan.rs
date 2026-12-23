@@ -6,10 +6,18 @@ mod pair_history;
 /// For 3..=8 lanes, dependency masks occupy little-endian bytes of `lo` and
 /// `hi`; histories use the packed words accepted by `ccc_retry_lanes`.
 /// Valid failed statuses are preserved even when reuse is denied.
-/// For two lanes, `d` must be 659, `lo` is the first group mask (1..=3),
-/// `a` packs two 16-bit histories, and `hi`, `b`, and `c` must be zero.
-/// A pair returns zero unless an approved first-group lane can carry.
-/// Invalid input returns -1.
+/// For two lanes, `lo` is the first group mask (1..=3), and `a` packs
+/// lane 1's history in the low 16 bits and lane 2's in the high 16 bits.
+/// Each history's earliest event occupies its low nibble.
+/// Tag `d = 659` requires `hi`, `b`, and `c` to be zero and returns
+/// `reusable | (failed << 8)`, or zero when no approved lane can carry.
+/// Interrupted tag `d = 661` requires `c = 0`; `hi` and `b` are file
+/// presence masks for lanes 1 and 2 respectively, each strictly 0..=15.
+/// It returns the approved first-group lane (1 or 2) only when the other
+/// lane has exactly history 7 or is denied, and its file mask is zero.
+/// Otherwise it returns zero. Before invoking tag 661, the host must check
+/// revision, interruption, and marker, and reject hidden files and symlinks.
+/// Malformed input and unsupported tags return -1.
 #[unsafe(no_mangle)]
 pub extern "C" fn ccc_retry_plan(n: i64, lo: i64, hi: i64, a: i64, b: i64, c: i64, d: i64) -> i64 {
     if n == 2 {
