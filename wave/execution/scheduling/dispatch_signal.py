@@ -4,7 +4,9 @@ from contextlib import ExitStack, contextmanager
 from enum import Enum
 from functools import partial
 import logging
+import os
 from pathlib import Path
+import struct
 import sys
 from threading import Lock, local
 
@@ -16,14 +18,40 @@ _LOG = logging.getLogger(__name__)
 
 
 @contextmanager
-def scheduler_context(peers):
-    """Bind display ownership only to the dispatching scheduler thread."""
+def scheduler_context(peers, *, assigned=False):
+    """Bind display and run-folder ownership only to the scheduler thread."""
     previous = getattr(_scheduler, 'state', None)
-    _scheduler.state = dict(peers=peers, blocked=None, retried=set())
+    folder = getattr(peers, 'folder', None) if assigned else None
+    _scheduler.state = dict(peers=peers, blocked=None, retried=set(),
+                            folder=folder if isinstance(folder, Path) else None)
     try:
         yield
     finally:
         _scheduler.state = previous
+
+
+def run_folder():
+    """Return this thread's assigned run folder, or None outside such a run."""
+    state = getattr(_scheduler, 'state', None)
+    return None if state is None else state.get('folder')
+
+
+def queue_journal(load):
+    """Bind the durable journal call; None only without a folder or binding."""
+    folder = run_folder()
+    library = load() if folder is not None and load is not None else None
+    call = library.get('ccc_queue_journal') if library else None
+    if call is None:
+        return None
+    path = os.fsencode(folder.absolute())
+
+    def record(event, *graph):
+        data = struct.pack('<5qB', *graph, event) + path
+        if b'\0' in path or not 42 <= len(data) <= 4137:
+            raise ValueError('invalid queue journal folder')
+        return call(data, len(data))
+
+    return record
 
 
 class Gate(Enum):

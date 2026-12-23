@@ -1,6 +1,6 @@
 # CCC 실행 시 Python 사용 경로
 
-기준은 `dev`의 Rust 전환 7단계 정상 응답 선별과 설치본 호환성 검사 작업이다. 이 문서는 CCC 자체의 실행 경로를 다룬다. 사용자가 선택한 프로젝트의 테스트와 언어 도구는 별도로 관리한다.
+기준은 `dev`의 제출 전 기록과 실행 상태 전환 작업이다. 이 문서는 CCC 자체의 실행 경로를 다룬다. 사용자가 선택한 프로젝트의 테스트와 언어 도구는 별도로 관리한다.
 
 | 진입점 | 현재 실행 경로 | Python 사용 |
 | --- | --- | --- |
@@ -257,7 +257,7 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 
 ## 결과 회수와 이벤트 처리
 
-- [동시 완료 순서](../src/workflow/collect_order.rs)는 완료한 작업 번호를 오름차순으로 반환한다. [실행 대기열](../wave/execution/scheduling/ready_queue.py)은 한 작업만 완료됐을 때는 이 함수를 호출하지 않는다. 두 작업이 함께 끝나면 임시 사전과 반복문 없이 Rust가 돌려준 두 번호를 검증해 기존과 같은 리스트로 반환한다. 여러 작업이 완료됐을 때는 번호의 누락·중복과 순서를 확인하고, 함수가 없거나 결과가 잘못되면 Python 정렬을 사용한다. 첫 실패를 보존하고 실행 중인 작업을 회수한 뒤 취소보다 실패를 먼저 보고한다.
+**이전 구현** - [동시 완료 순서](../src/workflow/collect_order.rs)는 완료한 작업 번호를 오름차순으로 반환한다. [실행 대기열](../tests/oracle/ready_queue.py)은 한 작업만 완료됐을 때는 이 함수를 호출하지 않는다. 두 작업이 함께 끝나면 임시 사전과 반복문 없이 Rust가 돌려준 두 번호를 검증해 기존과 같은 리스트로 반환한다. 여러 작업이 완료됐을 때는 번호의 누락·중복과 순서를 확인하고, 함수가 없거나 결과가 잘못되면 Python 정렬을 사용한다. 첫 실패를 보존하고 실행 중인 작업을 회수한 뒤 취소보다 실패를 먼저 보고한다.
 - [이벤트 종류](../src/usage/json/fork_json.rs)는 일반 키와 이스케이프된 키를 합쳐 `type`이 중복되면 마지막 값을 적용한다. 이스케이프된 `turn.completed` 값도 판별한다. 일반 키와 이스케이프된 키가 섞여도 마지막 `usage` 값을 적용한다. 완료 이벤트가 여러 개이거나 마지막 사용량이 유효하지 않으면 Python에서 전체 입력을 다시 확인한다.
 - [긴 문자열 검사](../src/usage/json/fork_string_scan.rs)는 긴 일반 구간을 묶어서 읽고 따옴표, 역슬래시, 제어 문자와 마지막 조각은 기존 문법에 따라 처리한다.
 
@@ -266,7 +266,7 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 ### 대기열 복구와 사용량 재검사
 
 - [대기열 복구](../src/workflow/recovery/queue_recovery.rs)는 대기 여부, 점유 상태, 승인 여부와 계획 일치 여부로 다섯 상태를 판정한다. 네 입력이 모두 참·거짓일 때만 Rust에 전달한다. 기존 Python 판정과 다르거나 구버전 라이브러리를 사용하면 Python 결과를 유지한다. 잠금과 실행 권한은 기존 실행기가 관리한다.
-- [완료 회수](../wave/execution/scheduling/ready_queue.py)는 실제 Future 하나만 들어 있는 일반 집합에서 정렬을 생략한다. 동시 완료 시에는 기존 순서와 첫 오류를 유지한다.
+**이전 구현** - [완료 회수](../tests/oracle/ready_queue.py)는 실제 Future 하나만 들어 있는 일반 집합에서 정렬을 생략한다. 동시 완료 시에는 기존 순서와 첫 오류를 유지한다.
 - [사용량 해석](../src/usage/json/fork_numbers.rs)은 정수 표기 `-0`을 0으로 처리한다. 소수·지수 표기와 범위 밖의 수치는 기존 재검사 경로를 유지한다.
 - [관측](../wave/usage/fork_usage.py)은 `with observe_counts() as report:` 범위에서만 Rust 처리와 Python 재검사 사유별 횟수를 모은다. 원문이나 경로를 저장하지 않는다.
 
@@ -281,7 +281,7 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 [세 가지 Rust 판정](../src/workflow/planning/queue_transitions.rs)은 외부 동작을 직접 수행하지 않는다. 실행기는 응답이 잘못됐거나 새 함수가 없는 경우에도 기존 Python 규칙을 적용한다.
 
 - **취소·재접속** — [대기표](../wave/execution/queue/resume_ticket.py)의 원문 대신 일치 위치를 비트로 전달한다. 명시적 취소는 해당 항목만 제거하고, 감시 프로세스의 자동 재접속은 강제 종료된 첫 시도에서 대기표가 여전히 유효할 때만 허용한다.
-- **회수 후 재배정** — [실행 대기열](../wave/execution/scheduling/ready_queue.py)은 매번 의존성과 완료·실행 상태를 다시 읽는다. Rust에서 실행 가능한 전체 목록과 가장 낮은 순번을 한 번에 반환한다. Python에서 둘 모두 대조한다.
+**이전 구현** - **회수 후 재배정** — [실행 대기열](../tests/oracle/ready_queue.py)은 매번 의존성과 완료·실행 상태를 다시 읽는다. Rust에서 실행 가능한 전체 목록과 가장 낮은 순번을 한 번에 반환한다. Python에서 둘 모두 대조한다.
 - **실행 상태** — [실행기 상태 조회](../wave/recovery/runner_state.py)는 실행 표시와 잠금 상태를 읽고 Rust에서 대기·실행·중단을 구분한다. 감시 등록, 잠금 획득, 중단 기록과 실제 재시작은 기존 실행기가 담당한다.
 
 ### 대기열 점유와 종료 후 복구
@@ -289,7 +289,7 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 - [점유 판정](../wave/execution/queue/queue_claim.py)은 새 작업과 재개 요청을 구분한다. 다른 작업자가 이미 점유했다면 둘 다 거부한다. 실제 잠금과 소유권 재확인은 실행기가 맡는다.
 - [자동 복구](../wave/recovery/auto_recovery.py)는 인계하지 못한 추가 작업이 있으면 보류한다. 실행기 종료와 자식 작업이 남아 있지 않음을 확인하고, 다음 실행 기록이나 인계 가능한 대기열이 있을 때만 재계획을 진행한다. 기존 중지·승인·재시도 조건도 그대로 적용한다.
 - 두 경로는 [Rust 함수](../src/workflow/recovery/queue_ownership.rs)의 결과와 독립적인 Python 판정을 대조한다. 함수 누락이나 잘못된 응답으로 허용 범위가 넓어지지 않는다.
-- [의존성 변환](../wave/execution/scheduling/ready_queue.py)은 매번 최신 목록을 읽어 8개 행을 두 정수로 묶어 Rust에 전달한다. 준비 목록과 선택 순번을 모두 검증한다.
+**이전 구현** - [의존성 변환](../tests/oracle/ready_queue.py)은 매번 최신 목록을 읽어 8개 행을 두 정수로 묶어 Rust에 전달한다. 준비 목록과 선택 순번을 모두 검증한다.
 
 ### 완료 작업 재사용과 대기표 인계
 
@@ -332,7 +332,7 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 
 ### 병렬 제출과 검수 시작
 
-[Rust 후보 선택](../src/workflow/planning/dispatch_pair.rs)은 최대 두 개의 실행 후보를 돌려준다. [제출 대기열](../wave/execution/scheduling/dispatch_batch.py)은 현재 선행 조건과 실행 상태가 그대로일 때만 다음 후보를 사용한다. 각 제출 전 취소, 실패, 메모리 압력과 공유 슬롯을 확인한다.
+**이전 구현** [Rust 후보 선택](../src/workflow/planning/dispatch_pair.rs)은 최대 두 개의 실행 후보를 돌려준다. [제출 대기열](../tests/oracle/dispatch_batch.py)은 현재 선행 조건과 실행 상태가 그대로일 때만 다음 후보를 사용한다. 각 제출 전 취소, 실패, 메모리 압력과 공유 슬롯을 확인한다.
 
 두 번째 작업이 자원 부족으로 대기하면 [검수 시작 신호](../wave/execution/scheduling/dispatch_signal.py)를 받아 재평가한다. 신호는 작업 완료를 의미하지 않는다. 자원이 계속 부족하면 검수가 끝날 때까지 기다린다. 검수 도중 자원 변화만으로 즉시 깨우는 기능은 없다.
 
@@ -354,7 +354,7 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 
 ### 완료와 중단 판정
 
-[Rust 완료 판정](../src/workflow/completion/settle.rs)은 한 번에 완료된 한두 작업의 성공 순서와 첫 오류, 취소 여부에 따른 다음 조치를 계산한다. [Python 연결부](../wave/execution/scheduling/completion/settle_batch.py)는 결과를 검증하고 실제 작업 객체를 회수한다. 지원하지 않는 입력과 이전 설치본, 잘못된 반환값에는 기존 경로를 유지한다.
+**이전 구현** [Rust 완료 판정](../src/workflow/completion/settle.rs)은 한 번에 완료된 한두 작업의 성공 순서와 첫 오류, 취소 여부에 따른 다음 조치를 계산한다. [Python 연결부](../tests/oracle/settle_batch.py)는 결과를 검증하고 실제 작업 객체를 회수한다. 지원하지 않는 입력과 이전 설치본, 잘못된 반환값에는 기존 경로를 유지한다.
 
 ### 응답 방식 비교
 
@@ -368,19 +368,19 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 
 ### 실행 규칙 일괄 조회
 
-[일괄 규칙](../src/workflow/scheduling/dispatch_rules.rs)은 제출 가능 여부와 대기 중 회수·취소, 종료 상태를 판정하는 조합을 한 번에 제공한다. [실행기](../wave/execution/scheduling/ready_queue.py)는 실제 작업 상태를 확인할 때 이 규칙을 적용한다. 기존 설치본에서는 개별 함수를 사용한다.
+**이전 구현** [일괄 규칙](../src/workflow/scheduling/dispatch_rules.rs)은 제출 가능 여부와 대기 중 회수·취소, 종료 상태를 판정하는 조합을 한 번에 제공한다. [실행기](../tests/oracle/ready_queue.py)는 실제 작업 상태를 확인할 때 이 규칙을 적용한다. 기존 설치본에서는 개별 함수를 사용한다.
 
 [캐시 조건 비교](../tools/cache_analysis/cache_matched.py)는 transfer_report와 같은 입력을 받아 제공사별 캐시 토큰 수가 일치하는 쌍만 비용 비교에 포함한다. 적중 수가 같아도 문맥과 과금 조건은 다를 수 있다.
 
 ### 완료 회수와 다음 작업
 
-[통합 함수](../src/workflow/completion/settle_next.rs)는 성공한 작업을 회수한 뒤 실행할 수 있는 후보 두 개까지 함께 반환한다. [실행기](../wave/execution/scheduling/ready_queue.py)는 계산에 사용된 상태와 실제 상태를 대조해 후보를 한 번만 사용한다. 취소와 자원 확인은 제출할 때마다 거친다. 이전 설치본은 기존 개별 판정을 유지한다.
+**이전 구현** [통합 함수](../src/workflow/completion/settle_next.rs)는 성공한 작업을 회수한 뒤 실행할 수 있는 후보 두 개까지 함께 반환한다. [실행기](../tests/oracle/ready_queue.py)는 계산에 사용된 상태와 실제 상태를 대조해 후보를 한 번만 사용한다. 취소와 자원 확인은 제출할 때마다 거친다. 이전 설치본은 기존 개별 판정을 유지한다.
 
 [Linux 대기 처리](../wave/execution/capacity/events/linux_memory_wake.py)는 메모리 부족으로 대기할 때 파일 변경 알림을 받는다. 사용량 감소는 알림 없이도 일어나므로 0.25초부터 최대 4초까지 간격을 늘려 여유를 확인한다. 작업 실행 시간에는 제한을 두지 않는다.
 
 ### 실패와 부분 완료 처리
 
-[완료 판정](../src/workflow/completion/effects.rs)은 성공한 결과의 저장, 첫 오류의 보존, 후속 오류의 처리를 작업별로 결정한다. [실행기 연결](../wave/execution/scheduling/completion/settle_batch.py)은 최대 256가지 입력 조합의 검증값만 보관한다. Rust 판정은 매번 호출하며 모든 필드를 확인한 뒤 결과를 회수한다. 실패와 취소가 겹치면 실패를 먼저 보고한다. 실행 중인 작업을 마저 회수하는 동안에는 취소 상태를 다시 읽지 않는다. 새 함수가 없거나 반환값이 맞지 않으면 기존 회수 경로를 사용한다.
+**이전 구현** [완료 판정](../src/workflow/completion/effects.rs)은 성공한 결과의 저장, 첫 오류의 보존, 후속 오류의 처리를 작업별로 결정한다. [실행기 연결](../tests/oracle/settle_batch.py)은 최대 256가지 입력 조합의 검증값만 보관한다. Rust 판정은 매번 호출하며 모든 필드를 확인한 뒤 결과를 회수한다. 실패와 취소가 겹치면 실패를 먼저 보고한다. 실행 중인 작업을 마저 회수하는 동안에는 취소 상태를 다시 읽지 않는다. 새 함수가 없거나 반환값이 맞지 않으면 기존 회수 경로를 사용한다.
 
 [자원 감시](../wave/execution/capacity/events/resource_watch.py)는 대기마다 별도 프로세스를 유지하며 사용자 환경의 Python 패키지를 불러오지 않는다. 한 감시를 끝내도 다른 대기에는 영향을 주지 않는다.
 
@@ -464,6 +464,12 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 [LaneGraph](../src/workflow/planning/lane_graph.rs)는 한 번의 호출에서 최대 8개 작업의 의존성을 한 번 풀어 검사한다. 실행 계획에서는 같은 단계의 작업을 모두 선택한다. 복구 순서를 정할 때는 실행할 수 있는 가장 낮은 번호 하나를 먼저 선택한다. 작업 하나를 완료할 때마다 새로 실행할 수 있는 작업을 확인한다.
 
 [연결 코드](../wave/execution/scheduling/policy/native_decision.py)는 역할 배정과 복구에 사용하는 Rust 함수의 반환 형식을 검사한다. Python은 실행 기록과 승인 범위, 의존 조건을 대조하며 Rust 함수를 사용할 수 없거나 판정이 유효하지 않으면 호환 경로를 사용한다. 실제 프로세스 시작과 결과 회수는 여전히 Python이 담당한다.
+
+## 현재 배정과 복구 경로
+
+1. [실행 호스트](../wave/execution/scheduling/queue_host.py)가 입력과 외부 자원을 연결한다. [Rust 엔진](../src/workflow/scheduling/engine.rs)이 의존성과 완료·실행 마스크, 동시 실행 상한에서 다음 작업과 종료 상태를 결정한다. Python은 반환값과 관찰된 작업 객체의 일치 여부를 확인하며 정상 경로에서 후보를 다시 검색하지 않는다.
+2. 새 라이브러리와 실행 폴더가 있는 배정은 [저널](../src/workflow/scheduling/journal.rs)에 먼저 제출을 기록한다. 같은 폴더를 다시 열어 작업을 새로 시작할 수 없다. 프로세스가 종료되면 완료 상태와 진행 중 상태는 복원되지만, 외부 호출의 실제 종료 여부를 확인하기 전에는 재제출하지 않는다. 기록만으로 외부 결과를 복구할 수 없다.
+3. 이전 설치본이나 실행 폴더가 없는 호출은 사용 가능한 인터페이스에 따라 메모리 재생 또는 호환 경로를 쓴다. 저널 오류가 발생한 실행은 호환 경로로 재시도하지 않는다. 이전 대기열·회수·배정 구현은 비교 시험 전용이며 실행 패키지에는 넣지 않는다.
 
 ## 다음 전환 순서
 

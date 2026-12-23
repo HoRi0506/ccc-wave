@@ -46,6 +46,7 @@ def dispatch(peers, tasks, worker, record):
         task = with_inputs(record, lane, tasks[lane-1], inputs)
         return worker(lane, task)
 
-    with scheduler_context(peers):
+    # Only an assigned run owns a durable queue journal in its run folder.
+    with scheduler_context(peers, assigned=bool(record)):
         return run_ready(deps, accepted, execute, peers.cancel,
                          capacity=live_capacity, slot=extra_slot, limit=limit)

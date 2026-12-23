@@ -1,8 +1,9 @@
 """Replay-driven ready queue with a shared compatibility execution loop."""
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from contextlib import ExitStack
+import logging
 
-from dispatch_signal import Gate, ReviewSignal, gate
+from dispatch_signal import Gate, ReviewSignal, gate, queue_journal
 import dispatch_rules
 from lane_encoding import _encode
 
@@ -12,6 +13,8 @@ except ImportError:
     native_metrics = None
 
 MAX_CONCURRENT = 2
+_INSPECT = 255  # Durable read-back event; it never appends.
+_LOG = logging.getLogger(__name__)
 
 
 class _Slots(ExitStack):
@@ -92,16 +95,19 @@ def run_ready(deps, accepted, worker, cancel, *, capacity=None, slot=None,
             limit = MAX_CONCURRENT
     if cancel.is_set():
         raise RuntimeError('cancellation already requested')
+    durable = queue_journal(getattr(native_metrics, '_load', None))
     with dispatch_rules.scope(native):
         return _run(deps, accepted, worker, cancel, capacity, slot, limit,
-                    native, Gate, ReviewSignal, gate)
+                    native, Gate, ReviewSignal, gate, durable)
 
 
 def _run(deps, accepted, worker, cancel, capacity, slot, limit,
-         native, Gate, ReviewSignal, gate):
+         native, Gate, ReviewSignal, gate, durable=None):
     results, running = dict(accepted), {}
     encoded = _encode(deps, results, set())
-    use_native = native is not None and encoded is not None
+    if durable is not None and encoded is None:
+        raise RuntimeError('assigned graph cannot be recorded in the queue journal')
+    use_native = (durable is not None or native is not None) and encoded is not None
     journal = bytearray(24)
     length = 0
     reply = (0, 0)
@@ -110,24 +116,33 @@ def _run(deps, accepted, worker, cancel, capacity, slot, limit,
     if encoded is not None:
         n, _, lo, hi, initial_done, _ = encoded
 
-    def update(event=None, *, initial=False):
-        nonlocal length, reply, replay_error, use_native
+    def replay(event):
+        nonlocal length
+        if event is not None:
+            if length == len(journal):
+                raise ValueError('queue replay journal overflow')
+            journal[length] = event
+            length += 1
+        words = [int.from_bytes(journal[i:i + 8], 'little', signed=True)
+                 for i in (0, 8, 16)]
+        return native('ccc_queue_replay', n, lo, hi, initial_done, limit, *words)
+
+    def update(event=None, *, initial=False, intent=None):
+        nonlocal reply, replay_error, use_native
         if not use_native or replay_error is not None:
             return
         try:
-            if event is not None:
-                if length == len(journal):
-                    raise ValueError('queue replay journal overflow')
-                journal[length] = event
-                length += 1
-            words = [int.from_bytes(journal[i:i + 8], 'little', signed=True)
-                     for i in (0, 8, 16)]
-            packed = native('ccc_queue_replay', n, lo, hi, initial_done,
-                            limit, *words)
-            if initial and packed is None:
-                use_native = False
-                return
-            reply = _validate(packed, n, deps, results, running, limit,
+            if durable is not None:
+                # Event 0 creates exclusively, so an old journal is an error.
+                packed = durable(0 if initial else event,
+                                 n, lo, hi, initial_done, limit)
+            else:
+                packed = replay(event)
+                if initial and packed is None:
+                    use_native = False
+                    return
+            observed = running if intent is None else {**running, None: intent}
+            reply = _validate(packed, n, deps, results, observed, limit,
                               error, cancelled, interrupted)
         except Exception as exc:
             replay_error = exc
@@ -175,9 +190,14 @@ def _run(deps, accepted, worker, cancel, capacity, slot, limit,
                     if gate_state is not Gate.OPEN:
                         break
                     inputs = {pred: results[pred] for pred in deps[lane]}
+                    if durable is not None:
+                        # Never launch a worker before its busy bit is recorded.
+                        update(lane, intent=lane)
+                        if replay_error is not None:
+                            break
                     future = signal.submit(pool, worker, lane, inputs)
                     running[future] = lane
-                    update(lane)
+                    update(lane if durable is None else _INSPECT)
                 stopping = stopping or replay_error is not None
             if not running:
                 break
@@ -207,6 +227,8 @@ def _run(deps, accepted, worker, cancel, capacity, slot, limit,
                 note_cancel()
             stopping = (stopping or replay_error is not None or state()[0] != 0)
     if error is not None:
+        if durable is not None and replay_error is not None:
+            _LOG.error('queue journal also failed: %r', replay_error)
         raise error
     if replay_error is not None:
         raise RuntimeError('native queue replay failed') from replay_error

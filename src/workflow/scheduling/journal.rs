@@ -27,7 +27,6 @@ const READ_LIMIT: u64 = MAX_LEN as u64 + 1;
 const CHECKSUM_SEED: u64 = 0xcbf2_9ce4_8422_2325;
 
 #[derive(Debug)]
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) enum JournalError {
     InvalidGraph,
     InvalidRunId,
@@ -52,11 +51,9 @@ impl From<io::Error> for JournalError {
 
 /// Validated, immutable queue parameters: n, lo, hi, accepted, limit.
 #[derive(Clone, Copy, Debug)]
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) struct Graph([i64; 5]);
 
 impl Graph {
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn new(
         n: i64,
         lo: i64,
@@ -77,7 +74,6 @@ impl Graph {
 
 /// Exclusive handle to one run's history; the lock lasts as long as the handle.
 #[derive(Debug)]
-#[cfg_attr(not(test), allow(dead_code))]
 pub(crate) struct Journal {
     file: File,
     graph: Graph,
@@ -89,7 +85,6 @@ pub(crate) struct Journal {
 
 impl Journal {
     /// Starts a new history. Fails if one already exists for this run id.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn create(dir: &Path, run_id: &str, graph: Graph) -> Result<Self, JournalError> {
         let path = journal_path(dir, run_id)?;
         let header = encode_header(run_id, graph);
@@ -104,7 +99,6 @@ impl Journal {
     }
 
     /// Reopens an existing history and recovers its state without running anything.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn open(dir: &Path, run_id: &str, graph: Graph) -> Result<Self, JournalError> {
         let path = journal_path(dir, run_id)?;
         if !fs::symlink_metadata(&path)?.file_type().is_file() {
@@ -140,14 +134,12 @@ impl Journal {
     }
 
     /// Last acknowledged replay state, in the encoding of `replay`.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn state(&self) -> i64 {
         self.state
     }
 
     /// Validates and durably records one event, returning the new state only after the sync.
     /// A rejected event writes nothing; an I/O failure disables further appends.
-    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn append(&mut self, event: u8) -> Result<i64, JournalError> {
         if self.poisoned {
             return Err(JournalError::Poisoned);
@@ -241,6 +233,9 @@ fn decode(bytes: &[u8], expected: &[u8]) -> Result<(Vec<u8>, u64), JournalError>
     }
     Ok((events, chain))
 }
+
+#[path = "journal_abi.rs"]
+mod journal_abi;
 
 #[cfg(test)]
 #[path = "journal_tests.rs"]
