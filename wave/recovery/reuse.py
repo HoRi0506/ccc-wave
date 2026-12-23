@@ -15,7 +15,10 @@ def selection(record, rows, count):
         lane = select_lane(rows,groups)
         return ((lane,), {3-lane}) if lane else ((), set())
     from handoff import predecessors
-    from multi_reuse import reusable
+    import multi_reuse
+    reusable = multi_reuse.reusable
+    # Older adapters export only reusable; without the validator, skip retry_plan.
+    valid_deps = getattr(multi_reuse,'_valid_deps',None)
     deps = predecessors(record['draft']['table']['nodes'])
     states = {n:[] for n in deps}
     plain_lanes = type(deps) is dict
@@ -29,7 +32,11 @@ def selection(record, rows, count):
         if lane not in deps:
             return (), set()
         states[lane].append([stage,turn,status])
-    from retry_lanes import classify, reference
+    from retry_lanes import classify, reference, retry_plan
+    if valid_deps is not None and plain_lanes and valid_deps(deps) is not None:
+        planned = retry_plan(deps,states,count)
+        if planned is not None:
+            return planned
     result = classify(states,count) if plain_lanes else None
     if result is None:
         result = reference(states)

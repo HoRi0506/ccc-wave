@@ -20,7 +20,7 @@ const ABI1: &[(&str, &str)] = &[
         "code_impact code_split dispatch_pair history poll_event queue_slot ready ready_pick recovery_gate retry_lanes settle_next setup_checks ticket_position",
     ),
     ("iiiiii>i", "cost"),
-    ("iiiiiii>i", "fork_delta"),
+    ("iiiiiii>i", "fork_delta retry_plan"),
     ("iiiiiiii>i", "queue_replay"),
     ("iiiiiiiii>i", "exit_many"),
     ("iip>i", "cost_sum storage_groups sum"),
@@ -112,21 +112,21 @@ mod tests {
     }
 
     #[test]
-    fn abi1_fixture_has_exactly_114_bindings() {
-        assert_eq!(expected().len(), 114);
+    fn abi1_fixture_has_exactly_115_bindings() {
+        assert_eq!(expected().len(), 115);
         assert_eq!(
             ABI1.iter()
                 .map(|(_, names)| names.split_whitespace().count())
                 .sum::<usize>(),
-            114
+            115
         );
         let names = validate(FIXTURE).unwrap();
-        assert_eq!(names.lines().count(), 114);
+        assert_eq!(names.lines().count(), 115);
         for (wire, name) in FIXTURE.lines().zip(names.lines()) {
             assert_eq!(wire.split_once('\t').unwrap().0, name);
         }
         let reversed = FIXTURE.lines().rev().collect::<Vec<_>>().join("\n");
-        assert_eq!(validate(&reversed).unwrap().lines().count(), 114);
+        assert_eq!(validate(&reversed).unwrap().lines().count(), 115);
     }
 
     #[test]
@@ -203,12 +203,15 @@ mod tests {
             assert!(!frozen.contains_key("ccc_code_split"));
             assert!(!frozen.contains_key("ccc_dispatch_pair"));
             assert!(!frozen.contains_key("ccc_retry_lanes"));
+            assert!(!frozen.contains_key("ccc_retry_plan"));
             assert!(!frozen.contains_key("ccc_settle"));
             assert!(!frozen.contains_key("ccc_settle_effects"));
             assert!(!frozen.contains_key("ccc_dispatch_state"));
             assert!(!frozen.contains_key("ccc_dispatch_rules"));
             assert!(!frozen.contains_key("ccc_queue_cycle"));
             assert!(!frozen.contains_key("ccc_queue_journal"));
+            let with_retry_plan = format!("{}ccc_retry_plan\tiiiiiii>i\n", render(&frozen));
+            assert!(validate_prior(&with_retry_plan, commit).is_err());
             assert!(!frozen.contains_key("ccc_settle_next"));
             assert!(!frozen.contains_key("ccc_lane_shape"));
             assert!(!frozen.contains_key("ccc_lane_predecessors"));

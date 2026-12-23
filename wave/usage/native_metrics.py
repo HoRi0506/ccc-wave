@@ -42,7 +42,7 @@ _SCALAR_ARITY = {
     for name in names
 }
 _OPTIONAL_SCALAR_ARITY = {
-    "ccc_collect_actions": 0, "ccc_dispatch_rules": 0, "ccc_queue_cycle": 0, "ccc_fork_delta": 7, "ccc_queue_replay": 8, "ccc_exit_many": 9,
+    "ccc_collect_actions": 0, "ccc_dispatch_rules": 0, "ccc_queue_cycle": 0, "ccc_fork_delta": 7, "ccc_retry_plan": 7, "ccc_queue_replay": 8, "ccc_exit_many": 9,
     **dict.fromkeys(("ccc_merge_count", "ccc_child_count", "ccc_child_pending", "ccc_carry_gap", "ccc_lane_shape", "ccc_queue_next", "ccc_review_mode"), 2),
     **dict.fromkeys(("ccc_exit_release", "ccc_group_exists", "ccc_collect_order"), 1),
     **dict.fromkeys(("ccc_child_grace", "ccc_queue_recovery", "ccc_reuse_lane", "ccc_setup_ready"), 4),

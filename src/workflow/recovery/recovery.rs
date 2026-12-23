@@ -16,6 +16,8 @@ mod resume_evidence;
 mod resume_order;
 #[path = "retry_lanes.rs"]
 mod retry_lanes;
+#[path = "retry_plan.rs"]
+mod retry_plan;
 
 fn valid_flags(flags: &[i64]) -> bool {
     flags.iter().all(|&flag| flag == 0 || flag == 1)

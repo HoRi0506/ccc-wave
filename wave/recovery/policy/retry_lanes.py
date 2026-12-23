@@ -1,4 +1,4 @@
-"""Optional batch classification; None asks the caller to use legacy equality."""
+"""Optional native retry policy; None asks the caller to use the legacy path."""
 
 from native_decision import exact_int
 
@@ -69,13 +69,9 @@ def reference(states):
     return approved, failed
 
 
-def classify(states, count):
-    """Return checked (approved, failed) sets, or None without changing inputs.
-
-    Only plain observations enter the encoder. The shared reference certifies
-    approvals and failures before the complete native result is checked.
-    """
-    if call is None or type(count) is not int or not 3 <= count <= 8:
+def _pack(states, count):
+    """Return four words of two 16-bit lane histories, or None if unsupported."""
+    if type(count) is not int or not 3 <= count <= 8:
         return None
     if (type(states) is not dict or len(states) != count
             or not all(type(lane) is int and 1 <= lane <= count for lane in states)):
@@ -87,6 +83,57 @@ def classify(states, count):
             return None
         for position, code in enumerate(codes):
             words[(lane - 1) // 2] |= code << (16 * ((lane - 1) % 2) + 4 * position)
+    return words
+
+
+def retry_plan(deps, states, count):
+    """Return native (reusable tuple, failed set), or None for the legacy path.
+
+    deps must already have passed multi_reuse._valid_deps. None means that the
+    history is unsupported or the binding is unavailable. Any answer is final:
+    -1, a non-integer or an inconsistent value rejects the carry, as does an
+    exception raised by the binding.
+    """
+    if call is None:
+        return None
+    words = _pack(states, count)
+    if words is None:
+        return None
+    masks = [0, 0]
+    for lane, preds in deps.items():
+        group, byte = divmod(lane - 1, 4)
+        for pred in preds:
+            masks[group] |= 1 << (8 * byte + pred - 1)
+
+    try:
+        result = call('ccc_retry_plan', count, *masks, *words)
+    except Exception:  # a broken binding rejects the carry, never falls back
+        return (), set()
+    if result is None:
+        return None
+    # The exact type check also rejects bool.
+    if type(result) is not int or not 0 <= result < 1 << 16:
+        return (), set()
+    reusable, failed = result & 0xff, result >> 8
+    if ((reusable | failed) >> count or reusable & failed
+            or (reusable and not failed)):
+        return (), set()
+    lanes = range(1, count + 1)
+    return (tuple(lane for lane in lanes if reusable >> (lane - 1) & 1),
+            {lane for lane in lanes if failed >> (lane - 1) & 1})
+
+
+def classify(states, count):
+    """Return checked (approved, failed) sets, or None without changing inputs.
+
+    Only plain observations enter the encoder. The shared reference certifies
+    approvals and failures before the complete native result is checked.
+    """
+    if call is None:
+        return None
+    words = _pack(states, count)
+    if words is None:
+        return None
     decision = reference(states)
     if decision is None:
         return None
