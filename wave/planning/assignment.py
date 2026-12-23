@@ -153,6 +153,10 @@ def command(args):
     if args==['policy']:
         return dict(path=str(worker_policy.PATH),defaults=worker_policy.defaults(),
                     effective=worker_policy.read(),model_calls=0)
+    if args[:2]==['policy','set'] and len(args)==5:
+        effective = worker_policy.set_profile(*args[2:])
+        return dict(path=str(worker_policy.PATH),defaults=worker_policy.defaults(),
+                    effective=effective,model_calls=0)
     if args==['roles']:
         return dict(roles=catalog(),model_calls=0)
     if args[0]=='roles' and len(args)==2:
