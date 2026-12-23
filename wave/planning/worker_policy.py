@@ -96,7 +96,8 @@ def _snapshot(directory):
         after = os.fstat(descriptor)
         require(len(data)<=4096 and _signature(opened)==_signature(after),
                 'policy changed while reading')
-        return json.loads(data.decode('utf-8')), (_signature(after), data)
+        from research import unique_keys
+        return json.loads(data.decode('utf-8'), object_pairs_hook=unique_keys), (_signature(after), data)
     finally:
         os.close(descriptor)
 
