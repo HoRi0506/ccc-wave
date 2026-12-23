@@ -6,17 +6,18 @@ from dependencies import schedule
 from plan import digest, load, require
 from recovery import identity
 from request_history import eligible
-from reuse_rule import partition, select_lane
 
 try:
     from native_metrics import call
-except Exception:  # optional accelerator; the fallback policy stays available
+except Exception:  # Missing Rust support rejects carry.
     call = None
 
-_PAIR = 659  # ccc_retry_plan marker for the two-lane form
-_BROKEN = -2  # the binding raised or returned something other than an exact int
-# Each reusable lane of a pair implies that the other lane failed.
+_PAIR = 659
+_PAIR_REUSE_TAG = 661
+_BROKEN = -2
 _PAIR_LANES = {1 | 2 << 8: 1, 2 | 1 << 8: 2}
+_ROW_TYPES = (str, int, int, str, str, str)
+_ALLOWED_GROUPS = ([[1, 2]], [[1], [2]], [[2], [1]])
 
 
 def _pack(states, count):
@@ -27,9 +28,11 @@ def _pack(states, count):
     words = [0, 0, 0, 0]
     for lane in range(1, count + 1):
         codes = encode(states[lane], retry=True)
-        if codes is None:
+        if codes is None or len(codes) > 4:
             return None
         for position, code in enumerate(codes):
+            if type(code) is not int or not 0 <= code < 16:
+                return None
             words[(lane - 1) // 2] |= code << (16 * ((lane - 1) % 2) + 4 * position)
     return words
 
@@ -40,79 +43,101 @@ def _native_plan(*args):
         return None
     try:
         result = call('ccc_retry_plan', *args)
-    except Exception:  # callers reject the carry; this never becomes a fallback
+    except Exception:  # A binding failure always rejects carry.
         return _BROKEN
     return result if result is None or type(result) is int else _BROKEN
 
 
-def _pair_lane(rows, groups):
-    """Return the native reusable lane, 0 for no carry, or None to use select_lane."""
+def _histories(rows, count):
+    """Validate every row before filtering stages and collecting histories."""
     if type(rows) is not list:
         return None
-    by_lane = partition(rows)
-    if by_lane is None:
+    states = {lane: [] for lane in range(1, count + 1)}
+    for row in rows:
+        if type(row) is not list or len(row) != 6 or not all(
+                type(value) is kind for value, kind in zip(row, _ROW_TYPES)):
+            return None
+        stage, lane, turn, status = row[:4]
+        if stage in ('checks', 'final'):
+            return None
+        if stage in ('work', 'review'):
+            if not 1 <= lane <= count or turn not in (0, 1):
+                return None
+            states[lane].append([stage, turn, status])
+    # Terminal denial code 3 cannot create an approved history.
+    for history in states.values():
+        if (history and history[-1][0] == 'review'
+                and history[-1][2] in ('anchor', 'failed', 'revise')):
+            history[-1] = ['review', 0, 'revise']
+    return states
+
+
+def _pair_plan(rows, groups, present=(0, 0), tag=_PAIR):
+    """Serialize a strict pair and ask Rust for the requested verdict.
+
+    For reuse, peer pending means event 7, never missing history.
+    """
+    if (type(groups) is not list or any(
+            type(level) is not list or any(type(item) is not int for item in level)
+            for level in groups) or groups not in _ALLOWED_GROUPS):
         return 0
-    states = {
-        lane: [[row[0], row[2], row[3]] for row in lane_rows]
-        for lane, lane_rows in by_lane.items()
-    }
-    first = set(groups[0]) if groups else set()
-    if not first or not first <= {1, 2}:
+    states = _histories(rows, 2)
+    words = _pack(states, 2) if states is not None else None
+    if words is None or any(words[1:]):
+        return 0
+    first = sum(1 << (lane - 1) for lane in groups[0])
+    return _native_plan(2, first, present[0], words[0], present[1], 0, tag)
+
+
+def _pair_lane(rows, groups):
+    """Return the reusable lane selected by Rust, or zero."""
+    return _PAIR_LANES.get(_pair_plan(rows, groups), 0)
+
+
+def _first_present(folder, lane):
+    bit = 1
+    for stage in ('work', 'review'):
+        for suffix in ('', '-repair'):
+            if os.path.lexists(folder/f'{stage}-{lane}{suffix}.json'):
+                return bit
+            bit <<= 1
+    return 0
+
+
+def approved_before_dispatch(folder, old, frame, groups):
+    pulse = frame.get('pulse', {})
+    calls = frame['calls']
+    if (frame['revision'] != 1 or pulse.get('interruption') != 1
+            or not old.get('execution_order') or pulse.get('call_counts') != [calls]*3):
         return None
-    words = _pack(states, 2)
-    if words is None:
+    marker = folder/'interrupted.json'
+    if not marker.is_file() or marker.is_symlink():
         return None
-    mask = sum(1 << (lane - 1) for lane in first)
-    result = _native_plan(2, mask, 0, words[0], 0, 0, _PAIR)
-    if result is None or result == -1:  # -1 is also an older library's answer
+    interrupted = load(marker)
+    if interrupted.get('head') != digest(old) or interrupted.get('phase') != 'go':
         return None
-    return _PAIR_LANES.get(result, 0)
-
-
-def _failed_history(steps):
-    """Whether nonempty steps ended in failure without any verified review."""
-    return (steps[0][0] == 'work' and steps[-1][-1] in ('revise', 'anchor', 'failed')
-            and not any(stage == 'review' and status == 'verified'
-                        for stage, _, status in steps))
-
-
-def _fallback(deps, states):
-    """Select lanes without the native plan; schedule already validated the DAG."""
-    from approved_attempt import approved_turn
-    approved, failed = set(), set()
-    for lane, steps in states.items():
-        if steps == [['work', 0, 'pending']]:
-            continue
-        if approved_turn(steps) is not None:
-            approved.add(lane)
-        elif steps and _failed_history(steps):
-            failed.add(lane)
-        else:
-            return (), set()
-    # Reuse is all or nothing: every selected predecessor must be approved.
-    if not failed or any(not approved.issuperset(deps[lane])
-                         for lane in approved | failed):
-        return (), failed
-    return tuple(sorted(approved)), failed
+    verdict = _pair_plan(frame['rows'], groups,
+                         (_first_present(folder, 1), _first_present(folder, 2)),
+                         _PAIR_REUSE_TAG)
+    return verdict if type(verdict) is int and verdict in (1, 2) else None
 
 
 def _group_plan(deps, states, count):
-    """Return the native 3..8 lane selection, or None to use the fallback."""
-    words = _pack(states, count)
+    """Return the native 3..8 lane selection, rejecting unusable answers."""
+    words = _pack(states, count) if states is not None else None
     if words is None:
-        return None
+        return (), set()
     masks = [0, 0]
     for lane, preds in deps.items():
         group, byte = divmod(lane - 1, 4)
         for pred in preds:
             masks[group] |= 1 << (8 * byte + pred - 1)
     result = _native_plan(count, *masks, *words)
-    if result is None:
-        return None
-    # Any answer is final, so -1 and inconsistent values reject the carry.
+    if type(result) is not int or not 0 <= result < 1 << 16:
+        return (), set()
     reusable, failed = result & 0xff, result >> 8
-    if (not 0 <= result < 1 << 16 or (reusable | failed) >> count
-            or reusable & failed or (reusable and not failed)):
+    if ((reusable | failed) >> count or reusable & failed
+            or (reusable and not failed)):
         return (), set()
     lanes = range(1, count + 1)
     return (tuple(lane for lane in lanes if reusable >> (lane - 1) & 1),
@@ -121,29 +146,17 @@ def _group_plan(deps, states, count):
 
 def selection(record, rows, count):
     """Return (reusable lane tuple, failed lane set) for a held run."""
-    groups = schedule(record,count)
-    if count==2:
-        lane = _pair_lane(rows,groups)
-        if lane is None:
-            lane = select_lane(rows,groups)
+    if type(count) is not int or not 2 <= count <= 8:
+        return (), set()
+    groups = schedule(record, count)
+    if count == 2:
+        lane = _pair_lane(rows, groups)
         return ((lane,), {3-lane}) if lane else ((), set())
     from handoff import predecessors
     deps = predecessors(record['draft']['table']['nodes'])
-    if not 3 <= count <= 8 or set(deps) != set(range(1,count+1)):
+    if set(deps) != set(range(1, count + 1)):
         return (), set()
-    states = {n:[] for n in deps}
-    plain_lanes = True
-    for stage,lane,turn,status,*_ in rows:
-        if stage in ('checks','final'):
-            return (), set()
-        if stage not in ('work','review'):
-            continue
-        plain_lanes = plain_lanes and type(lane) is int
-        if lane not in deps:
-            return (), set()
-        states[lane].append([stage,turn,status])
-    planned = _group_plan(deps,states,count) if plain_lanes else None
-    return planned if planned is not None else _fallback(deps,states)
+    return _group_plan(deps, _histories(rows, count), count)
 
 
 def same_contract(before, after, failed):
@@ -177,7 +190,6 @@ def inspect(folder, old, frame, new):
     resumed_pending = False
     if (not lanes and not repeated and count == 2
             and frame.get('pulse',{}).get('interruption') == 1):
-        from pending_carry import approved_before_dispatch
         lane = approved_before_dispatch(folder, old, frame, schedule(record,count))
         if lane:
             lanes, failed, resumed_pending = (lane,), set(), True
