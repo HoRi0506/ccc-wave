@@ -1,6 +1,13 @@
 #[path = "journal.rs"]
 mod journal;
 
+#[path = "driver.rs"]
+mod driver;
+
+#[cfg(test)]
+#[path = "driver_tests.rs"]
+mod driver_tests;
+
 #[cfg(test)]
 #[path = "engine_tests.rs"]
 mod engine_tests;

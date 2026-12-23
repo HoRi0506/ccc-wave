@@ -23,6 +23,7 @@ const ABI1: &[(&str, &str)] = &[
     ("iiiiiii>i", "fork_delta retry_plan"),
     ("iiiiiiii>i", "queue_replay"),
     ("iiiiiiiii>i", "exit_many"),
+    ("iiiiif>i", "queue_drive"),
     ("iip>i", "cost_sum storage_groups sum"),
     (
         "bi>i",
@@ -112,21 +113,21 @@ mod tests {
     }
 
     #[test]
-    fn abi1_fixture_has_exactly_115_bindings() {
-        assert_eq!(expected().len(), 115);
+    fn abi1_fixture_has_exactly_116_bindings() {
+        assert_eq!(expected().len(), 116);
         assert_eq!(
             ABI1.iter()
                 .map(|(_, names)| names.split_whitespace().count())
                 .sum::<usize>(),
-            115
+            116
         );
         let names = validate(FIXTURE).unwrap();
-        assert_eq!(names.lines().count(), 115);
+        assert_eq!(names.lines().count(), 116);
         for (wire, name) in FIXTURE.lines().zip(names.lines()) {
             assert_eq!(wire.split_once('\t').unwrap().0, name);
         }
         let reversed = FIXTURE.lines().rev().collect::<Vec<_>>().join("\n");
-        assert_eq!(validate(&reversed).unwrap().lines().count(), 115);
+        assert_eq!(validate(&reversed).unwrap().lines().count(), 116);
     }
 
     #[test]
@@ -165,6 +166,8 @@ mod tests {
             ("iip>i", "ipi>i"),
             ("i>i", "i>b"),
             ("iiiiii>i", "iiiii>i"),
+            ("iiiiif>i", "iiiiiv>i"),
+            ("iiiiif>i", "iiiifi>i"),
             ("biui>i", "bixi>i"),
             ("state,uncached,fresh", "state,fresh,uncached"),
             ("iii>state,uncached,fresh", "iii>i"),
@@ -210,8 +213,11 @@ mod tests {
             assert!(!frozen.contains_key("ccc_dispatch_rules"));
             assert!(!frozen.contains_key("ccc_queue_cycle"));
             assert!(!frozen.contains_key("ccc_queue_journal"));
+            assert!(!frozen.contains_key("ccc_queue_drive"));
             let with_retry_plan = format!("{}ccc_retry_plan\tiiiiiii>i\n", render(&frozen));
             assert!(validate_prior(&with_retry_plan, commit).is_err());
+            let with_queue_drive = format!("{}ccc_queue_drive\tiiiiif>i\n", render(&frozen));
+            assert!(validate_prior(&with_queue_drive, commit).is_err());
             assert!(!frozen.contains_key("ccc_settle_next"));
             assert!(!frozen.contains_key("ccc_lane_shape"));
             assert!(!frozen.contains_key("ccc_lane_predecessors"));

@@ -110,7 +110,7 @@ ccc_provider_usage\tip>input,output,cached,written
 ccc_report_pairs\tip>input,output,cached,written
 ccc_sum_batch\tip>input,output,cached,written
 ccc_cost_pair\tiiiiii>actual,baseline
-ccc_fork_json\tib>input,cached,output
+ccc_fork_json\tib>input,cached,output\nccc_queue_drive\tiiiiif>i
 ";
 #[cfg(test)]
 mod tests {
@@ -123,7 +123,7 @@ ccc_carry_gap ccc_queue_next ccc_restore_guard ccc_resume_order ccc_child_count 
 ccc_handoff_guard ccc_reuse_lane ccc_collect_actions ccc_collect_order ccc_queue_claim ccc_graph_lex
 ccc_queue_recovery ccc_queue_slot ccc_ready_pick ccc_recovery_gate ccc_runner_status ccc_graph_rows
 ccc_ticket_position ccc_reply_thread ccc_turn_positions ccc_review_mode ccc_registration ccc_graph_decls
-ccc_cleanup_mask ccc_receipt_shape ccc_stage_plan ccc_code_impact ccc_code_split ccc_dispatch_pair ccc_settle ccc_settle_effects ccc_dispatch_state ccc_dispatch_rules ccc_queue_cycle ccc_settle_next ccc_retry_lanes ccc_retry_plan ccc_lane_shape ccc_lane_predecessors ccc_graph_evict ccc_py_plain ccc_queue_replay ccc_queue_journal
+ccc_cleanup_mask ccc_receipt_shape ccc_stage_plan ccc_code_impact ccc_code_split ccc_dispatch_pair ccc_settle ccc_settle_effects ccc_dispatch_state ccc_dispatch_rules ccc_queue_cycle ccc_settle_next ccc_retry_lanes ccc_retry_plan ccc_lane_shape ccc_lane_predecessors ccc_graph_evict ccc_py_plain ccc_queue_replay ccc_queue_journal ccc_queue_drive
 ";
     fn fixture(commit: &str) -> String {
         let wire: String = FIXTURE
@@ -171,7 +171,7 @@ ccc_cleanup_mask ccc_receipt_shape ccc_stage_plan ccc_code_impact ccc_code_split
         }
         assert!(validate_prior(&fixture(ABI1_70), ABI1_71).is_err());
         assert!(validate_prior(&fixture(ABI1_71), ABI1_70).is_err());
-        assert_eq!(validate(FIXTURE).unwrap().lines().count(), 115);
+        assert_eq!(validate(FIXTURE).unwrap().lines().count(), 116);
     }
     #[test]
     fn prior_inventories_are_exact() {

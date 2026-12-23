@@ -33,6 +33,7 @@ fn signature(name: &str, wire: &str) -> Result<String, String> {
             'b' => Ok("*const u8"),
             'p' if name == "ccc_storage_groups" => Ok("*mut i64"),
             'p' => Ok("*const i64"),
+            'f' if name == "ccc_queue_drive" => Ok("Option<extern \"C\" fn(i64,i64)->i64>"),
             'u' => Ok("*mut u32"),
             'v' => Ok("*mut u8"),
             _ => Err(format!("unsupported ABI argument code: {code:?}")),

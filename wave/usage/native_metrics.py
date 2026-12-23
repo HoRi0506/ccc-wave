@@ -106,9 +106,6 @@ def _bind_module(module_name, export, library, functions):
     except Exception:
         functions.pop(export, None)
 
-def _bind_fork_json(library, functions):
-    """Register optional ccc_fork_json; any failure leaves it absent."""
-    _bind_module("fork_json", _FORK_JSON, library, functions)
 def _bind(library):
     c_int64 = _ctypes.c_int64
     functions = {}
@@ -130,6 +127,7 @@ def _bind(library):
     _bind_inotify(library, functions)
     _bind_pointer(library, functions, (("ccc_graph_rows", 2), ("ccc_graph_evict", 2), ("ccc_py_plain", 2), ("ccc_queue_journal", 2)))
     _bind_fork_json(library, functions)
+    _bind_module("queue_binding", "ccc_queue_drive", library, functions)
     _bind_module("jsonl_lines", "ccc_jsonl_ends", library, functions)
     _bind_module("graph_lex", "ccc_graph_lex", library, functions)
     _bind_module("python_decls", "ccc_graph_decls", library, functions)
@@ -138,6 +136,8 @@ def _bind(library):
     if _batch_counts is not None:
         _batch_counts.bind(library, functions, _ctypes)
     return functions
+def _bind_fork_json(library, functions):
+    _bind_module("fork_json", _FORK_JSON, library, functions)
 def _open():
     if _ctypes is None:
         return None

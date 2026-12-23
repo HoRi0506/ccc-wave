@@ -22,7 +22,14 @@ _REQUIRED_TESTS = (
 )
 
 
+# CFUNCTYPE caches by prototype, so identity matches only this exact callback.
+# Kept out of _TYPES because it is valid as an argument, never as a return.
+_CALLBACK = ctypes.CFUNCTYPE(ctypes.c_int64, ctypes.c_int64, ctypes.c_int64)
+
+
 def _type_code(value):
+    if value is _CALLBACK:
+        return "f"
     for code, native_type in _TYPES:
         if value is native_type:
             return code

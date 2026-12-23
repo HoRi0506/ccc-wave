@@ -107,6 +107,13 @@ def _run(deps, accepted, worker, cancel, capacity, slot, limit,
     encoded = _encode(deps, results, set())
     if durable is not None and encoded is None:
         raise RuntimeError('assigned graph cannot be recorded in the queue journal')
+    if durable is not None and encoded is not None:
+        from queue_callbacks import get_driver, run_drive
+        drive = get_driver(native_metrics)
+        if drive is not None:
+            return run_drive(deps, results, worker, cancel, capacity, slot,
+                             limit, encoded, durable, drive, Gate, ReviewSignal,
+                             gate, _Slots, _validate)
     use_native = (durable is not None or native is not None) and encoded is not None
     journal = bytearray(24)
     length = 0
