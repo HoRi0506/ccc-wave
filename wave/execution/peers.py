@@ -233,10 +233,10 @@ class Peers:
         return reply
 
     def approve(self, stage, data, lane=0, reviewer=None):
-        role = reviewer or selection('claude', True)
+        from assigned_run import odyssey_role
         from review_instructions import instructions
-        rule = instructions(stage, lane, data, self.assignment)
-        result = self.call(stage, lane, role, rule +
+        role = reviewer or (odyssey_role(self.assignment) if stage == 'odyssey' and self.assignment else selection('claude', True))
+        result = self.call(stage, lane, role, instructions(stage, lane, data, self.assignment) +
                            ' Return {"verdict":"pass" or "revise","findings":[strings]}. '
                            'On pass findings must be empty.', data)
         if result != dict(verdict='pass', findings=[]):

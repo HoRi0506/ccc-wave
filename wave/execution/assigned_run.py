@@ -66,11 +66,34 @@ def packet(record, stage, lane, role, data):
                 role_id=agent['id'],instructions=instructions(agent['id'])))
 
 
+def odyssey_role(record):
+    """Return the plan reviewer: the default, or the exact explicit override."""
+    from plan import selection
+    default = selection('claude',True)
+    source = (record or {}).get('source') or {}
+    if 'role_overrides' not in source:
+        return default
+    overrides = source['role_overrides']
+    require(isinstance(overrides,dict), 'invalid role overrides')
+    if 'odyssey' not in overrides:
+        return default
+    chosen = overrides['odyssey']
+    require(isinstance(chosen,dict) and chosen and set(chosen) <= {'model','effort'},
+            'invalid Odyssey override')
+    role = {key:default[key] for key in ('provider','model','effort')}
+    role.update(chosen)
+    require(role['provider']=='claude' and role['model']=='claude-opus-5-6'
+            and role['effort'] in ('high','xhigh'),
+            'unsupported Odyssey override, use claude-opus-5-6 with high or xhigh')
+    agent = record['draft']['table']['odyssey']
+    require(all(agent[key]==role[key] for key in role), 'assigned Odyssey profile mismatch')
+    return role
+
+
 def approved(folder,snap,head):
     from approval_policy import review_input
     from approval_match import matches
-    from plan import selection
-    role = selection('claude',True)
+    role = odyssey_role(snap.get('assignment'))
     data = review_input(snap, head)
     expected = packet(snap.get('assignment'),'odyssey',0,role,data)
     item = load(folder/'odyssey-0.json')

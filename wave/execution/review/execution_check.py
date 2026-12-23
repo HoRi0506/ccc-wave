@@ -94,7 +94,11 @@ def check(folder, snap, originals, result, calls, preflight=False, *, only=None,
         return item['reply']
 
     for stage in approvals:
-        reply = receipt(stage,0,0,selection('claude',True),review_input(snap, digest(snap)))
+        approver = selection('claude',True)
+        if stage=='odyssey' and snap.get('assignment'):
+            from assigned_run import odyssey_role
+            approver = odyssey_role(snap['assignment'])
+        reply = receipt(stage,0,0,approver,review_input(snap, digest(snap)))
         require(reply==PASS,'missing approval')
     merged = {}
     if plan.get('workbench') or 'assignment' in snap:

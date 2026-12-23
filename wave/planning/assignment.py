@@ -3,6 +3,7 @@ from pathlib import Path
 import re
 
 from assignment_rules import rank
+import request_profiles
 import worker_policy
 import worker_tier
 from plan import require, digest, load, prepare, text, encode
@@ -110,7 +111,7 @@ def compile_plan(plan, *, legacy=False):
         scope = digest([scope,graph_bindings])
     policy = worker_policy.read()
     nodes,normalized = zip(*(lane(task,scope,policy) for task in tasks))
-    clean = {k:v for k,v in plan.items() if k!='titles'}
+    clean = {k:v for k,v in plan.items() if k not in ('titles','role_overrides')}
     clean['tasks'] = list(normalized)
     roles,originals = prepare(clean, assigned=True)
     if not legacy:
@@ -126,6 +127,7 @@ def compile_plan(plan, *, legacy=False):
         worker_tier.apply(adjusted, nodes, roles, plan['root'])
     main = describe('planner','codex')
     odyssey = describe('claude-odyssey','claude')
+    request_profiles.apply(plan, nodes, roles, odyssey, legacy)
     selected = {main['id'],odyssey['id']}
     for node,profiles in zip(nodes,roles):
         primary = node['candidates'][node['selected']-1]
