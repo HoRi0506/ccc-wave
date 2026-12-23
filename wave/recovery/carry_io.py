@@ -6,7 +6,7 @@ from dependencies import schedule
 from plan import digest, load, require
 from recovery import identity
 from request_history import eligible
-from reuse_rule import select_lane
+from reuse_rule import partition, select_lane
 
 try:
     from native_metrics import call
@@ -15,7 +15,6 @@ except Exception:  # optional accelerator; the fallback policy stays available
 
 _PAIR = 659  # ccc_retry_plan marker for the two-lane form
 _BROKEN = -2  # the binding raised or returned something other than an exact int
-_ROW = (str, int, int, str, str, str)
 # Each reusable lane of a pair implies that the other lane failed.
 _PAIR_LANES = {1 | 2 << 8: 1, 2 | 1 << 8: 2}
 
@@ -50,19 +49,13 @@ def _pair_lane(rows, groups):
     """Return the native reusable lane, 0 for no carry, or None to use select_lane."""
     if type(rows) is not list:
         return None
-    states = {1: [], 2: []}
-    for row in rows:
-        if (type(row) is not list or len(row) != len(_ROW)
-                or any(type(value) is not kind for value, kind in zip(row, _ROW))):
-            return None
-        stage, lane, turn, status = row[:4]
-        if stage in ('checks', 'final'):
-            return 0  # an advanced run is never reusable, whatever follows
-        if stage not in ('work', 'review'):
-            continue  # untracked stages carry no lane or turn meaning
-        if turn not in (0, 1) or lane not in states:
-            return None
-        states[lane].append([stage, turn, status])
+    by_lane = partition(rows)
+    if by_lane is None:
+        return 0
+    states = {
+        lane: [[row[0], row[2], row[3]] for row in lane_rows]
+        for lane, lane_rows in by_lane.items()
+    }
     first = set(groups[0]) if groups else set()
     if not first or not first <= {1, 2}:
         return None

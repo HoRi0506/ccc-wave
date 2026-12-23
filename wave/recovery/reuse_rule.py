@@ -46,7 +46,7 @@ def _denied(lane_rows):
     )
 
 
-def _partition(rows):
+def partition(rows):
     """Return per-lane filtered rows, or None if reuse is impossible."""
     by_lane = {lane: [] for lane in LANES}
     for row in rows:
@@ -79,7 +79,7 @@ def _native_choice(lane, first_mask, pending, denied, expected):
 def select_lane(rows, groups, *, interrupted=False):
     if not _valid_groups(groups) or type(rows) is not list:
         return None
-    by_lane = _partition(rows)
+    by_lane = partition(rows)
     if by_lane is None:
         return None
     approved = [lane for lane in LANES if _has_verified_review(by_lane[lane])]
