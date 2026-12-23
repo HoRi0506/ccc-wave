@@ -5,10 +5,36 @@ import os
 import subprocess
 import sys
 
-from child_hold import lease, remaining
 from plan import save, load, require
 
 _run = ContextVar('wave_child_run', default=None)
+
+
+def _child_lease(folder, operation):
+    from native_metrics import _load
+
+    functions = _load()
+    function = functions.get('ccc_child_lease') if functions is not None else None
+    if function is None:
+        raise OSError('native child lease unavailable')
+    data = bytes([operation]) + os.fsencode(folder.absolute())
+    result = function(data, len(data))
+    if type(result) is not int or result < 0:
+        raise OSError('native child lease failed')
+    return result
+
+
+@contextmanager
+def lease(folder):
+    fd = _child_lease(folder, 1)
+    try:
+        yield fd
+    finally:
+        os.close(fd)
+
+
+def remaining(folder):
+    return _child_lease(folder, 2)
 
 
 @contextmanager

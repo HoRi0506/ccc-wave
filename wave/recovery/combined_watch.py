@@ -6,7 +6,7 @@ import signal
 import subprocess
 import sys
 
-from child_hold import remaining
+from child_watch import remaining
 from plan import load, require
 from runner_lock import busy
 

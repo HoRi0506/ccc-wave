@@ -116,7 +116,7 @@ def _bind(library):
     functions[_SUM] = function
     _bind_listing(library, functions)
     _bind_inotify(library, functions)
-    _bind_pointer(library, functions, (("ccc_graph_rows", 2), ("ccc_graph_evict", 2), ("ccc_py_plain", 2), ("ccc_queue_journal", 2)))
+    _bind_pointer(library, functions, (("ccc_graph_rows", 2), ("ccc_graph_evict", 2), ("ccc_py_plain", 2), ("ccc_queue_journal", 2), ("ccc_child_lease", 2)))
     _bind_fork_json(library, functions)
     function = getattr(library, _QUEUE_DRIVE, None)
     if function is not None:

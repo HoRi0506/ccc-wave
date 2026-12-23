@@ -1,5 +1,5 @@
 """Bind explicit trust to the parent, ordered child receipts and staged project."""
-from child_hold import lease, remaining
+from child_watch import lease, remaining
 from addition_queue import waiting
 from combined_scope import inspect_tree
 from completion import current, locked, persist

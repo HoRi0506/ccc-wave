@@ -230,10 +230,11 @@ class ChildPendingTest(unittest.TestCase):
                         fcntl.flock(fd, fcntl.LOCK_UN)
                     return 0
                 native = mock.Mock(side_effect=release)
-                with mock.patch.dict(sys.modules, {"native_metrics": SimpleNamespace(call=native)}):
-                    with mock.patch.object(child_watch, "groups") as groups:
-                        self.assertIs(child_watch.outstanding(folder), True)
-                        groups.assert_not_called()
-                    self.assertEqual(native.call_args_list, [
-                        mock.call("ccc_child_count", 1, 1), mock.call("ccc_child_pending", 1, 0)])
-                    self.assertEqual(child_hold.remaining(folder), 0)
+                with mock.patch.object(child_watch, "remaining", child_hold.remaining):
+                    with mock.patch.dict(sys.modules, {"native_metrics": SimpleNamespace(call=native)}):
+                        with mock.patch.object(child_watch, "groups") as groups:
+                            self.assertIs(child_watch.outstanding(folder), True)
+                            groups.assert_not_called()
+                        self.assertEqual(native.call_args_list, [
+                            mock.call("ccc_child_count", 1, 1), mock.call("ccc_child_pending", 1, 0)])
+                        self.assertEqual(child_hold.remaining(folder), 0)

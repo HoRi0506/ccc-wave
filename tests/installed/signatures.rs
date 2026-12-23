@@ -27,7 +27,7 @@ const ABI1: &[(&str, &str)] = &[
     ("iip>i", "cost_sum storage_groups sum"),
     (
         "bi>i",
-        "graph_evict graph_rows inotify_removed message_phase phase_drop_mask phase_span py_plain queue_journal reply_thread turn_index turn_positions",
+        "child_lease graph_evict graph_rows inotify_removed message_phase phase_drop_mask phase_span py_plain queue_journal reply_thread turn_index turn_positions",
     ),
     ("bii>i", "inotify_watch phase_indices"),
     ("biui>i", "graph_decls graph_lex jsonl_ends"),
@@ -113,21 +113,21 @@ mod tests {
     }
 
     #[test]
-    fn abi1_fixture_has_exactly_116_bindings() {
-        assert_eq!(expected().len(), 116);
+    fn abi1_fixture_has_exactly_117_bindings() {
+        assert_eq!(expected().len(), 117);
         assert_eq!(
             ABI1.iter()
                 .map(|(_, names)| names.split_whitespace().count())
                 .sum::<usize>(),
-            116
+            117
         );
         let names = validate(FIXTURE).unwrap();
-        assert_eq!(names.lines().count(), 116);
+        assert_eq!(names.lines().count(), 117);
         for (wire, name) in FIXTURE.lines().zip(names.lines()) {
             assert_eq!(wire.split_once('\t').unwrap().0, name);
         }
         let reversed = FIXTURE.lines().rev().collect::<Vec<_>>().join("\n");
-        assert_eq!(validate(&reversed).unwrap().lines().count(), 116);
+        assert_eq!(validate(&reversed).unwrap().lines().count(), 117);
     }
 
     #[test]

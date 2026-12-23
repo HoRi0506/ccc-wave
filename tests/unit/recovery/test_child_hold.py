@@ -9,7 +9,7 @@ import uuid
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-import child_hold
+import child_watch as child_hold
 
 
 class ChildHoldTests(unittest.TestCase):
