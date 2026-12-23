@@ -509,3 +509,5 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 [실행 기록 소유자](../src/workflow/scheduling/retained.rs)는 한 실행 동안 스레드별 잠금과 상태를 보유한다. 생성 시 파일과 디렉터리를 동기화하고 매 이벤트를 디스크에 반영한 뒤 응답한다. 재개 시 실행 중 표식만으로 다시 제출하지 않는다. [실행 연결부](../wave/execution/scheduling/queue_host.py)는 여전히 작업자 호출, 대기와 결과 회수를 담당한다. [이벤트 전달](../wave/execution/scheduling/dispatch_signal.py)은 구형 라이브러리에서 기존 단건 호출을 사용한다.
 
 다음 전환은 작업 계약과 증거를 검증하는 Rust 인터페이스, 작업자 생존 확인과 재시작 후 회수, 자원 알림과 실행 반복문 순으로 진행한다. 이전 버전과 장애 시 동등성을 확인한 뒤 호환 코드를 제거한다.
+
+[실행 엔진](../src/workflow/scheduling/engine.rs)은 생성·재개 시에만 저장된 이력을 재생한다. 이후 [실행 기록](../src/workflow/scheduling/journal.rs)은 현재 상태의 복사본에 다음 이벤트 하나를 적용하고 저장과 동기화가 성공한 뒤에만 새 상태를 공개한다. 잘못된 전이는 기존 상태를 바꾸지 않으며 기록 실패 시 다시 열어 확인한다. 디스크 형식은 그대로 유지한다.

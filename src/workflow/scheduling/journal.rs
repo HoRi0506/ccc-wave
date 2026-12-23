@@ -11,7 +11,7 @@ use std::fs::{self, File, OpenOptions, TryLockError};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 
-use super::replay;
+use super::{Execution, replay, restore};
 
 const MAGIC: &[u8; 8] = b"CCCQJ\x00\x00\x01";
 const GRAPH_END: usize = 8 + 5 * 8;
@@ -76,8 +76,7 @@ impl Graph {
 #[derive(Debug)]
 pub(crate) struct Journal {
     file: File,
-    graph: Graph,
-    events: Vec<u8>,
+    execution: Execution,
     chain: u64,
     state: i64,
     poisoned: bool,
@@ -120,13 +119,13 @@ impl Journal {
         bytes: &[u8],
     ) -> Result<Self, JournalError> {
         let (events, chain) = decode(bytes, header)?;
-        let state = graph.replay(&events).ok_or(JournalError::Corrupt)?;
+        let execution = restore(graph.0, &events).ok_or(JournalError::Corrupt)?;
+        let state = execution.encoded().ok_or(JournalError::Corrupt)?;
         file.sync_all()?;
         File::open(dir)?.sync_all()?;
         Ok(Self {
             file,
-            graph,
-            events,
+            execution,
             chain,
             state,
             poisoned: false,
@@ -144,17 +143,16 @@ impl Journal {
         if self.poisoned {
             return Err(JournalError::Poisoned);
         }
-        // Speculative: undone if illegal; after an I/O failure the poisoned handle never reads it.
-        self.events.push(event);
-        let Some(state) = self.graph.replay(&self.events) else {
-            self.events.pop();
-            return Err(JournalError::InvalidEvent);
-        };
+        // Work on a copy: a rejected event or failed write never alters the acknowledged state.
+        let mut next = self.execution;
+        next.apply(event).ok_or(JournalError::InvalidEvent)?;
+        let state = next.encoded().ok_or(JournalError::InvalidEvent)?;
         let (record, chain) = seal(self.chain, event);
         self.poisoned = true;
         self.file.write_all(&record)?;
         self.file.sync_all()?;
         self.poisoned = false;
+        self.execution = next;
         self.chain = chain;
         self.state = state;
         Ok(state)
@@ -240,3 +238,7 @@ mod journal_abi;
 #[cfg(test)]
 #[path = "journal_tests.rs"]
 mod journal_tests;
+
+#[cfg(test)]
+#[path = "incremental_tests.rs"]
+mod incremental_tests;

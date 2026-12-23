@@ -5,6 +5,7 @@ mod journal;
 #[path = "engine_tests.rs"]
 mod engine_tests;
 
+#[derive(Clone, Copy, Debug)]
 struct Execution {
     n: i64,
     lo: i64,
@@ -106,6 +107,15 @@ impl Execution {
     }
 }
 
+fn restore(fields: [i64; 5], events: &[u8]) -> Option<Execution> {
+    let [n, lo, hi, accepted, limit] = fields;
+    let mut state = Execution::new(n, lo, hi, accepted, limit)?;
+    for &event in events {
+        state.apply(event)?;
+    }
+    Some(state)
+}
+
 pub(crate) fn replay(
     n: i64,
     lo: i64,
@@ -114,11 +124,7 @@ pub(crate) fn replay(
     limit: i64,
     events: &[u8],
 ) -> Option<i64> {
-    let mut state = Execution::new(n, lo, hi, accepted, limit)?;
-    for &event in events {
-        state.apply(event)?;
-    }
-    state.encoded()
+    restore([n, lo, hi, accepted, limit], events)?.encoded()
 }
 
 #[unsafe(no_mangle)]
