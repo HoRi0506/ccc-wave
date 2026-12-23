@@ -12,8 +12,7 @@ from threading import Lock, local
 
 import dispatch_rules
 
-_active = local()
-_scheduler = local()
+_active, _scheduler = local(), local()
 _LOG = logging.getLogger(__name__)
 
 
@@ -36,22 +35,50 @@ def run_folder():
     return None if state is None else state.get('folder')
 
 
+@contextmanager
 def queue_journal(load):
-    """Bind the durable journal call; None only without a folder or binding."""
+    """Own the durable journal; yield None only without a folder or binding."""
     folder = run_folder()
-    library = load() if folder is not None and load is not None else None
-    call = library.get('ccc_queue_journal') if library else None
+    call = (load() or {}).get('ccc_queue_journal') if folder and load else None
     if call is None:
-        return None
+        yield None
+        return
     path = os.fsencode(folder.absolute())
+    begun, probe, owner, cached, clean = False, None, None, -1, False
 
-    def record(event, *graph):
+    def send(event, graph):
         data = struct.pack('<5qB', *graph, event) + path
         if b'\0' in path or not 42 <= len(data) <= 4137:
             raise ValueError('invalid queue journal folder')
         return call(data, len(data))
 
-    return record
+    def record(event, *graph):
+        nonlocal begun, probe, owner, cached
+        valid = type(event) is int and ((0 < event < 50 or event == 255) if begun else event == 0)
+        if not valid or (begun and graph != owner):  # A failed create leaves no owner.
+            raise ValueError('invalid queue journal event or graph')
+        if event == 0:
+            begun = True  # Before sending: a failed create is never retried.
+            probe = send(249, graph)
+            if type(probe) is not int or probe not in (-1, 659):
+                raise ValueError('unknown queue journal protocol')
+        if probe == 659:
+            if event == 255:
+                return cached
+            event = event + 128 if event else 250
+        packed = send(event, graph)
+        if packed >= 0:
+            owner, cached = graph, packed
+        return packed
+
+    try:
+        yield record
+        clean = True
+    finally:
+        if probe == 659 and owner is not None and send(251, owner) != 0:
+            _LOG.error('queue journal release failed')
+            if clean:  # Otherwise the original failure is already propagating.
+                raise RuntimeError('queue journal release failed')
 
 
 class Gate(Enum):
@@ -61,8 +88,7 @@ class Gate(Enum):
     STOP = 'stop'
 
 
-# RETRY is consumed only when a refused slot is eligible for another attempt.
-_GATES = (Gate.OPEN, Gate.BLOCKED, Gate.COLLECT, Gate.STOP, Gate.BLOCKED)
+_GATES = (Gate.OPEN, Gate.BLOCKED, Gate.COLLECT, Gate.STOP, Gate.BLOCKED)  # Last: RETRY.
 
 
 def _observe(reason):
@@ -70,17 +96,14 @@ def _observe(reason):
     try:
         if reason == 'memory':
             if sys.platform == 'linux':
-                # capacity() already refused; a second probe could miss a release.
-                # resource_watch registers first, then does the fresh check.
-                return True
+                return True  # Already refused; resource_watch registers, then rechecks.
             if sys.platform != 'darwin':
                 return False
             import memory_pressure
             return memory_pressure.mac_level() in (2, 4)
         import runner_lock
         return runner_lock.busy(Path.home() / 'Library/Application Support/CCC/parallel-slot')
-    except Exception as error:
-        # Optional probes must not replace the existing completion/review wait.
+    except Exception as error:  # Optional probes must not replace the existing wait.
         _LOG.debug('resource probe unavailable: %s', type(error).__name__)
         return None
 
@@ -96,8 +119,7 @@ def _blocked(running, cancel, reason):
 
 
 def _checkpoint(future, cancel):
-    flags = 2 if future.done() else 1 if cancel.is_set() else 0
-    return dispatch_rules.decision(1, flags, 0)
+    return dispatch_rules.decision(1, 2 if future.done() else 1 if cancel.is_set() else 0, 0)
 
 
 class ReviewSignal:
@@ -142,16 +164,14 @@ class ReviewSignal:
     def _wait(self, wait, running):
         pending = self.current()
         done, _ = wait([*running, pending], return_when=FIRST_COMPLETED)
-        self.take()
-        # Completion (including failure/cancellation) wins over either hint.
+        self.take()  # Completion (including failure/cancellation) wins over either hint.
         return ({future for future in done if future is not pending}
                 | {future for future in running if future.done()}) or None
 
     def wait_for(self, wait, running, blocked):
         """Decorate only a blocked wait; hints always return to the gate."""
         if not blocked:
-            done, _ = wait(list(running), return_when=FIRST_COMPLETED)
-            return done
+            return wait(list(running), return_when=FIRST_COMPLETED)[0]
         state = getattr(_scheduler, 'state', None)
         detail = state['blocked'] if state is not None else None
         if detail is None or len(running) != 1 or detail[0] not in running:
@@ -160,8 +180,7 @@ class ReviewSignal:
         key = (future, reason)
         try:
             with ExitStack() as contexts:
-                # Check before display, before the watch, and before waiting.
-                for stage in range(3):
+                for stage in range(3):  # Check before display, watch, and waiting.
                     action = _checkpoint(future, cancel)
                     if action in (2, 3):
                         return {future} if action == 2 else None
@@ -176,13 +195,11 @@ class ReviewSignal:
                             watch = eligible and key not in self._spent
                             if watch:
                                 self._watch_key = key
-                        if watch:
+                        if watch:  # Refusal snapshot: release during show must wake us.
                             import resource_watch
-                            # Use the refusal snapshot: release during show must wake us.
                             contexts.enter_context(resource_watch.watch(reason, self.notify))
                 return self._wait(wait, running)
-        finally:
-            # ExitStack first joins the listener, preventing late notifications.
+        finally:  # ExitStack first joins the listener, preventing late notifications.
             with self._lock:
                 self._watch_key = None
 
@@ -226,10 +243,8 @@ def gate(running, cancel, capacity, slot, stack):
             future = next(iter(running))
             retry = int(slot is session_capacity.extra_slot and future not in state['retried'])
         action = dispatch_rules.decision(0, 8, retry)
-        if retry and action == 4:
-            # A release between refusal and busy() needs one immediate retry.
+        if retry and action == 4:  # Released between refusal and busy(): retry once.
             state['retried'].add(future)
             return gate(running, cancel, capacity, slot, stack)
         return _GATES[action]
-    # The resource probes may take time: check again before granting the start.
-    return _GATES[_interruption(running, cancel)]
+    return _GATES[_interruption(running, cancel)]  # Probes may take time: check again.

@@ -6,11 +6,19 @@ use std::path::Path;
 
 use super::{Graph, Journal, JournalError};
 
+#[path = "retained.rs"]
+mod retained;
+
 /// Applies one journal operation using binding `bi>i`; `n` is the total byte length.
 ///
 /// The buffer contains five little-endian i64 fields, an event byte, and the raw bytes
-/// of an absolute, trusted private directory. Event 0 creates `queue`, event 255
-/// inspects it, and every other event appends to an existing journal. Failures return -1.
+/// of an absolute, trusted private directory. Event 0 creates `queue`; 255 inspects it
+/// after release. Events 1..=49 append through the legacy exclusive handle.
+/// After path and graph validation, 249 probes support and returns 659 without I/O.
+/// Event 250 creates and retains an exclusive journal, returning its state. Events
+/// 129..=177 append event minus 128 through that handle. Event 251 releases it and
+/// returns 0. Retained requests must match the creating thread, process, raw directory
+/// bytes and graph. Nested retained creation is rejected. Failures return -1.
 ///
 /// # Safety
 /// For a non-null pointer with length 42..=4137 and a nonwrapping address range,
@@ -63,6 +71,11 @@ fn apply(bytes: &[u8]) -> Result<i64, JournalError> {
     let [n, lo, hi, accepted, limit] = fields;
     let graph = Graph::new(n, lo, hi, accepted, limit)?;
     let event = bytes[40];
+    match event {
+        249 => return Ok(659),
+        129..=177 | 250 | 251 => return retained::apply(dir, path_bytes, graph, event),
+        _ => {}
+    }
     let mut journal = if event == 0 {
         Journal::create(dir, "queue", graph)?
     } else {
@@ -98,13 +111,10 @@ mod tests {
     use std::path::PathBuf;
     use std::sync::atomic::{AtomicU64, Ordering};
     use std::time::{SystemTime, UNIX_EPOCH};
-
     const FIELDS: [i64; 5] = [1, 0, 0, 0, 2];
     const MISMATCH: [i64; 5] = [1, 0, 0, 1, 2];
     static NEXT: AtomicU64 = AtomicU64::new(0);
-
     struct TempDir(PathBuf);
-
     impl TempDir {
         fn new() -> Self {
             let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap();
@@ -118,13 +128,11 @@ mod tests {
             Self(path)
         }
     }
-
     impl Drop for TempDir {
         fn drop(&mut self) {
             fs::remove_dir_all(&self.0).expect("remove private test directory");
         }
     }
-
     fn invoke(dir: &Path, fields: [i64; 5], event: u8) -> i64 {
         let mut bytes = Vec::new();
         for field in fields {
@@ -135,7 +143,6 @@ mod tests {
         // SAFETY: The vector remains live and unchanged throughout the call.
         unsafe { ccc_queue_journal(bytes.as_ptr(), bytes.len() as i64) }
     }
-
     fn expected(events: &[u8]) -> i64 {
         let [n, lo, hi, accepted, limit] = FIELDS;
         Graph::new(n, lo, hi, accepted, limit)
@@ -143,7 +150,6 @@ mod tests {
             .replay(events)
             .unwrap()
     }
-
     #[test]
     fn submit_and_reopen_inspect() {
         let dir = TempDir::new();
@@ -152,7 +158,6 @@ mod tests {
         assert_eq!(invoke(&dir.0, FIELDS, 255), expected(&[1]));
         assert_eq!(invoke(&dir.0, FIELDS, 255), expected(&[1]));
     }
-
     #[test]
     fn duplicate_create_and_submit_are_denied() {
         let dir = TempDir::new();
@@ -162,7 +167,6 @@ mod tests {
         assert_eq!(invoke(&dir.0, FIELDS, 1), -1);
         assert_eq!(invoke(&dir.0, FIELDS, 255), expected(&[1]));
     }
-
     #[test]
     fn completion_survives_reopen() {
         let dir = TempDir::new();
@@ -172,7 +176,6 @@ mod tests {
         assert_eq!(invoke(&dir.0, FIELDS, 255), expected(&[1, 17]));
         assert_eq!(invoke(&dir.0, FIELDS, 17), -1);
     }
-
     #[test]
     fn graph_mismatch_preserves_existing_history() {
         let dir = TempDir::new();
@@ -183,7 +186,6 @@ mod tests {
         }
         assert_eq!(invoke(&dir.0, FIELDS, 255), expected(&[1]));
     }
-
     #[test]
     fn existing_journal_is_required_and_lock_is_respected() {
         let dir = TempDir::new();
@@ -199,7 +201,6 @@ mod tests {
         drop(held);
         assert_eq!(invoke(&dir.0, FIELDS, 255), expected(&[]));
     }
-
     #[test]
     fn invalid_buffers_and_paths_are_rejected() {
         let bytes = [0u8; 42];
@@ -219,4 +220,5 @@ mod tests {
         let empty = Path::new(OsStr::from_bytes(b""));
         assert_eq!(invoke(empty, FIELDS, 0), -1);
     }
+    include!("retained_test.rs");
 }

@@ -95,8 +95,8 @@ def run_ready(deps, accepted, worker, cancel, *, capacity=None, slot=None,
             limit = MAX_CONCURRENT
     if cancel.is_set():
         raise RuntimeError('cancellation already requested')
-    durable = queue_journal(getattr(native_metrics, '_load', None))
-    with dispatch_rules.scope(native):
+    with (dispatch_rules.scope(native),
+          queue_journal(getattr(native_metrics, '_load', None)) as durable):
         return _run(deps, accepted, worker, cancel, capacity, slot, limit,
                     native, Gate, ReviewSignal, gate, durable)
 
