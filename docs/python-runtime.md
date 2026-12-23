@@ -300,7 +300,7 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 
 ### 검수 직후 중단과 대기열 복원
 
-- [다중 재사용](../wave/recovery/multi_reuse.py)은 선행 작업 집합을 한 번 모아 기존 Rust 판정과 Python 대조에 함께 쓴다. Rust가 돌려준 순서는 현재 의존성과 대조하고, 이후에는 검증한 승인 목록을 비트 마스크로 보존한다. 순환이나 승인되지 않은 선행 작업은 계속 거부한다.
+- 이전 구현(현재 비교 시험 전용) · [다중 재사용](../tests/oracle/multi_reuse.py)은 선행 작업 집합을 한 번 모아 기존 Rust 판정과 Python 대조에 함께 쓴다. Rust가 돌려준 순서는 현재 의존성과 대조하고, 이후에는 검증한 승인 목록을 비트 마스크로 보존한다. 순환이나 승인되지 않은 선행 작업은 계속 거부한다.
 - [중단 확인](../wave/recovery/pending_carry.py)은 검수 직후 다음 작업이 이미 시작된 흔적이 없는지 확인한다. 첫 흔적에서 탐색을 멈추며 깨진 심볼릭 링크도 흔적으로 인정한다.
 - [대기열 복원](../wave/recovery/queue_handoff.py)은 등록 순서와 복원 대상이 일치할 때만 임시 폴더에 기록한다. 완료된 폴더를 공개한 뒤에도 실제 인계 전에 순서와 세대를 다시 검사한다.
 - [Rust 함수](../src/workflow/recovery/resume_checks.rs)는 숫자만 받는다. 라이브러리가 없거나 응답이 틀리면 기존 Python 판단을 사용한다.
@@ -386,13 +386,13 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 
 ## 복구와 작업자 선택
 
-- [복구 이력](../src/workflow/recovery/retry_lanes.rs)은 3~8개 작업의 승인·실패 상태를 한 번에 계산한다. [Python 연결부](../wave/recovery/policy/retry_lanes.py)는 결과를 대조한다. 이력 형식이 다르거나 함수가 없거나 값이 다르면 기존 개별 판정을 사용한다. 의존 관계와 원본 반영 권한은 그대로 유지한다.
+- 이전 구현(현재 비교 시험 전용) · [복구 이력](../src/workflow/recovery/retry_lanes.rs)은 3~8개 작업의 승인·실패 상태를 한 번에 계산한다. [Python 연결부](../tests/oracle/retry_lanes.py)는 결과를 대조한다. 이력 형식이 다르거나 함수가 없거나 값이 다르면 기존 개별 판정을 사용한다. 의존 관계와 원본 반영 권한은 그대로 유지한다.
 - [작업자 배정](../wave/planning/routing/worker_tier.py)은 새 계획에서 단순 작업에만 `tier: auto`를 지정한다. 기존 계획은 Sol·Opus를 유지한다. 경량 작업에만 Terra high 또는 Sonnet 5.6 medium을 배정하며 검수자 등급은 유지한다. Terra 지원 여부를 확인하지 못하면 계획에서 Sol을 유지한다.
 - [검수 입력](../wave/usage/stable_context.py)은 큰 원본 묶음의 읽기 전용 파일을 먼저 보낸다. 같은 앞부분을 재사용할 여지가 커지며 실제 캐시 적중은 제공자 상태에 따라 달라진다.
 
 ### 재개 순서와 배정 예외
 
-- [Rust 재개 순서](../src/workflow/recovery/resume_order.rs)가 3~8개 작업의 선행 관계를 검사하고, [연결부](../wave/recovery/policy/resume_order.py)는 각 작업이 선행 작업 뒤에 한 번씩 나타나는지 확인한다. 확인할 수 없으면 기존 순환 검사를 적용한다. 독립적인 작업들의 실제 병렬 실행 순서는 바꾸지 않는다.
+- 이전 구현(현재 비교 시험 전용) · [Rust 재개 순서](../src/workflow/recovery/resume_order.rs)가 3~8개 작업의 선행 관계를 검사하고, [연결부](../tests/oracle/resume_order.py)는 각 작업이 선행 작업 뒤에 한 번씩 나타나는지 확인한다. 확인할 수 없으면 기존 순환 검사를 적용한다. 독립적인 작업들의 실제 병렬 실행 순서는 바꾸지 않는다.
 - [경로 기준](../wave/planning/routing/sensitive_paths.py)에 걸리는 인증·결제·복구 등은 가벼운 작업으로 표시해도 일반 모델에 맡긴다. 파일 이름만으로 모든 위험을 잡을 수 없으므로 계획자는 변경 내용을 확인해야 한다.
 - [최종 검수](../wave/usage/final/prefix_order.py)는 Claude 검수와 두 작업 이상을 다루는 Codex 검수에서 별칭이 없는 큰 원본 묶음을 지시보다 앞에 배치한다. 검수 계약은 맨 앞에 유지하며, 원본은 계속 사용자 입력으로 취급한다. 입력 순서만으로 실제 캐시 적중이 보장되지는 않는다.
 
@@ -473,8 +473,8 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 
 ### 재계획 시 재사용 결정
 
-- [재사용 연결부](../wave/recovery/reuse.py)는 승인 이력과 작업 계약, 실행 폴더의 증거를 확인한다. 3~8개 작업의 정형 입력은 [Rust 복구 판정](../src/workflow/recovery/retry_plan.rs)이 의존성 순환, 단계별 승인과 실패, 선행 조건 충족 여부를 한 번에 판단한다. 반환된 작업 번호를 Python에서 다시 선택하지 않는다.
-- [이력 변환](../wave/recovery/policy/retry_lanes.py)은 새 함수가 없는 설치본이나 지원하지 않는 입력 형식에 한해 기존 분류를 사용한다. 새 함수가 잘못된 정수나 형식을 반환하면 재사용을 거부한다. 두 작업인 경우의 판정과 중단 시점의 증거 검증은 아직 이 경로로 합치지 않았다.
+- 이전 구현(현재 비교 시험 전용) · [재사용 연결부](../tests/oracle/reuse.py)는 승인 이력과 작업 계약, 실행 폴더의 증거를 확인한다. 3~8개 작업의 정형 입력은 [Rust 복구 판정](../src/workflow/recovery/retry_plan.rs)이 의존성 순환, 단계별 승인과 실패, 선행 조건 충족 여부를 한 번에 판단한다. 반환된 작업 번호를 Python에서 다시 선택하지 않는다.
+- 이전 구현(현재 비교 시험 전용) · [이력 변환](../tests/oracle/retry_lanes.py)은 새 함수가 없는 설치본이나 지원하지 않는 입력 형식에 한해 기존 분류를 사용한다. 새 함수가 잘못된 정수나 형식을 반환하면 재사용을 거부한다. 두 작업인 경우의 판정과 중단 시점의 증거 검증은 아직 이 경로로 합치지 않았다.
 - 기준 커밋 `b14690c` 대비 실행용 `wave/**/*.py`는 23,704행에서 23,424행으로 줄었다. `NextBatch`는 별도 파일이 아니라 기존 `dispatch_batch.py`에 있던 클래스다. 세 파일 총 602행을 비교 시험으로 분리했고 새 실행 호스트와 호환 코드를 포함한 순감소는 280행이다.
 
 ## 다음 전환 순서
@@ -501,3 +501,11 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 - [작업자 수](../wave/execution/capacity/session_capacity.py)는 계획과 실행 단계에서 각각 확인한다. CPU가 3개 이상이면 일반 코드 작업을 최대 3개까지 배정할 수 있다. 메모리 압력, 다른 세션이 보유한 추가 슬롯, 의존성에 따라 실제 실행 수는 줄어든다. 구독 잔량은 자동으로 조회하지 않는다.
 - [완료 순서](../src/workflow/collect_order.rs)는 완료된 작업만 순회한다. [복구 판정](../src/workflow/recovery/retry_lanes.rs)은 두 작업이 같은 유형으로 수정 후 승인된 경우도 한 번에 처리한다. 실행 중인 작업 객체, 잠금과 재시작 후 기록 확인은 Python이 관리한다.
 - [검수 세션](../wave/execution/review/repair/review_session.py)은 원본과 작업뿐 아니라 배정 정보도 확인한다. 배정이 달라지거나 입력에 중복 키 또는 유한하지 않은 숫자가 있으면 세션을 이어 쓰지 않는다. 작업자와 검수자는 세션을 공유하지 않는다.
+
+### 복구와 실행 기록의 현재 경계
+
+[이전 대상 목록](python-inventory.md)에서 실행 경로와 도구를 구분한다. [복구 연결부](../wave/recovery/carry_io.py)는 정규 이력 2~8개를 [Rust 복구 판정](../src/workflow/recovery/retry_plan.rs)에 보낸다. 두 작업은 선행 그룹과 승인 및 반려 이력을 확인하며 세 작업 이상은 의존성도 검증한다. 기존 비교 구현은 tests/oracle에서만 읽는다. 계약 비교, 파일 증거와 아직 제출하지 않은 작업의 판별, 구형 라이브러리 호환 경로는 Python에 남는다.
+
+[실행 기록 소유자](../src/workflow/scheduling/retained.rs)는 한 실행 동안 스레드별 잠금과 상태를 보유한다. 생성 시 파일과 디렉터리를 동기화하고 매 이벤트를 디스크에 반영한 뒤 응답한다. 재개 시 실행 중 표식만으로 다시 제출하지 않는다. [실행 연결부](../wave/execution/scheduling/queue_host.py)는 여전히 작업자 호출, 대기와 결과 회수를 담당한다. [이벤트 전달](../wave/execution/scheduling/dispatch_signal.py)은 구형 라이브러리에서 기존 단건 호출을 사용한다.
+
+다음 전환은 작업 계약과 증거를 검증하는 Rust 인터페이스, 작업자 생존 확인과 재시작 후 회수, 자원 알림과 실행 반복문 순으로 진행한다. 이전 버전과 장애 시 동등성을 확인한 뒤 호환 코드를 제거한다.
