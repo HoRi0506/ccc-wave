@@ -18,7 +18,7 @@
 
 ## 남은 파일
 
-Rust 이전 229개 · 빌드·운영 도구 27개 · 시험 전용 7개 · 외부 연결·호환 16개
+Rust 이전 232개 · 빌드·운영 도구 27개 · 시험 전용 7개 · 외부 연결·호환 16개
 
 src의 Python 파일 수는 0개다. 단순 참조 수만으로 제거 대상을 판정하지 않는다. 설치 시 동적으로 불러오는 코드와 패키지에서도 참조가 없는지 대조한다.
 
@@ -71,7 +71,7 @@ src의 Python 파일 수는 0개다. 단순 참조 수만으로 제거 대상을
 
 **`wave/execution/scheduling/`**
 
-- `dependencies.py`, `dispatch_route.py`, `handoff.py`, `lane_policy.py`
+- `dependencies.py`, `dispatch_route.py`, `handoff.py`, `lane_policy.py`, `queue_callbacks.py`
 
 **`wave/execution/scheduling/policy/`**
 
@@ -91,9 +91,9 @@ src의 Python 파일 수는 0개다. 단순 참조 수만으로 제거 대상을
 - `agent_skills.py`, `assignment.py`, `assignment_rules.py`, `codex_catalog.py`, `context_preview.py`
 - `context_reach.py`, `graph_preview.py`, `grouping.py`, `lane_order.py`, `map_budget.py`
 - `model_eligibility.py`, `pair_capacity.py`, `plan.py`, `python_edges.py`, `repo_map.py`
-- `requirements_map.py`, `role_catalog.py`, `role_hashes.py`, `role_refs.py`, `skill_match.py`
-- `skill_metadata.py`, `skill_signals.py`, `symbol_preview.py`, `symbol_selection.py`, `worker_choice.py`
-- `worker_policy.py`, `workload_hint.py`
+- `request_profiles.py`, `requirements_map.py`, `role_catalog.py`, `role_hashes.py`, `role_refs.py`
+- `skill_match.py`, `skill_metadata.py`, `skill_signals.py`, `symbol_preview.py`, `symbol_selection.py`
+- `worker_choice.py`, `worker_policy.py`, `workload_hint.py`
 
 **`wave/planning/code_graph/`**
 
@@ -141,10 +141,10 @@ src의 Python 파일 수는 0개다. 단순 참조 수만으로 제거 대상을
 - `agent_cost.py`, `batch_counts.py`, `cache_diagnosis.py`, `cache_report.py`, `cache_writes.py`
 - `call_cost.py`, `cost_pair.py`, `event_summary.py`, `final_focus.py`, `fork_json.py`
 - `fork_usage.py`, `jsonl_lines.py`, `message_phase.py`, `native_metrics.py`, `peer_context.py`
-- `phase_filter.py`, `prompt_bytes.py`, `provider_cache.py`, `repeat_questions.py`, `reply_body.py`
-- `reply_patterns.py`, `response_decode.py`, `role_cache.py`, `shared_question.py`, `source_refs.py`
-- `source_suffix.py`, `stable_context.py`, `transport_order.py`, `turn_bulk.py`, `turn_positions.py`
-- `usage_totals.py`, `worker_refs.py`
+- `phase_filter.py`, `prompt_bytes.py`, `provider_cache.py`, `queue_binding.py`, `repeat_questions.py`
+- `reply_body.py`, `reply_patterns.py`, `response_decode.py`, `role_cache.py`, `shared_question.py`
+- `source_refs.py`, `source_suffix.py`, `stable_context.py`, `transport_order.py`, `turn_bulk.py`
+- `turn_positions.py`, `usage_totals.py`, `worker_refs.py`
 
 **`wave/usage/final/`**
 
