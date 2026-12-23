@@ -2,7 +2,7 @@
 from threading import Event
 from assignment import order
 from handoff import predecessors
-from queue_host import run_ready
+from queue_callbacks import run_ready
 from plan import require
 
 

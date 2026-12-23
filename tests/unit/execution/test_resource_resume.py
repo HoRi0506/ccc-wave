@@ -12,6 +12,10 @@ from unittest import mock
 
 
 def load():
+    # Bind the RUNTIME copy first: the flat copy below has no compiled library beside it.
+    native = importlib.import_module('native_metrics')
+    if not (Path(native.__file__).resolve().parents[2] / 'target/ccc-shared').is_dir():
+        raise RuntimeError(f'native_metrics is outside the test runtime: {native.__file__}')
     temporary = tempfile.TemporaryDirectory()
     try:
         root = next(p for p in Path(__file__).resolve().parents if (p / 'wave').is_dir())
@@ -19,7 +23,8 @@ def load():
             if not source.name.startswith('__'):
                 shutil.copyfile(source, Path(temporary.name) / source.name)
         with mock.patch.dict(sys.modules), mock.patch.object(sys, 'path', [temporary.name, *sys.path]):
-            for name in ('dependencies', 'dispatch_signal', 'ready_queue', 'queue_host'):
+            for name in ('dependencies', 'dispatch_signal', 'ready_queue', 'queue_host',
+                         'queue_callbacks'):
                 sys.modules.pop(name, None)
             deps = importlib.import_module('dependencies')
             signal = importlib.import_module('dispatch_signal')

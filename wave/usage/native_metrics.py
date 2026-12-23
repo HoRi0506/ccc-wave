@@ -22,7 +22,7 @@ ABI_VERSION = 1
 COUNT_LIMIT = 10 ** 12
 _I64_MIN, _I64_MAX = -(2 ** 63), 2 ** 63 - 1
 _ROW_WIDTH, _CELL_BYTES = 4, 8
-_SUM, _LISTING, _FORK_JSON = "ccc_sum", "ccc_session_listing", "ccc_fork_json"
+_SUM, _LISTING, _FORK_JSON, _QUEUE_DRIVE = "ccc_sum", "ccc_session_listing", "ccc_fork_json", "ccc_queue_drive"
 _SCALAR_ARITY = {
     name: arity
     for arity, names in (
@@ -63,11 +63,8 @@ def _is_i64(value):
     return type(value) is int and _I64_MIN <= value <= _I64_MAX
 
 def _library_path():
-    if sys.platform == "darwin":
-        suffix = ".dylib"
-    elif sys.platform.startswith("linux"):
-        suffix = ".so"
-    else:
+    suffix = ".dylib" if sys.platform == "darwin" else ".so" if sys.platform.startswith("linux") else None
+    if suffix is None:
         return None
     root = Path(__file__).resolve().parents[2]
     return root / "target" / "ccc-shared" / ("libccc_metrics" + suffix)
@@ -98,10 +95,7 @@ def _bind_inotify(library, functions):
 def _bind_module(module_name, export, library, functions):
     """Bind an optional export via sibling module.bind; failure leaves it absent."""
     try:
-        if __package__:
-            module = import_module("." + module_name, __package__)
-        else:
-            module = import_module(module_name)
+        module = import_module(("." if __package__ else "") + module_name, __package__ or None)
         module.bind(library, functions, _ctypes)
     except Exception:
         functions.pop(export, None)
@@ -110,12 +104,9 @@ def _bind(library):
     c_int64 = _ctypes.c_int64
     functions = {}
     for name, arity in {**_SCALAR_ARITY, **_OPTIONAL_SCALAR_ARITY}.items():
-        try:
-            function = getattr(library, name)
-        except AttributeError:
-            if name in _OPTIONAL_SCALAR_ARITY:
-                continue
-            raise
+        if name in _OPTIONAL_SCALAR_ARITY and not hasattr(library, name):
+            continue
+        function = getattr(library, name)
         function.argtypes = [c_int64] * arity
         function.restype = c_int64
         functions[name] = function
@@ -127,7 +118,11 @@ def _bind(library):
     _bind_inotify(library, functions)
     _bind_pointer(library, functions, (("ccc_graph_rows", 2), ("ccc_graph_evict", 2), ("ccc_py_plain", 2), ("ccc_queue_journal", 2)))
     _bind_fork_json(library, functions)
-    _bind_module("queue_binding", "ccc_queue_drive", library, functions)
+    function = getattr(library, _QUEUE_DRIVE, None)
+    if function is not None:
+        function.argtypes = [c_int64] * 5 + [_ctypes.CFUNCTYPE(c_int64, c_int64, c_int64)]
+        function.restype = c_int64
+        functions[_QUEUE_DRIVE] = function
     _bind_module("jsonl_lines", "ccc_jsonl_ends", library, functions)
     _bind_module("graph_lex", "ccc_graph_lex", library, functions)
     _bind_module("python_decls", "ccc_graph_decls", library, functions)
@@ -143,17 +138,12 @@ def _open():
         return None
     try:
         path = _library_path()
-    except (IndexError, OSError, ValueError):
-        return None
-    if path is None or not _safe_library(path):
-        return None
-    try:
-        functions = _bind(_ctypes.CDLL(str(path)))
-        if functions["ccc_version"]() != ABI_VERSION:
+        if path is None or not _safe_library(path):
             return None
-    except (OSError, AttributeError, TypeError, ValueError):
+        functions = _bind(_ctypes.CDLL(str(path)))
+        return functions if functions["ccc_version"]() == ABI_VERSION else None
+    except (IndexError, OSError, AttributeError, TypeError, ValueError):
         return None
-    return functions
 
 def _load():
     global _functions
@@ -162,6 +152,26 @@ def _load():
             if _functions is _UNLOADED:
                 _functions = _open()
     return _functions
+
+def _queue_driver(functions):
+    return functions.get(_QUEUE_DRIVE) if isinstance(functions, dict) else None
+
+def require_queue_driver():
+    """Return ccc_queue_drive, reopening the library once if absent; callers keep callbacks (argtypes[5]) alive."""
+    global _functions
+    driver = _queue_driver(_load())
+    if driver is None:
+        with _lock:
+            driver = _queue_driver(_functions)
+            if driver is None:
+                functions = _open()
+                driver = _queue_driver(functions)
+                if driver is not None:
+                    _functions = functions
+    if driver is None:
+        raise RuntimeError(
+            "missing/incompatible Rust queue engine; run ccc-wave setup, then restart this process")
+    return driver
 
 def available():
     """Return True when a compatible library is loaded."""
@@ -176,27 +186,21 @@ def _invoke(function, args):
 
 def _is_row_array(value, rows):
     """Check element type and real buffer capacity, never overridable len."""
-    if not isinstance(value, _ctypes.Array):
-        return False
-    if getattr(type(value), "_type_", None) is not _ctypes.c_int64:
-        return False
-    if _ctypes.sizeof(_ctypes.c_int64) != _CELL_BYTES:
+    if (not isinstance(value, _ctypes.Array)
+            or getattr(type(value), "_type_", None) is not _ctypes.c_int64
+            or _ctypes.sizeof(_ctypes.c_int64) != _CELL_BYTES):
         return False
     try:
         capacity = _ctypes.sizeof(value)
     except (TypeError, ValueError):
         return False
-    if type(capacity) is not int:
-        return False
-    return capacity >= _ROW_WIDTH * rows * _CELL_BYTES
+    return type(capacity) is int and capacity >= _ROW_WIDTH * rows * _CELL_BYTES
 
 def _call_sum(function, args):
     if len(args) != 3:
         return -1
     field, rows, array = args
-    if not (_is_i64(field) and _is_i64(rows)) or rows < 0:
-        return -1
-    if not _is_row_array(array, rows):
+    if not (_is_i64(field) and _is_i64(rows)) or rows < 0 or not _is_row_array(array, rows):
         return -1
     return _invoke(function, args)
 
@@ -212,19 +216,14 @@ def call(name, *args):
         return None
     if name == _SUM:
         return _call_sum(functions[name], args)
-    if len(args) != arity:
-        return -1
-    if not all(_is_i64(arg) for arg in args):
+    if len(args) != arity or not all(_is_i64(arg) for arg in args):
         return -1
     return _invoke(functions[name], args)
 
 def _valid_rows(rows):
-    for row in rows:
-        if type(row) is not tuple or len(row) != _ROW_WIDTH:
-            return False
-        if not all(_is_i64(cell) for cell in row):
-            return False
-    return True
+    return all(
+        type(row) is tuple and len(row) == _ROW_WIDTH and all(_is_i64(cell) for cell in row)
+        for row in rows)
 
 def sum_columns(rows, fields):
     """Per-field raw ccc_sum (-1 invalid) over [input, output, cached, cache_write] i64 rows, or None."""

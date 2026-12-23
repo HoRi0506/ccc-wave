@@ -14,7 +14,7 @@ from unittest import mock
 
 import dispatch_signal
 import native_metrics
-import queue_host
+import queue_callbacks
 
 ROOT = Path(__file__).resolve().parents[3]
 ENTRY = "ccc_queue_drive"
@@ -69,9 +69,9 @@ class DurableDriverTests(unittest.TestCase):
         # The spy forwards to the real native entry; no result is mocked.
         self.driver = mock.Mock(wraps=original)
         self.driver.argtypes = original.argtypes
-        functions = dict(self.functions)
-        functions[ENTRY] = self.driver
-        patcher = mock.patch.object(native_metrics, "_functions", functions)
+        self.functions = dict(self.functions)
+        self.functions[ENTRY] = self.driver
+        patcher = mock.patch.object(native_metrics, "_functions", self.functions)
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -79,10 +79,14 @@ class DurableDriverTests(unittest.TestCase):
         self.addCleanup(private.cleanup)
         self.folder = Path(private.name).resolve()
 
-    def run_graph(self, worker):
+    def run_graph(self, worker, *, assigned=True):
+        if not assigned:
+            return queue_callbacks.run_ready(
+                dict(GRAPH), {}, worker, threading.Event()
+            )
         scheduler = types.SimpleNamespace(folder=self.folder)
         with dispatch_signal.scheduler_context(scheduler, assigned=True):
-            return queue_host.run_ready(
+            return queue_callbacks.run_ready(
                 dict(GRAPH), {}, worker, threading.Event()
             )
 
@@ -121,6 +125,98 @@ class DurableDriverTests(unittest.TestCase):
         self.assertLessEqual(counts[2], 1)
         self.assertNotIn(3, counts)
         self.assertEqual(self.driver.call_count, 1)
+
+    def test_nonassigned_graph_uses_driver_once_without_journal(self):
+        launches = []
+
+        def worker(lane, inputs):
+            launches.append(lane)
+            return 1 + sum(inputs.values())
+
+        results = self.run_graph(worker, assigned=False)
+
+        self.assertEqual(sorted(results), [1, 1, 3])
+        self.assertEqual(Counter(launches), Counter({1: 1, 2: 1, 3: 1}))
+        self.assertEqual(launches[-1], 3)
+        self.assertEqual(self.driver.call_count, 1)
+        self.assertFalse((self.folder / "queue.journal").exists())
+
+    def test_unavailable_driver_fails_before_worker_without_fallback(self):
+        missing_driver = dict(self.functions)
+        del missing_driver[ENTRY]
+        for label, cached in (("missing driver", missing_driver),
+                              ("missing library", None)):
+            for assigned in (False, True):
+                with self.subTest(state=label, assigned=assigned):
+                    worker = mock.Mock()
+                    self.driver.reset_mock()
+                    with (
+                        mock.patch.object(native_metrics, "_functions", cached),
+                        mock.patch.object(
+                            native_metrics, "_open", return_value=None
+                        ) as opener,
+                    ):
+                        with self.assertRaisesRegex(
+                            RuntimeError, r"ccc-wave\s+setup"
+                        ):
+                            self.run_graph(worker, assigned=assigned)
+                    worker.assert_not_called()
+                    self.driver.assert_not_called()
+                    self.assertTrue(opener.called)
+
+    def test_safe_retry_restores_cached_library_and_missing_driver(self):
+        missing_driver = dict(self.functions)
+        del missing_driver[ENTRY]
+        for label, cached in (("missing library", None),
+                              ("missing driver", missing_driver)):
+            with self.subTest(state=label):
+                launches = []
+                self.driver.reset_mock()
+
+                def worker(lane, inputs):
+                    launches.append(lane)
+                    return 1 + sum(inputs.values())
+
+                calls = mock.Mock()
+                with (
+                    mock.patch.object(native_metrics, "_functions", cached),
+                    mock.patch.object(
+                        native_metrics, "_load", wraps=native_metrics._load
+                    ) as loader,
+                    mock.patch.object(
+                        native_metrics, "_open", return_value=self.functions
+                    ) as opener,
+                ):
+                    calls.attach_mock(loader, "load")
+                    calls.attach_mock(opener, "open")
+                    results = self.run_graph(worker, assigned=False)
+                    self.assertIs(
+                        native_metrics._functions[ENTRY], self.driver
+                    )
+                names = [call[0] for call in calls.mock_calls]
+                self.assertLess(names.index("load"), names.index("open"))
+                opener.assert_called_once()
+                self.assertEqual(sorted(results), [1, 1, 3])
+                self.assertEqual(
+                    Counter(launches), Counter({1: 1, 2: 1, 3: 1})
+                )
+                self.assertEqual(launches[-1], 3)
+                self.assertEqual(self.driver.call_count, 1)
+                self.assertFalse((self.folder / "queue.journal").exists())
+
+    def test_assigned_run_rejects_missing_journal_bindings_before_launch(self):
+        worker = mock.Mock()
+        driver_only = {ENTRY: self.driver}
+        with (
+            mock.patch.object(native_metrics, "_functions", driver_only),
+            mock.patch.object(native_metrics, "_open", return_value=driver_only),
+        ):
+            with self.assertRaises(RuntimeError):
+                self.run_graph(worker)
+
+        worker.assert_not_called()
+        self.driver.assert_not_called()
+        self.assertFalse((self.folder / "queue.journal").exists())
 
 
 if __name__ == "__main__":

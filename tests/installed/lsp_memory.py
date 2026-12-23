@@ -18,16 +18,31 @@ def rss():
         return tree_rss([row for row in rows if row[0] != child.pid], os.getpid())
 
 
-def exercise(project, server, pressure):
-    import language
-    import lsp_client
-    from memory_pressure import live_capacity
+def load_run_ready():
+    """Return the installed queue entry point; only an absent module selects an older route."""
+    try:
+        import queue_callbacks
+    except ModuleNotFoundError as error:
+        if error.name != 'queue_callbacks':
+            raise
+    else:
+        # Older installs ship queue_callbacks without run_ready.
+        if hasattr(queue_callbacks, 'run_ready'):
+            return queue_callbacks.run_ready
     try:
         from queue_host import run_ready
     except ModuleNotFoundError as error:
         if error.name != 'queue_host':
             raise
         from ready_queue import run_ready
+    return run_ready
+
+
+def exercise(project, server, pressure):
+    import language
+    import lsp_client
+    from memory_pressure import live_capacity
+    run_ready = load_run_ready()
     snapshots, children = [], []
     barrier = Barrier(1 if pressure == 2 else 2, action=lambda: snapshots.append(rss()))
 

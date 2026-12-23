@@ -41,12 +41,34 @@ class ParallelPreviewTests(unittest.TestCase):
             return dict(engine=next(engine_values), direct_dependents=direct,
                         indirect_dependents=indirect)
 
-        with patch.object(parallel_preview, 'preview', side_effect=reverse_preview) as mock:
+        # Force the Python path here only; other tests that mock preview() still
+        # reach the real _native_split when the library is available.
+        with patch.object(parallel_preview, '_native_split', return_value=None), \
+                patch.object(parallel_preview, 'preview', side_effect=reverse_preview) as mock:
             actual = parallel_preview.split(result)
         self.assertEqual(result, before)
         self.assertEqual(mock.call_args_list,
                          [call(result['edges'], [target]) for target in result['required']])
         return actual
+
+    def test_native_split_matches_python_groups(self):
+        result = lexical_result(['a', 'b', 'c'], {'a': [], 'b': [], 'c': []})
+        python = self.split_graph(result)
+        native_split = parallel_preview._native_split
+        returned = []
+
+        def spy(*args, **kwargs):
+            returned.append(native_split(*args, **kwargs))
+            return returned[-1]
+
+        with patch.object(parallel_preview, '_native_split', side_effect=spy) as native:
+            actual = parallel_preview.split(result)
+        native.assert_called()
+        self.assertIsNotNone(returned[-1], 'native split fell back to Python')
+        self.assertEqual(actual['engine'], 'rust')
+        self.assertEqual(actual['groups'], [['a'], ['b'], ['c']])
+        for key in ('groups', 'conflicts', 'parallel_limit'):
+            self.assertEqual(actual[key], python[key])
 
     def test_independent_exact_output_and_parallel_cap(self):
         result = lexical_result(['a', 'b', 'c'], {'a': [], 'b': [], 'c': []})

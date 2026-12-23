@@ -9,18 +9,13 @@ from threading import Barrier, Event, Lock
 from time import monotonic
 from unittest.mock import patch
 
-from lsp_memory import rss
+from lsp_memory import load_run_ready, rss
 
 
 def exercise(server, shared):
     import language
     import lsp_client
-    try:
-        from queue_host import run_ready
-    except ModuleNotFoundError as error:
-        if error.name != 'queue_host':
-            raise
-        from ready_queue import run_ready
+    run_ready = load_run_ready()
     from session_capacity import extra_slot
 
     project = Path(__file__).resolve().parents[2]/'wave/usage'

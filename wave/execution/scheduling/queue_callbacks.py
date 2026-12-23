@@ -1,19 +1,84 @@
-"""IO callbacks for the durable native queue driver."""
+"""Production entry and IO callbacks for the mandatory native queue driver."""
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from contextlib import ExitStack
 import logging
+import native_metrics
+import session_capacity
+from dispatch_rules import scope
+from dispatch_signal import Gate, ReviewSignal, gate, queue_journal, run_folder
+from lane_encoding import _encode
 
 _LOG = logging.getLogger(__name__)
 
 
-def get_driver(metrics):
-    """Look up the optional driver without changing legacy replay selection."""
-    load = getattr(metrics, '_load', None)
-    if load is None:
-        return None
-    bindings = load()
-    if bindings is None:
-        return None
-    return bindings.get('ccc_queue_drive')
+class Slots(ExitStack):
+    def __init__(self):
+        super().__init__()
+        self.count = 0
+
+    def enter_context(self, cm):
+        value = super().enter_context(cm)
+        self.count += bool(value)
+        return value
+
+    def close(self):
+        try:
+            super().close()
+        finally:
+            self.count = 0
+
+
+def _validate(packed, n, deps, results, running, limit,
+              worker_error, cancelled, interrupted):
+    if type(packed) is not int or packed < 0:
+        raise ValueError('queue drive reply is not an unsigned integer')
+    done, busy = packed & 255, (packed >> 8) & 255
+    lane, status = (packed >> 16) & 15, packed >> 20
+    mask = (1 << n) - 1
+    if status not in (1, 3, 4, 5) or (done | busy) & ~mask:
+        raise ValueError('queue drive reply has invalid status or mask bits')
+    if busy or lane or running or worker_error is not None:
+        raise ValueError('queue drive returned with unfinished workers')
+    if not set(results) <= set(deps):
+        raise ValueError('queue drive returned unexpected results')
+    expected = sum(1 << (item - 1) for item in results)
+    if done != expected:
+        raise ValueError('queue drive completion mask does not match results')
+    if (status == 3) != cancelled or (status == 4) != interrupted:
+        raise ValueError('queue drive terminal status does not match signals')
+    if status == 1 and done != mask:
+        raise ValueError('queue drive completed without all results')
+    return status, done
+
+
+def run_ready(deps, accepted, worker, cancel, *, capacity=None, slot=None,
+              limit=2):
+    """Dispatch exclusively through Rust, requiring durable assigned queues."""
+    if type(limit) is not int or limit not in (2, 3):
+        raise ValueError('queue parallel limit must be 2 or 3')
+    if cancel.is_set():
+        raise RuntimeError('cancellation already requested')
+    if limit == 3 and (slot is not session_capacity.extra_slot
+                       or session_capacity.parallel_limit() != 3):
+        limit = 2
+    accepted = dict(accepted)
+    encoded = _encode(deps, accepted, set())
+    if encoded is None:
+        raise ValueError('invalid native queue graph')
+    try:
+        drive = native_metrics.require_queue_driver()
+    except Exception as exc:
+        raise RuntimeError('ccc-wave setup: native queue driver is unavailable') from exc
+    if not callable(drive):
+        raise RuntimeError('ccc-wave setup: native queue driver is unavailable')
+    with scope(native_metrics.call), queue_journal(native_metrics._load) as durable:
+        if durable is None:
+            if run_folder() is not None:
+                raise RuntimeError('ccc-wave setup: assigned queue journal is unavailable')
+            durable = lambda *args: 0
+        return run_drive(deps, accepted, worker, cancel, capacity, slot, limit,
+                         encoded, durable, drive, Gate, ReviewSignal, gate,
+                         Slots, _validate)
 
 
 def run_drive(deps, accepted, worker, cancel, capacity, slot, limit,
