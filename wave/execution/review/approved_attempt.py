@@ -7,6 +7,22 @@ try:
 except Exception:  # optional accelerator; Python remains authoritative
     _native_call = None
 
+# Event codes shared with the native library. Zero is reserved for padding.
+_EVENTS = {
+    ('work', 0, 'verified'): 1,
+    ('review', 0, 'verified'): 2,
+    ('review', 0, 'revise'): 3,
+    ('work', 1, 'verified'): 4,
+    ('review', 1, 'verified'): 5,
+    ('work', 0, 'failed'): 6,
+    ('work', 0, 'pending'): 7,
+    ('work', 1, 'failed'): 8,
+    ('work', 0, 'anchor'): 9,
+    ('work', 1, 'anchor'): 10,
+}
+_SETTLED = 6  # Codes above this only occur in histories considered for retry.
+_MAX_STEPS = 4
+
 # Zero-padded event codes of every approved history -> ccc_turn result.
 # The result is the approved turn + 1; 0 means the history is not approved.
 _CERTIFICATES = {
@@ -16,13 +32,30 @@ _CERTIFICATES = {
 }
 
 
-def _encode(rows):
-    """Return zero-padded event codes, or None for any inexact or unknown row.
+def encode(steps, *, retry=True):
+    """Return four zero-padded event codes, or None for any inexact history.
 
-    Unknown events and extra rows are never encoded, so they can never alias
-    padding (0) or be truncated before reaching the native code.
+    steps must be a built-in list of 1..4 built-in lists [stage, turn, status]
+    with exact str, int (not bool) and str types. retry=False also rejects the
+    events that only occur in unfinished or failed histories. Unknown events and
+    extra steps are never encoded, so they cannot alias padding or be truncated.
     """
-    from retry_lanes import encode
+    if type(steps) is not list or not 1 <= len(steps) <= _MAX_STEPS:
+        return None
+    limit = len(_EVENTS) if retry else _SETTLED
+    codes = []
+    for step in steps:
+        if type(step) is not list or [type(value) for value in step] != [str, int, str]:
+            return None
+        code = _EVENTS.get(tuple(step))
+        if code is None or code > limit:
+            return None
+        codes.append(code)
+    return tuple(codes + [0] * (_MAX_STEPS - len(codes)))
+
+
+def _encode(rows):
+    """Return codes for a settled history, or None for any inexact or unknown row."""
     return encode(rows, retry=False)
 
 

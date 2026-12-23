@@ -1,10 +1,20 @@
-/// Returns `reusable | (failed << 8)` for 3..=8 recovery lanes.
+#[path = "pair_history.rs"]
+mod pair_history;
+
+/// Returns `reusable | (failed << 8)` for recovery lanes.
 ///
-/// Dependency masks occupy little-endian bytes of `lo` and `hi`; histories use
-/// the packed words accepted by `ccc_retry_lanes`. Invalid input returns -1.
+/// For 3..=8 lanes, dependency masks occupy little-endian bytes of `lo` and
+/// `hi`; histories use the packed words accepted by `ccc_retry_lanes`.
 /// Valid failed statuses are preserved even when reuse is denied.
+/// For two lanes, `d` must be 659, `lo` is the first group mask (1..=3),
+/// `a` packs two 16-bit histories, and `hi`, `b`, and `c` must be zero.
+/// A pair returns zero unless an approved first-group lane can carry.
+/// Invalid input returns -1.
 #[unsafe(no_mangle)]
 pub extern "C" fn ccc_retry_plan(n: i64, lo: i64, hi: i64, a: i64, b: i64, c: i64, d: i64) -> i64 {
+    if n == 2 {
+        return pair_history::plan(lo, hi, a, b, c, d);
+    }
     if super::resume_order::ccc_resume_order(n, lo, hi) == -1 {
         return -1;
     }

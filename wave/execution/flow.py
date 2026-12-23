@@ -95,7 +95,7 @@ def ready(plan, folder, *, revised=False, assignment=None,
         approval['odyssey'] = feedback(folder, 'pass', [])
     if revised or extend:
         approval['run'] = str(folder)
-    from reuse import report
+    from carry_io import report
     approval.update(report(snapshot.get('assignment')))
     return approval
 
@@ -133,7 +133,7 @@ def bound(folder, head):
             from assigned_run import approved
             approved(folder, snap, head)
     require(digest(originals) == snap['originals'] and roles == snap['roles'], 'source or role drift')
-    from reuse import carried
+    from carry_io import carried
     carried(folder,snap)
     return snap, originals
 
@@ -149,7 +149,7 @@ def go(folder, head):
             if 'confirm' in stages(snap):
                 peers.approve('confirm', brief(plan, roles, head))
             bound(folder, head)
-            from reuse import carried, report
+            from carry_io import carried, report
             peers.carried = carried(folder,snap)
             result = collect(peers, plan, roles, originals, snap.get('assignment'))
             bound(folder, head)

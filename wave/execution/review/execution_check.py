@@ -37,7 +37,7 @@ def check(folder, snap, originals, result, calls, preflight=False, *, only=None,
     from handoff import predecessors
     from review_order import after_reviews
     deps = predecessors(record['draft']['table']['nodes']) if record else {}
-    from reuse import carried
+    from carry_io import carried
     reuse = carried(folder,snap)
     require(len(groups)==1 or snap.get('execution_order'), 'missing dependency order')
 

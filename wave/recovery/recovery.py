@@ -115,7 +115,7 @@ def _reserve(folder, snapshot, recovery_head=None):
         require(children, 'queue ownership changed; inspect pending additions')
     from extensions import retry
     retry(folder, previous, snapshot)
-    from reuse import inspect
+    from carry_io import inspect
     reuse = inspect(folder,previous,frame,snapshot)
     if recovery_head is not None:
         from auto_recovery import check_retry

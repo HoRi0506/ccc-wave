@@ -31,7 +31,7 @@ class ResumeOrderTests(unittest.TestCase):
     def setUp(self):
         self.order = _load("_test_resume_order", "wave/recovery/policy/resume_order.py")
         with patch.dict(sys.modules, {"resume_order": self.order}):
-            self.reuse = _load("_test_multi_reuse", "wave/recovery/multi_reuse.py")
+            self.reuse = _load("_test_multi_reuse", "tests/oracle/multi_reuse.py")
         self.reuse._native_call = None
         self.deps = {1: (), 2: (1,), 3: ()}
 
