@@ -293,15 +293,15 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 
 ### 완료 작업 재사용과 대기표 인계
 
-- [완료 작업 선택](../wave/recovery/reuse_rule.py)은 두 작업 중 한쪽만 검수를 통과한 경우 반대편의 실패·중단 여부와 선행 순서를 확인한다. 결과를 재사용하기 전에 기존 승인 기록과 작업 계약을 다시 검사한다.
-- [자식 작업 집계](../wave/recovery/child_hold.py)는 파일 잠금 확인 결과를 최대 32개씩 묶는다. [종료 확인](../wave/recovery/child_watch.py)은 잠금이 남아 있으면 프로세스 그룹을 추가로 조회하지 않는다. 남은 작업이 있으면 복구를 보류한다.
+- [완료 작업 선택](../src/workflow/recovery/pair_history.rs)은 한쪽 작업의 검수 승인과 상대 작업의 실패 이력, 첫 배정 그룹을 확인한다. 재사용 직전에는 작업 계약과 실제 실행 증거도 확인한다.
+- [자식 작업 잠금](../src/workflow/recovery/child_lease.rs)은 소유자와 권한을 확인한 실행 폴더에서 잠금을 만들고 사용 중인 잠금을 센다. [종료 확인](../wave/recovery/child_watch.py)은 잠금이 남아 있으면 프로세스 그룹을 추가로 조회하지 않는다.
 - [대기표 인계](../wave/execution/queue/addition_queue.py)는 잠금 안에서 대기열 선두와 등록 세대를 다시 확인한다. 인계받은 등록 정보가 없거나 이전 세대에 해당하면 점유를 거부한다.
 - [Rust 판정](../src/workflow/recovery/recovery_decisions.rs)은 정수만 받는다. 구버전 라이브러리나 잘못된 응답은 Python의 독립 판정으로 처리한다. 파일과 프로세스 관리, 실행 권한은 기존 실행기가 담당한다.
 
 ### 검수 직후 중단과 대기열 복원
 
 - 이전 구현(현재 비교 시험 전용) · [다중 재사용](../tests/oracle/multi_reuse.py)은 선행 작업 집합을 한 번 모아 기존 Rust 판정과 Python 대조에 함께 쓴다. Rust가 돌려준 순서는 현재 의존성과 대조하고, 이후에는 검증한 승인 목록을 비트 마스크로 보존한다. 순환이나 승인되지 않은 선행 작업은 계속 거부한다.
-- [중단 확인](../wave/recovery/pending_carry.py)은 검수 직후 다음 작업이 이미 시작된 흔적이 없는지 확인한다. 첫 흔적에서 탐색을 멈추며 깨진 심볼릭 링크도 흔적으로 인정한다.
+- [중단 확인](../wave/recovery/carry_io.py)은 검수 직후 다음 작업이 이미 시작된 흔적이 없는지 확인한다. 첫 흔적에서 탐색을 멈추며 깨진 심볼릭 링크도 흔적으로 인정한다.
 - [대기열 복원](../wave/recovery/queue_handoff.py)은 등록 순서와 복원 대상이 일치할 때만 임시 폴더에 기록한다. 완료된 폴더를 공개한 뒤에도 실제 인계 전에 순서와 세대를 다시 검사한다.
 - [Rust 함수](../src/workflow/recovery/resume_checks.rs)는 숫자만 받는다. 라이브러리가 없거나 응답이 틀리면 기존 Python 판단을 사용한다.
 - 두 작업이 반드시 필요한 재사용 설치 시험에서만 병렬 슬롯을 보장한다. 제품의 메모리 제한과 세션 간 슬롯 공유는 유지한다.
@@ -467,14 +467,14 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 
 ## 현재 배정과 복구 경로
 
-1. [실행 호스트](../wave/execution/scheduling/queue_host.py)가 입력과 외부 자원을 연결한다. [Rust 엔진](../src/workflow/scheduling/engine.rs)이 의존성과 완료·실행 마스크, 동시 실행 상한에서 다음 작업과 종료 상태를 결정한다. Python은 반환값과 관찰된 작업 객체의 일치 여부를 확인하며 정상 경로에서 후보를 다시 검색하지 않는다.
+1. [실행 호스트](../wave/execution/scheduling/queue_callbacks.py)가 입력과 외부 자원을 연결한다. [Rust 엔진](../src/workflow/scheduling/engine.rs)이 의존성과 완료·실행 마스크, 동시 실행 상한에서 다음 작업과 종료 상태를 결정한다. Python은 반환값과 관찰된 작업 객체의 일치 여부를 확인하며 정상 경로에서 후보를 다시 검색하지 않는다.
 2. 새 라이브러리와 실행 폴더가 있는 배정은 [저널](../src/workflow/scheduling/journal.rs)에 먼저 제출을 기록한다. 같은 폴더를 다시 열어 작업을 새로 시작할 수 없다. 프로세스가 종료되면 완료 상태와 진행 중 상태는 복원되지만, 외부 호출의 실제 종료 여부를 확인하기 전에는 재제출하지 않는다. 기록만으로 외부 결과를 복구할 수 없다.
-3. 이전 설치본이나 실행 폴더가 없는 호출은 사용 가능한 인터페이스에 따라 메모리 재생 또는 호환 경로를 쓴다. 저널 오류가 발생한 실행은 호환 경로로 재시도하지 않는다. 이전 대기열·회수·배정 구현은 비교 시험 전용이며 실행 패키지에는 넣지 않는다.
+3. 실행 폴더가 없는 호출도 같은 Rust 엔진을 쓰되 상태는 메모리에만 둔다. 배정된 실행에서 저널이 없거나 기록에 실패하면 중단한다. 예전 설치본은 해당 버전의 실행기와 라이브러리를 함께 사용한다.
 
 ### 재계획 시 재사용 결정
 
-- 이전 구현(현재 비교 시험 전용) · [재사용 연결부](../tests/oracle/reuse.py)는 승인 이력과 작업 계약, 실행 폴더의 증거를 확인한다. 3~8개 작업의 정형 입력은 [Rust 복구 판정](../src/workflow/recovery/retry_plan.rs)이 의존성 순환, 단계별 승인과 실패, 선행 조건 충족 여부를 한 번에 판단한다. 반환된 작업 번호를 Python에서 다시 선택하지 않는다.
-- 이전 구현(현재 비교 시험 전용) · [이력 변환](../tests/oracle/retry_lanes.py)은 새 함수가 없는 설치본이나 지원하지 않는 입력 형식에 한해 기존 분류를 사용한다. 새 함수가 잘못된 정수나 형식을 반환하면 재사용을 거부한다. 두 작업인 경우의 판정과 중단 시점의 증거 검증은 아직 이 경로로 합치지 않았다.
+- [재사용 연결부](../wave/recovery/carry_io.py)는 실행 증거와 작업 계약을 대조하고 이력을 직렬화한다. [Rust 복구 판정](../src/workflow/recovery/retry_plan.rs)이 2개 작업의 승인·반려와 3~8개 작업의 의존성 및 선행 조건을 판정한다.
+- 검수 중단과 실패는 마지막 검수 이벤트일 때만 반려로 인코딩한다. 중간 실패는 승인 이력으로 바꾸지 않는다. 대기 중인 작업과 이력 자체가 없는 작업은 구분한다.
 - 기준 커밋 `b14690c` 대비 실행용 `wave/**/*.py`는 23,704행에서 23,424행으로 줄었다. `NextBatch`는 별도 파일이 아니라 기존 `dispatch_batch.py`에 있던 클래스다. 세 파일 총 602행을 비교 시험으로 분리했고 새 실행 호스트와 호환 코드를 포함한 순감소는 280행이다.
 
 ## 다음 전환 순서
@@ -491,7 +491,7 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 
 - [Rust 대기열](../src/workflow/scheduling/queue_engine.rs)은 같은 스레드에서 [직전 배정의 예상 상태](../src/workflow/scheduling/resident.rs)를 보관한다. 작업 수, 의존성, 완료·실행 상태가 다음 호출의 입력과 일치할 때만 재사용한다. 프로세스를 다시 시작하면 사라진다. 한 번에 두 작업까지 고르고, 세 번째 작업은 앞선 두 작업이 실제로 실행 중이며 상태가 일치할 때만 그 예측을 재사용한다. 실패와 취소 신호는 예측을 폐기한다. Python은 호출 사이에 실행 중인 작업과 결과를 보관하고 실제 제출·회수, 취소 알림, 슬롯 해제를 맡는다.
 - [실행 규칙](../src/workflow/scheduling/dispatch_rules.rs)의 선택 함수 `ccc_queue_cycle`은 제출 이후의 대기·알림·중단·종료 조합을 제공한다. 이전 설치본에서 함수가 없거나 반환값이 잘못되면 호환표를 쓴다. 상태 판정용 Python 연결부는 [dispatch_rules](../wave/execution/scheduling/policy/dispatch_rules.py)에 통합했다.
-- [복구 이력 분류](../src/workflow/recovery/retry_lanes.rs)는 정규 이력을 판정한다. 이전 설치본과 비정형 입력에는 Python 호환 경로가 남는다.
+- [복구 이력 분류](../src/workflow/recovery/retry_lanes.rs)는 정규 이력을 판정한다. 표현할 수 없는 이력이나 잘못된 반환값이면 재사용하지 않는다.
 - 최종 검수에서는 변경 앞뒤의 동일 행을 원본에서 복원할 수 있고 전체 전송 크기가 줄어들 때만 중복을 제거한다. 기본적으로 검수마다 새 세션을 사용한다.
 - 작업 검수에서만 `CCC_CLAUDE_REVIEW_FORK=1` 또는 `CCC_CODEX_REVIEW_FORK=1`로 [재검수 세션 분기](../wave/execution/review/repair/review_session.py)를 켤 수 있다. 수정 요청 후 같은 작업과 원본을 확인하면 수정본 전체를 다시 검수한다. 작업자와 검수자는 세션을 공유하지 않는다. 각 CLI에 대화 이력이 남을 수 있다.
 - 상황판은 실행 요청에서 확인한 모델과 리즈닝을 표시한다. 계획과 다르면 세부 정보에서 비교할 수 있다. 공급자 내부 라우팅은 확인할 수 없으며 버전이 없는 과거 기록은 그대로 둔다.
@@ -504,19 +504,19 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 
 ### 복구와 실행 기록의 현재 경계
 
-[이전 대상 목록](python-inventory.md)에서 실행 경로와 도구를 구분한다. [복구 연결부](../wave/recovery/carry_io.py)는 정규 이력 2~8개를 [Rust 복구 판정](../src/workflow/recovery/retry_plan.rs)에 보낸다. 두 작업은 선행 그룹과 승인 및 반려 이력을 확인하며 세 작업 이상은 의존성도 검증한다. 기존 비교 구현은 tests/oracle에서만 읽는다. 계약 비교, 파일 증거와 아직 제출하지 않은 작업의 판별, 구형 라이브러리 호환 경로는 Python에 남는다.
+[이전 대상 목록](python-inventory.md)에서 실행 경로와 도구를 구분한다. [복구 연결부](../wave/recovery/carry_io.py)는 정규 이력 2~8개를 [Rust 복구 판정](../src/workflow/recovery/retry_plan.rs)에 보낸다. 두 작업은 선행 그룹과 승인 및 반려 이력을 확인하며 세 작업 이상은 의존성도 검증한다. 기존 비교 구현은 tests/oracle에서만 읽는다. 계약 비교, 중단 표식 및 파일 증거 수집은 Python에 남는다.
 
-[실행 기록 소유자](../src/workflow/scheduling/retained.rs)는 한 실행 동안 스레드별 잠금과 상태를 보유한다. 생성 시 파일과 디렉터리를 동기화하고 매 이벤트를 디스크에 반영한 뒤 응답한다. 재개 시 실행 중 표식만으로 다시 제출하지 않는다. [실행 연결부](../wave/execution/scheduling/queue_host.py)는 여전히 작업자 호출, 대기와 결과 회수를 담당한다. [이벤트 전달](../wave/execution/scheduling/dispatch_signal.py)은 구형 라이브러리에서 기존 단건 호출을 사용한다.
+[실행 기록 소유자](../src/workflow/scheduling/retained.rs)는 한 실행 동안 스레드별 잠금과 상태를 보유한다. 생성 시 파일과 디렉터리를 동기화하고 매 이벤트를 디스크에 반영한 뒤 응답한다. 재개 시 실행 중 표식만으로 다시 제출하지 않는다. [실행 연결부](../wave/execution/scheduling/queue_callbacks.py)는 여전히 작업자 호출, 대기와 결과 회수를 담당한다. [이벤트 전달](../wave/execution/scheduling/dispatch_signal.py)은 구형 라이브러리에서 기존 단건 호출을 사용한다.
 
-다음 전환은 작업 계약과 증거를 검증하는 Rust 인터페이스, 작업자 생존 확인과 재시작 후 회수, 자원 알림과 실행 반복문 순으로 진행한다. 이전 버전과 장애 시 동등성을 확인한 뒤 호환 코드를 제거한다.
+다음 전환 대상은 실행 신호와 자원 예약, 프로세스 그룹 감시와 결과 회수, 승인 증거 검증, 자동 복구 절차다. Rust가 프로세스와 외부 호출의 수명까지 소유해야 Python 연결부를 제거할 수 있다.
 
 [실행 엔진](../src/workflow/scheduling/engine.rs)은 생성·재개 시에만 저장된 이력을 재생한다. 이후 [실행 기록](../src/workflow/scheduling/journal.rs)은 현재 상태의 복사본에 다음 이벤트 하나를 적용하고 저장과 동기화가 성공한 뒤에만 새 상태를 공개한다. 잘못된 전이는 기존 상태를 바꾸지 않으며 기록 실패 시 다시 열어 확인한다. 디스크 형식은 그대로 유지한다.
 
 ## 기록을 사용하는 배정 작업과 복구
 
-새 라이브러리가 제공하는 [ccc_queue_drive](../src/workflow/scheduling/driver.rs)는 기록을 사용하는 배정 작업의 반복문을 실행한다. 작업 시작을 기록하고 완료 이벤트를 받아 다음 작업을 선택한다. 실패·취소 시 이미 시작한 작업을 회수한다. [콜백](../wave/execution/scheduling/queue_callbacks.py)이 스레드, 자원 획득과 반환, 작업자 호출 및 대기를 연결한다. 라이브러리에 이 함수가 없거나 기록이 없는 실행은 기존 반복문을 사용한다.
+[ccc_queue_drive](../src/workflow/scheduling/driver.rs)는 실행 순서와 완료·실패·취소 전이를 관리한다. [콜백](../wave/execution/scheduling/queue_callbacks.py)이 스레드, 자원 획득과 반환, 작업자 호출 및 대기를 연결한다. 필수 함수가 없으면 라이브러리를 다시 열어 보고 제출 전에 중단한다.
 
-두 작업 중 한쪽의 검수가 끝나고 다음 작업 제출 전에 중단된 경우 [Rust 이력 판정](../src/workflow/recovery/pair_history.rs)이 검수 이력, 최초 배정 그룹과 양쪽 실행 파일의 존재 여부를 함께 확인한다. Python은 중단 표식과 계획 일치 여부를 확인하고 파일 정보를 전달한다. 구버전과 표현할 수 없는 이력에는 기존 판정이 필요하다.
+두 작업 중 한쪽의 검수가 끝나고 다음 작업 제출 전에 중단된 경우 [Rust 이력 판정](../src/workflow/recovery/pair_history.rs)이 검수 이력, 최초 배정 그룹과 양쪽 실행 파일의 존재 여부를 함께 확인한다. Python은 중단 표식과 계획 일치 여부를 확인하고 파일 정보를 전달한다.
 
 ### 남은 실행 책임
 
@@ -529,3 +529,7 @@ CCC_TEST_PRIOR=1 python3 -B tests/installed/installed_event_summary.py "$PWD/tar
 승인 전 v3 계획의 최상위에 `"role_overrides": {"codex_worker": {"effort": "xhigh"}, "claude_worker": {"effort": "high"}, "odyssey": {"effort": "xhigh"}}`를 추가하면 해당 요청만 변경된다. `codex_reviewer`와 `claude_reviewer`도 지정할 수 있다. 변경할 키만 전달하고 배정표에서 실제 선택된 역할을 확인한다. 예를 들어 Codex 작업자 모델만 지정할 때는 `"role_overrides": {"codex_worker": {"model": "gpt-6.2-sol"}}`을 사용한다.
 
 명시한 Codex 모델은 로컬 목록과 검수 정책을 모두 만족해야 한다. 현재 지원하는 후보는 Sol 6.1·6.2와 Claude Opus 5.6이다. 검수자는 각각 xhigh와 high를 유지한다. Odyssey는 Claude high 또는 xhigh다. 기존 승인본을 편집하지 않고 새 계획에서 다시 검수받는다. 선택되지 않은 역할, 자동 등급과의 혼용 및 지원 범위 밖의 설정은 거부한다. 계정의 실제 사용 가능 여부는 호출 결과로 확인한다.
+
+### 필수 실행 엔진 점검
+
+프로젝트에서 `$csetup`을 실행하거나 `ccc-wave doctor --repair`를 호출하면 [설치 검사](../src/setup/setup_health.rs)가 대기열·저널·작업자 잠금·재사용 함수를 확인한다. 누락 또는 호환 오류가 있으면 현재 실행 파일에 포함된 번들을 한 번 복원한 뒤 다시 검사한다. 실패하면 안내에 따라 `ccc-wave setup`을 실행한다. 이미 실행 중인 프로세스는 기존 라이브러리를 계속 사용할 수 있으므로 종료 상태를 확인한 뒤 다시 시작한다. 일반 `doctor`는 복원을 수행하지 않는다.

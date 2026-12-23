@@ -9,16 +9,34 @@
 3. 계획·검수·저장·비용·상황판의 실행 경로를 이전한다. 언어별 프로젝트에서 필요한 Python과 CCC 자체의 의존성을 별도 검사한다.
 4. 설치 및 패키징의 Python 부트스트랩을 제거하고 Python 없는 환경에서 설치, 계획, 실행, 복구, 삭제를 검증한다. 오프라인 도구와 시험은 별도로 유지할 수 있다.
 
+## 실행 책임과 남은 의존성
+
+`1be5820` 대비 런타임에서 제외된 파일은 대기열 호스트·바인딩, 자식 잠금, 두 작업 재사용 규칙·중단 분기 총 5개다. `wave/usage/queue_binding.py`는 아래 장기 비교 기준 이후 추가된 파일이다. 이전 구현은 시험용으로만 보관한다.
+
+| 남은 모듈 | 직접 참조하는 모듈 수 | 제거 전 필요한 전환 |
+| --- | ---: | --- |
+| `queue_callbacks.py` | 2 | Python 스레드 풀, 작업자 호출과 결과 회수를 Rust 실행기로 이전 |
+| `dispatch_signal.py` | 3 | 자원 예약, 알림 수신, 저널 연결 |
+| `child_watch.py` | 12 | 프로세스 그룹 관리와 종료 관측, 요청 전송 기록 |
+| `carry_io.py` | 3 | 승인 증거, 작업 계약과 재사용 입력 구성 |
+| `auto_recovery.py` | 2 | 재승인과 재개를 연결하는 실행 제어 |
+
+`wave`, `src`, `tools`의 Python 277개에서 import, from, 상수로 지정된 직접 import_module 및 __import__ 호출을 파일명으로 대조했다. 중복을 제외한 파일 간 참조 723개를 확인했다. 외부 진입점과 동적 호출이 있어 직접 참조가 없는 파일도 자동 삭제하지 않는다.
+
 ## 실행 경로에서 제거한 모듈
 
+- `wave/execution/scheduling/queue_host.py`
+- `wave/recovery/child_hold.py`
 - `wave/recovery/multi_reuse.py`
+- `wave/recovery/pending_carry.py`
 - `wave/recovery/policy/resume_order.py`
 - `wave/recovery/policy/retry_lanes.py`
 - `wave/recovery/reuse.py`
+- `wave/recovery/reuse_rule.py`
 
 ## 남은 파일
 
-Rust 이전 232개 · 빌드·운영 도구 27개 · 시험 전용 7개 · 외부 연결·호환 16개
+Rust 이전 228개 · 빌드·운영 도구 27개 · 시험 전용 7개 · 외부 연결·호환 15개
 
 src의 Python 파일 수는 0개다. 단순 참조 수만으로 제거 대상을 판정하지 않는다. 설치 시 동적으로 불러오는 코드와 패키지에서도 참조가 없는지 대조한다.
 
@@ -107,11 +125,10 @@ src의 Python 파일 수는 0개다. 단순 참조 수만으로 제거 대상을
 
 **`wave/recovery/`**
 
-- `addition_resume.py`, `auto_recovery.py`, `child_hold.py`, `child_watch.py`, `combined_watch.py`
-- `delegation_guard.py`, `delegation_rules.py`, `discovery.py`, `exit_notice.py`, `failure_signal.py`
-- `handoff_order.py`, `pending_carry.py`, `queue_handoff.py`, `recovery.py`, `recovery_choice.py`
-- `recovery_policy.py`, `recovery_preview.py`, `recovery_target.py`, `reuse_rule.py`, `review_gap.py`
-- `runner_lock.py`, `runner_state.py`
+- `addition_resume.py`, `auto_recovery.py`, `child_watch.py`, `combined_watch.py`, `delegation_guard.py`
+- `delegation_rules.py`, `discovery.py`, `exit_notice.py`, `failure_signal.py`, `handoff_order.py`
+- `queue_handoff.py`, `recovery.py`, `recovery_choice.py`, `recovery_policy.py`, `recovery_preview.py`
+- `recovery_target.py`, `review_gap.py`, `runner_lock.py`, `runner_state.py`
 
 **`wave/research/`**
 
@@ -141,10 +158,10 @@ src의 Python 파일 수는 0개다. 단순 참조 수만으로 제거 대상을
 - `agent_cost.py`, `batch_counts.py`, `cache_diagnosis.py`, `cache_report.py`, `cache_writes.py`
 - `call_cost.py`, `cost_pair.py`, `event_summary.py`, `final_focus.py`, `fork_json.py`
 - `fork_usage.py`, `jsonl_lines.py`, `message_phase.py`, `native_metrics.py`, `peer_context.py`
-- `phase_filter.py`, `prompt_bytes.py`, `provider_cache.py`, `queue_binding.py`, `repeat_questions.py`
-- `reply_body.py`, `reply_patterns.py`, `response_decode.py`, `role_cache.py`, `shared_question.py`
-- `source_refs.py`, `source_suffix.py`, `stable_context.py`, `transport_order.py`, `turn_bulk.py`
-- `turn_positions.py`, `usage_totals.py`, `worker_refs.py`
+- `phase_filter.py`, `prompt_bytes.py`, `provider_cache.py`, `repeat_questions.py`, `reply_body.py`
+- `reply_patterns.py`, `response_decode.py`, `role_cache.py`, `shared_question.py`, `source_refs.py`
+- `source_suffix.py`, `stable_context.py`, `transport_order.py`, `turn_bulk.py`, `turn_positions.py`
+- `usage_totals.py`, `worker_refs.py`
 
 **`wave/usage/final/`**
 
@@ -203,7 +220,7 @@ src의 Python 파일 수는 0개다. 단순 참조 수만으로 제거 대상을
 
 **`wave/execution/scheduling/`**
 
-- `dispatch_signal.py`, `queue_host.py`
+- `dispatch_signal.py`
 
 **`wave/execution/transport/`**
 
